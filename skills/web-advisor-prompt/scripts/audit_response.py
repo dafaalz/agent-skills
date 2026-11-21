@@ -29,9 +29,13 @@ EXTENSIONLESS_FILES = (
 )
 
 DOTTED_CITATION_RE = re.compile(r"`?([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?:-(\d+))?`?")
-SLASHED_CITATION_RE = re.compile(r"`?([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+):(\d+)(?:-(\d+))?`?")
+TRAVERSAL_CITATION_RE = re.compile(r"`?((?:\.\./)+[A-Za-z0-9_./-]+):(\d+)(?:-(\d+))?`?")
+BACKTICK_SLASHED_RE = re.compile(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+):(\d+)(?:-(\d+))?`")
+ANCHORED_SLASHED_RE = re.compile(r"(?<![A-Za-z0-9_./-])((?:\./|/)[A-Za-z0-9_./-]+):(\d+)(?:-(\d+))?")
 EXTLESS_CITATION_RE = re.compile(
-    r"`?((?:[A-Za-z0-9_.-]+/)*(?:" + "|".join(EXTENSIONLESS_FILES) + r")):(\d+)(?:-(\d+))?`?"
+    r"`?((?:[A-Za-z0-9_.-]+/)*(?:"
+    + "|".join(EXTENSIONLESS_FILES + ("LICENSE", "CODEOWNERS", "CHANGELOG", "README"))
+    + r")):(\d+)(?:-(\d+))?`?"
 )
 
 NON_FILE_TLDS = (
@@ -101,14 +105,38 @@ def format_ref(rel_path: str, start_line: int, end_line: int) -> str:
     return f"{rel_path}:{start_line}-{end_line}"
 
 
-def extract_prose_citations(line: str) -> list[tuple[str, int, int]]:
+def extract_prose_citations(
+    line: str,
+    repo_top_entries: frozenset[str] = frozenset(),
+) -> list[tuple[str, int, int]]:
     cleaned = URL_STRIP_RE.sub("", line)
     matches: list[tuple[str, int, int]] = []
     seen: set[tuple[str, int, int]] = set()
-    for regex in (DOTTED_CITATION_RE, SLASHED_CITATION_RE, EXTLESS_CITATION_RE):
+    regexes = (
+        DOTTED_CITATION_RE,
+        TRAVERSAL_CITATION_RE,
+        BACKTICK_SLASHED_RE,
+        ANCHORED_SLASHED_RE,
+        EXTLESS_CITATION_RE,
+    )
+    for regex in regexes:
         for match in regex.finditer(cleaned):
             rel_path = match.group(1)
             if IPV4_RE.match(rel_path) or rel_path.lower().endswith(NON_FILE_TLDS):
+                continue
+            start_line = int(match.group(2))
+            end_line = int(match.group(3)) if match.group(3) else start_line
+            key = (rel_path, start_line, end_line)
+            if key not in seen:
+                seen.add(key)
+                matches.append(key)
+
+    if repo_top_entries:
+        bare_slashed = re.compile(r"(?<![`A-Za-z0-9_./-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+):(\d+)(?:-(\d+))?")
+        for match in bare_slashed.finditer(cleaned):
+            rel_path = match.group(1)
+            first_seg = rel_path.split("/", 1)[0]
+            if first_seg not in repo_top_entries:
                 continue
             start_line = int(match.group(2))
             end_line = int(match.group(3)) if match.group(3) else start_line
@@ -122,6 +150,11 @@ def extract_prose_citations(line: str) -> list[tuple[str, int, int]]:
 def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, object], dict[str, object]]:
     text = response_path.read_text(encoding="utf-8", errors="replace")
     root_resolved = repo_root.resolve()
+    repo_top_entries = (
+        frozenset(p.name for p in root_resolved.iterdir())
+        if root_resolved.exists() and root_resolved.is_dir()
+        else frozenset()
+    )
     findings: list[dict[str, str]] = []
     seen_citations: set[tuple[str, int, int]] = set()
     line_count_cache: dict[Path, int] = {}
@@ -143,7 +176,7 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                 fence_lang = open_match.group(2).lower()
                 continue
 
-            for rel_path, start_line, end_line in extract_prose_citations(raw_line):
+            for rel_path, start_line, end_line in extract_prose_citations(raw_line, repo_top_entries):
                 key = (rel_path, start_line, end_line)
                 if key in seen_citations:
                     continue
@@ -269,13 +302,38 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
     return audit_report, verified_manifest
 
 
+def atomic_write_text(dest: Path, content: str) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def capture_clipboard_to_file(dest: Path) -> None:
     env = os.environ.copy()
     env["LC_ALL"] = "en_US.UTF-8"
     env["LANG"] = "en_US.UTF-8"
     content = subprocess.run(["pbpaste"], capture_output=True, check=True, env=env).stdout
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(content)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def run_self_test() -> int:
@@ -290,6 +348,7 @@ def run_self_test() -> int:
         clean_md.write_text(
             "Verified issue at `src/app.py:2-4` and `Makefile:1`.\n"
             "Do not run grep -P or sed -i without backup arg on macOS.\n"
+            "Testing non-file ratios like 1/2:10 or protocol http/2:443 or tags alpine/git:v2:1.\n"
             "```bash\n"
             "sed -i '' 's/a/b/' src/app.py\n"
             'sed -i "" "s/a/b/" src/app.py\n'
@@ -386,11 +445,15 @@ def main(argv: list[str] | None = None) -> int:
 
     out_path = args.out if args.out.is_absolute() else (repo_root / args.out)
     verified_path = args.verified_out if args.verified_out.is_absolute() else (repo_root / args.verified_out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    verified_path.parent.mkdir(parents=True, exist_ok=True)
 
-    out_path.write_text(json.dumps(audit_report, indent=2) + "\n", encoding="utf-8")
-    verified_path.write_text(json.dumps(verified_manifest, indent=2) + "\n", encoding="utf-8")
+    audit_json = json.dumps(audit_report, indent=2) + "\n"
+    verified_json = json.dumps(verified_manifest, indent=2) + "\n"
+
+    atomic_write_text(out_path, audit_json)
+    atomic_write_text(verified_path, verified_json)
+    if slug:
+        atomic_write_text(out_path.parent / f"{slug}.ingestion-audit.json", audit_json)
+        atomic_write_text(verified_path.parent / f"{slug}.verified-findings.json", verified_json)
 
     print(f"VERIFIED={audit_report['verified_count']} UNVERIFIED={audit_report['unverified_count']}")
     return 1 if int(audit_report["unverified_count"]) > 0 else 0
