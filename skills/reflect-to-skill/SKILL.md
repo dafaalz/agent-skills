@@ -12,16 +12,16 @@ Distill failures, regressions, and user corrections from completed agent session
 When an agent stumbles on a bug, generates an unintended UI defect, or receives course corrections from the user, the incident provides the exact failure envelope needed to harden instructions. This skill extracts those mechanics and grafts concrete invariants into existing or new skills so subsequent sessions never repeat the error.
 
 <HARD-GATE>
-Write-Target Boundary. Modify only `skills/<target>/SKILL.md` and `skills/<target>/references/*.md` in Author mode, and only after the user has reviewed the exact diff in `.agents/state/reflect-to-skill/<target>-diff.txt` and confirmed the graft. Writes under `.agents/state/reflect-to-skill/` are always permitted. Do not modify application source code, test suites, database schemas, or package lockfiles. Never graft a rule whose target skill was selected by heuristic alone without user confirmation.
+Write-Target Boundary. Modify only `skills/<target>/SKILL.md` and `skills/<target>/references/*.md` in Author mode, and only after the user has reviewed the exact diff in `.agents/state/reflect-to-skill/<run_id>/diff.txt` and confirmed the graft. Writes under `.agents/state/reflect-to-skill/` are always permitted. Do not modify application source code, database schemas, or lockfiles during reflection. Never graft a rule selected by heuristic alone without user confirmation.
 
-Before writing to any skill file, write `.agents/state/reflect-to-skill/<target>-before.md` containing the original content verbatim for full reversibility via `git restore --worktree --staged -- skills/<target>/SKILL.md` plus `git clean -fd skills/<target>/references/`.
+Before mutating any tracked skill file, copy each target file verbatim to `.agents/state/reflect-to-skill/<run_id>/<rel_flat>.before` and record its `shasum -a 256` digest in `manifest.json`. Roll back exclusively by restoring backed-up snapshots via `cp` and removing only newly created files recorded in `manifest.json`. Never run destructive tree restores or bulk clean commands over directories that may contain unrelated user work.
 </HARD-GATE>
 
 ## Modes
 
-Declare the active operating mode before executing any steps:
-- Author mode (default): Analyze session failures, propose diffs, obtain explicit user confirmation, and apply verified patches to target skills. Run Steps 1 through 4 sequentially.
-- Audit mode: Analyze session failures and output proposed skill patches to `.agents/state/reflect-to-skill/proposed-patches.md` without mutating skill files. Run Steps 1 through 3 only and halt.
+Declare one operating mode and generate a unique `run_id` (`YYYYMMDDTHHMMSS_pid`) before executing Step 1:
+- Author mode (default). Analyze session failures, generate diffs under `.agents/state/reflect-to-skill/<run_id>/`, obtain user confirmation, and apply verified patches. Run Steps 1 through 4 sequentially.
+- Audit mode. Analyze session failures and emit `.agents/state/reflect-to-skill/<run_id>/proposed-patches.md` without mutating skill files. Run Steps 1 through 3 only and halt.
 
 ## Workflow
 
@@ -31,32 +31,20 @@ Follow these four steps in sequence.
 
 Inspect conversation logs, user interventions, error logs, and git diffs to isolate concrete defects:
 1. Locate user interventions and course corrections. Identify where the user flagged broken output or sent visual evidence of distorted UI.
-2. If the user or an auditor reports a defect in text attributed to disk (skill file, plan, documentation), run `git log -S "<exact string>" -- <path>` before accepting or rejecting the report. If `git log -S` returns empty, the string never existed on disk and the report is paste-fidelity divergence, not a disk defect. Record the result in `.agents/state/reflect-to-skill/disambiguation.json` with `finding_id`, `string_searched`, `git_log_exit_code`, `commit_hits`, and `verdict: disk-defect | paste-divergence | no-match`.
-3. Cross-reference with git history and terminal output to capture the exact broken code snippet, failing test, or visual artifact.
-4. Categorize the defect into one structural failure class: syntax or runtime bug, styling or rendering artifact, execution or motion defect, or verification gap.
+2. When verifying a defect attributed to disk, inspect the live working tree first with `grep -Fn -- "$needle" "$path"` (passing `$needle` as a single-quoted literal or environment variable so `zsh` never expands metacharacters). Run `git log -S "$needle" --fixed-strings -- "$path"` only if the working tree does not match. Record `finding_id`, `string_searched`, `worktree_match`, `commit_hits`, and `verdict` (`worktree-defect`, `committed-defect`, or `paste-divergence`) in `.agents/state/reflect-to-skill/<run_id>/disambiguation.json`.
+3. Cross-reference terminal output and diffs to capture the exact failing snippet or artifact.
+4. Classify each defect into one failure class (`syntax-runtime`, `styling-rendering`, `execution-motion`, or `verification-gap`).
 
-Completion criterion. `.agents/state/reflect-to-skill/incident-log.json` exists on disk recording each defect with its user trigger, broken snippet, and operational failure category.
+Completion criterion. `python3 -m json.tool .agents/state/reflect-to-skill/<run_id>/incident-log.json >/dev/null` exits with status 0.
 
 ### Step 2. Root cause mapping and skill routing
 
-Trace each defect to the governing skill using deterministic lookup.
+Trace each defect to the governing skill by scanning live skill frontmatter instead of a static subset:
+1. Enumerate candidate skills and triggers directly from disk via `head -n 6 skills/*/SKILL.md` so all 37 repository skills remain discoverable.
+2. Read the candidate `SKILL.md` and relevant `references/*.md` files directly from disk. Diagnose whether the failure came from a missing invariant, vague completion criterion, script-doc drift, or missing anti-pattern row.
+3. Record `target_skill`, `target_files`, `target_section`, and `resolution_source` in `.agents/state/reflect-to-skill/<run_id>/target-resolution.json`. Require explicit user confirmation whenever two or more skills overlap.
 
-| Domain | Governing skill |
-|---|---|
-| CSS rendering, typography, tokens, layout | `frontend-design` |
-| Transitions, keyframes, physics, reduced motion | `ui-motion` |
-| Heuristics, accessibility, forms, tap targets | `ui-ux-review` |
-| Backend Eloquent, controllers, artisan commands | `laravel` |
-| Verification procedures and test patterns | `verification-before-completion` or `testing-patterns` |
-| Agent instructions, prompts, skill documentation | `writing-for-agents` |
-| User-facing prose and anti-slop review | `unslop` |
-| Human documentation, README, RFC | `technical-writing` |
-
-1. Identify the governing skill domain from the table.
-2. Inspect the governing skill using `view_file`. Audit why the failure occurred: missing invariant, vague completion criterion, or missing anti-pattern entry.
-3. Record target resolution. Require user confirmation if domain routing is ambiguous.
-
-Completion criterion. `.agents/state/reflect-to-skill/target-resolution.json` exists on disk with `target_skill`, `target_section`, and `resolution_source`.
+Completion criterion. `python3 -m json.tool .agents/state/reflect-to-skill/<run_id>/target-resolution.json >/dev/null` exits with status 0.
 
 ### Step 3. Sharp rule synthesis
 
@@ -70,22 +58,26 @@ Completion criterion. Written candidate patch snippets drafted for every diagnos
 
 ### Step 4. Budget check, two-phase grafting, and verification
 
-Graft candidate rules into target skills using a two-phase write protocol.
+Graft candidate rules into target files using a pre-image-checked two-phase protocol.
 
 #### Phase 1. Propose
 
-1. Confirm main `SKILL.md` remains strictly under 250 lines. Move extended catalogues into `references/` if budget requires.
-2. Write `.agents/state/reflect-to-skill/<target>-before.md` with original file content.
-3. Write `.agents/state/reflect-to-skill/<target>-proposed.md` with updated content.
-4. Generate the diff: `diff -u .agents/state/reflect-to-skill/<target>-before.md .agents/state/reflect-to-skill/<target>-proposed.md > .agents/state/reflect-to-skill/<target>-diff.txt`.
+1. Confirm every modified `SKILL.md` remains at most 250 lines (`<= 250`) per `AGENTS.md`. Move extended catalogues into `references/` when needed.
+2. Snapshot each target file to `.agents/state/reflect-to-skill/<run_id>/` with its `shasum -a 256` digest in `manifest.json`, and write the proposed version beside it.
+3. Generate the unified diff without failing on exit code 1:
+   ```zsh
+   diff -u "$before" "$proposed" > "$diff_out"
+   diff_rc=$?
+   test "$diff_rc" -le 1
+   ```
 
 #### Phase 2. Apply and verify
 
-1. On explicit user confirmation, apply the diff to `skills/<target>/SKILL.md`.
+1. On explicit user confirmation, verify each live target file still matches its `manifest.json` `shasum -a 256` digest, then atomically replace it from `$proposed`.
 2. Run `python3 skills/review-a-skill/scripts/lint_skill.py skills/<target>`.
-3. Record the outcome in `.agents/state/reflect-to-skill/<target>-verification.json` with `lint_exit_code` and the rollback command.
+3. Write `lint_exit_code`, `line_count`, and snapshot rollback paths to `.agents/state/reflect-to-skill/<run_id>/verification.json`.
 
-Completion criterion. Target skill updated, `lint_skill.py` exits with status code 0, line count verified under 250 lines, and `.agents/state/reflect-to-skill/<target>-verification.json` exists on disk.
+Completion criterion. `lint_skill.py` exits with status 0, `wc -l < skills/<target>/SKILL.md` is at most 250, and `python3 -m json.tool .agents/state/reflect-to-skill/<run_id>/verification.json >/dev/null` exits with status 0.
 
 ## Anti-patterns
 
@@ -97,7 +89,7 @@ Completion criterion. Target skill updated, `lint_skill.py` exits with status co
 | RTS-4 | Unpaired prohibition | Adds "Never do X" without specifying permitted alternative | Paralyzes agent when edge case demands action | Pair every prohibition with an immediate required alternative |
 | RTS-5 | Heuristic routing | Selects target skill by keyword match without verification | Rules land in wrong skills and remain undiscovered | Confirm target path via explicit lookup or user decision |
 | RTS-6 | Unsandboxed mutation | Overwrites skill files directly without backup or diff preview | Corrupts governing skills for subsequent sessions | Enforce two-phase propose/diff/confirm protocol with rollback |
-| RTS-7 | Validator conflict of interest | Edits `skills/review-a-skill/scripts/lint_skill.py` or test harness during reflection to make newly grafted rules pass | Rule passes linter validation because validator was weakened, not because rule is correct | Validator changes require a separate commit with `[validator]` subject suffix and self-test fixtures as specified in `verification-before-completion` |
+| RTS-7 | Validator conflict of interest | Edits `skills/review-a-skill/scripts/lint_skill.py` in the same commit as grafted rules | Newly grafted rules pass only because the validator was weakened | Separate validator edits into a dedicated Conventional Commit with `--self-test` fixtures per `AGENTS.md` |
 
 ## Boundary isolation
 

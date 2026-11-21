@@ -51,8 +51,7 @@ Stage a neutral problem statement and run the packager script to generate `scrat
    python3 skills/web-advisor-prompt/scripts/package_prompt.py \
      --scope .agents/state/web-advisor-prompt/scope.json \
      --proposal-file scratch/advisor_prompts/<target_slug>.proposal.md
-
-```
+   ```
 
 3. Pass `--no-clipboard` only in headless SSH or CI environments without macOS WindowServer pasteboard access.
 4. If the script exits non-zero because line count exceeds 1500, narrow `context_files` slices in `scope.json` and rerun.
@@ -100,6 +99,10 @@ Confine prompt assembly, redaction logs, and ingestion reports strictly to `scra
 | WAP-06 | Unescaped CDATA or control bytes | Wrapping raw text without splitting CDATA terminators or stripping control bytes | Enables CDATA breakout injection and crashes `xml.etree.ElementTree.parse` | Escape CDATA terminators, quote XML attributes, and sanitize control bytes in `package_prompt.py` |
 | WAP-07 | Cache-busting prefix order | Placing volatile proposal text or timestamps before static directives and context | Breaks prefix KV caching across Anthropic, OpenAI, and Gemini models | Emit canonical byte-identical directives, environment, and context before `<current_proposal>` |
 | WAP-08 | Conflicting diff vs rewrite bounds | Asking for under-100-line diffs in `SKILL.md` while demanding full rewrites in templates | Causes web interface timeouts and inconsistent advisor outputs | Align templates to bounded surgical replacements under 100 lines per unit |
+| WAP-09 | Unwrapped CDATA content | Calling a CDATA escaper on dynamic text without enclosing CDATA tags | Raw angle brackets or ampersands crash `ET.parse` and escaped sequences break XML structure | Wrap dynamic XML sections in CDATA tags and test metacharacters in `--self-test` |
+| WAP-10 | Non-idempotent redaction sentinel | Emitting a redaction placeholder whose brackets truncate the residual scanner regex | Residual secret audit flags already-redacted output as an active secret leak | Assert zero residual hits on every redacted secret class inside `--self-test` |
+| WAP-11 | Over-broad prose citation regex | Matching arbitrary slash-separated tokens followed by digits across plain prose | Protocol versions, ratios, and container tags trigger false `HALLUCINATED_LINE` failures | Restrict unbackticked slashed citations to traversal prefixes or existing repository roots |
+| WAP-12 | Redundant clipboard shell pipes | Piping `pbpaste` into a temporary file before calling `audit_response.py` | Adds extra shell turns and bypasses script-level UTF-8 locale pinning | Invoke `scripts/audit_response.py --from-clipboard` directly in one command |
 
 ## Quick audit checklist
 
