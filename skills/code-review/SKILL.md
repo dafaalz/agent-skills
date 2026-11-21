@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "Use when requesting review for code changes, evaluating review feedback, pushing back against incorrect suggestions, or verifying review fixes. Don't use for automated test execution (use testing-patterns) or lint fixing (apply the lint fix directly and verify with the linter's own command)."
+description: "Use when reviewing code changes, standalone scripts, or isolated functions, evaluating review feedback, pushing back against incorrect suggestions, or verifying review fixes. Don't use for automated test execution (use testing-patterns) or lint fixing (apply the lint fix directly and verify with the linter's own command)."
 ---
 
 # Code review
@@ -31,6 +31,7 @@ Select one operating mode before Step 1:
 - Request mode (default). Run Steps 1 through 4 to dispatch and aggregate review findings. Emit `.agents/state/code-review/review.md`.
 - Feedback mode. Run Steps 5 and 6 only, consuming `.agents/state/code-review/review.md` if it exists. Emit `.agents/state/code-review/feedback-response.md`.
 - End-to-end mode. Run Steps 1 through 6 in sequence.
+- Standalone snippet review. When the user pastes an isolated script or function outside a git diff, skip commit boundary extraction in Step 1, evaluate the snippet directly against the Adversarial falsification protocol, and surface requirement contradictions before proposing fixes.
 
 Do not interleave modes. Steps 1 through 4 belong exclusively to Request mode or the first half of End-to-end mode. Steps 5 and 6 belong exclusively to Feedback mode or the second half of End-to-end mode.
 
@@ -175,6 +176,12 @@ Reviewers must not evaluate code solely on happy-path execution or cosmetic clea
 3. Verify failure behavior. Inspect whether the code fails loudly and safely when downstream services, network calls, or invalid parameters arrive.
 4. Challenge unverified assertions. When a pull request author asserts "this cannot happen", require concrete evidence (a failing-then-passing test or compiler constraint) before accepting the assertion.
 
+Execute mandatory failure-mode checks before finalizing review:
+- **Error-path and destructive guard trace (`CR-9`, `CR-11`).** Verify every delete, overwrite, or drop aborts on upstream write failure instead of hiding errors behind blanket suppression, and confirm batch loops propagate non-zero exit status on partial failure.
+- **Read-only and dry-run isolation (`CR-10`).** Confirm every mutating call (append, copy, write, API call, delete) sits inside the execution guard when dry-run or preview mode is active.
+- **Input and host-dialect boundary (`CR-12`).** Test paths with spaces, empty inputs, and host shell/userland compatibility (BSD macOS vs GNU Linux).
+- **Self-audit on proposed fixes.** Run the same falsification checks against your own revised code before emitting it, and default to auditing your own latest revision when asked to find bugs after proposing a fix.
+
 Completion criterion. High-stakes review items evaluated with explicit disproof hypotheses and verified downstream blast radius.
 
 ## Quick audit checklist
@@ -191,3 +198,7 @@ Review this table before completing the code review:
 | CR-6 | Skipped clarification | Implements ambiguous items while others remain unclear | Order of operations may invalidate already-applied fixes | Apply the clarification protocol; hold all changes until ambiguity resolves |
 | CR-7 | Speculative abstraction | Adds config flags or exports with no call sites | Violates YAGNI and adds maintenance surface | Grep for call sites first; reject if zero |
 | CR-8 | Happy-path review | Reviews without adversarial falsification on high-stakes diffs | Boundary, permission, or migration defects ship undetected | Apply the Adversarial falsification protocol before completion |
+| CR-9 | Destructive error swallowing | Uses blanket suppression (`|| true`, bare `except Exception`, empty `catch`) before deletes or mutations | Masks disk-full, permission, or I/O failures and executes destructive steps on unsaved data | Isolate only expected non-fatal codes (such as `grep` exit 1) and block the destructive step on any other error |
+| CR-10 | Dry-run side-effect leak | Gates only the final delete while leaving file appends, copies, or API writes outside the dry-run check | Mutates disk or remote state during read-only previews and duplicates archived data | Guard every mutating operation behind the dry-run branch so read-only mode writes zero state |
+| CR-11 | False-success exit status | Logs loop errors and continues without setting a failure flag, returning `0` or `True` at completion | Tricks cron, CI pipelines, and callers into treating partial failures as clean runs | Track failures across iterations and exit non-zero or return an explicit failure status |
+| CR-12 | Unsafe input and dialect parsing | Uses unquoted variables, `for f in $(find ...)`, or GNU-only flags (`grep -P`, `sed -i`) on BSD hosts | Splits paths containing spaces, corrupts targets, or crashes immediately on macOS userland | Quote variables, stream null-delimited paths (`-print0`), and match target OS userland flags |
