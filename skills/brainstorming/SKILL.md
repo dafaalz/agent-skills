@@ -1,236 +1,178 @@
 ---
 name: brainstorming
-description: Use when scoping new features, exploring architectural requirements, planning refactors, stress-testing design decisions, or designing greenfield components before writing implementation plans or code. Don't use for direct implementation or writing code (use executing-plans), or generating commit messages (use conventional-commit).
+description: Use when scoping new features, exploring architectural requirements, planning refactors, stress-testing design decisions, or designing greenfield components before writing implementation plans or code. Don't use for writing implementation plans (use writing-plans), direct code implementation (use executing-plans), authoring agent skills (use writing-for-agents), or generating commit messages (use conventional-commit).
 ---
 
 # Brainstorming ideas into designs
 
-Turn ideas into designs you can build before you write code or plans.
-
-Read project files first. If you change existing code, read official standards, check code against those standards, and compare options. If you build something new, ask one question at a time and show the design in parts. After the user picks an approach, write the spec and call implementation planning.
+Convert raw requirements into verified, user-approved technical designs before planning or modifying code.
 
 <HARD-GATE>
-Write-Target Boundary. Do not modify files in tracked production directories (`src/`, `app/`, `packages/`, `database/`, `tests/`) or call implementation skills before the user approves the design specification. Ephemeral sandbox exploration is permitted exclusively inside `.agents/scratch/prototypes/<variant-id>/` when delegating visual or state spikes to the `prototype` skill.
+Write-Target Boundary. Write only to `$BRA_RUN_DIR` (defaulting to `.agents/state/brainstorming/$BRA_RUN_ID`), `.agents/research/<slug>/`, `.agents/scratch/prototypes/`, and `docs/specs/`. Never modify production code or invoke implementation skills before the user approves the final design specification (`lifecycle_state: spec-approved`).
 </HARD-GATE>
 
 ## Modes
 
-Select a branch before Step 1.
-- Branch 1 (change existing code). Verify standards, check code, compare options.
-- Branch 2 (add new code). Bound scope, ask questions, explore approaches.
+Classify the request before Step 1:
+- **Branch 1 (modify existing code).** Refactoring, architectural bug fixes, or framework alignment in existing modules.
+- **Branch 2 (net-new capability).** Greenfield features, utilities, or workflows with no existing implementation.
+- **Hybrid (both).** Run Branch 1 Steps 1 to 2 on touched existing modules, then Branch 2 Steps 1 to 3 for scope, grilling, and approach selection.
 
-Both branches feed into Design presentation and documentation before calling writing-plans; never call implementation skills directly from brainstorming.
+All branches feed into `## Design presentation and documentation` before invoking `writing-plans`; never invoke implementation skills directly from `brainstorming`.
+
+## Reference quick routing
+
+| Target scope | Reference module | Load trigger |
+|---|---|---|
+| Structured frontier grilling | [references/grilling.md](references/grilling.md) | Load in Branch 2 Step 2 for complex requirements, unclear scope, or explicit stress testing |
+| Scaling, state, and ADR filters | [references/architecture-and-domain.md](references/architecture-and-domain.md) | Load when evaluating approaches, data scaling, domain boundaries, or ADR exclusion gates |
+| Subagent spec self-review | [references/spec-document-reviewer-prompt.md](references/spec-document-reviewer-prompt.md) | Load in Design Step 2 when delegating spec review to a subagent |
+
+## Workflow
+
+Bind run-scoped state paths once before Step 1 and keep the same `BRA_RUN_ID` across all steps:
+
+```zsh
+BRA_RUN_ID="${BRA_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+BRA_RUN_DIR="${BRA_RUN_DIR:-.agents/state/brainstorming/$BRA_RUN_ID}"
+mkdir -p "$BRA_RUN_DIR"
+```
 
 ## Branch 1. Check existing code and plan changes
 
-Run this branch when you update old code, move module boundaries, check if code follows framework rules, or reshape existing components.
+Run this branch when modifying existing modules, moving boundaries, or aligning with framework conventions.
 
 ### Step 1. Read external standards
 
-Read official docs before you suggest changes to existing code.
+Gather 3 to 5 trusted external sources tiered as T1 (official documentation), T2 (core contributor RFCs), or T3 (verified engineering guides):
 
-- When the topic crosses domains or needs more sources than a repo read can reach, call the `recursive-research` skill in Targeted mode. Pass the topic, the affected layers, and the request for a brief that feeds a design spec. It writes evidence to `.agents/research/<slug>/`, tiers every source, and returns the five handoff fields.
-- When the topic spans a few official sources, delegate source reading with an invariant envelope and zero paraphrase:
+* Invoke `recursive-research` in Targeted mode for cross-domain topics.
+* When `recursive-research` is unavailable or scope spans few sources, inspect sources directly using this citation envelope:
+
 ```yaml
 source_urls: ["<url-1>", "<url-2>"]
 required_fields: ["title", "url", "tier", "applicable_rule", "risk", "open_gap"]
 forbidden: ["summary without citation", "paraphrased source claims"]
 ```
-- Ask for 3 to 5 trusted sources, and tier each one against the source tiering table in the `recursive-research` skill. Use official framework docs, core contributor posts, official RFCs, and trusted engineering guides.
-- From either path, require:
-  1. Full citations with source titles and exact URLs.
-  2. Rules you can apply, grouped by layer or subsystem.
-  3. Mistakes and risks the sources name.
-  4. The open gaps from `recursive-research`, with the risk each one carries.
-  5. Short output with no filler or small talk.
 
-Completion criterion. `.agents/research/<slug>/brief.md` exists with at least 3 checked sources and the rules you will apply for each affected layer.
+Completion criterion. `.agents/research/<slug>/brief.md` exists on disk with checked source URLs, tiers, applicable rules, and open risks.
 
-### Step 2. Check code against standards
+### Step 2. Audit existing code
 
-Read files, models, controllers, configs, and tests. Check what the code does against the standards you read.
+Inspect files, configs, queries, and tests across every touched module and sort findings into three groups:
 
-Read the code, then sort what you find into three lists:
+1. Good code adhering to standards that stays untouched to prevent regressions.
+2. Bad code containing anti-patterns, leaky abstractions, or tight coupling.
+3. Missing code covering absent abstractions, typed entities, endpoints, or service layers.
 
-1. Good code. Code that follows the standards. Write why it stays as is so you avoid breaking it.
-2. Bad code to fix. Bugs, anti-patterns, leaky abstractions, query builder state pollution, and tight coupling.
-3. Missing code to write. Missing abstractions, typed entities, endpoints, route handlers, or service layers you still need to write.
+Record exact `file.ext:line`, symbol name, and verbatim read or command evidence under `## Code audit` in `$BRA_RUN_DIR/context.md`.
 
-List file path, class name, and line number for every item.
+Completion criterion. `$BRA_RUN_DIR/context.md` exists on disk with `file.ext:line` citations and verbatim evidence for every item, containing zero speculative words (`guess`, `likely`, `probably`).
 
-Completion criterion. For each item in the three groups, record the file path, line number, and the exact file read or command output that supports the claim. Reject any item containing "guess", "likely", or "probably".
+### Step 3. Compare options and select one
 
-### Step 3. Compare options and suggest one
+Formulate 2 to 3 distinct approaches (including retaining current behavior, with the recommended option first):
 
-Write 2 to 3 different ways to fix the code.
+* Evaluate each option across blast radius on running code, caller breaking changes, testability, implementation complexity, and future extensibility.
+* Check data scaling, state lifecycle, and domain seams against `references/architecture-and-domain.md`.
+* Write the comparison to `$BRA_RUN_DIR/approach.md` and obtain explicit user confirmation before drafting specs.
 
-- Describe opposite options, such as fix code where it sits versus rewrite it in new modules.
-- Check each option on five points:
-  1. How much running code you touch.
-  2. What breaks for views, frontend scripts, and outside callers.
-  3. How you test it.
-  4. How hard it is to build and what can fail.
-  5. How hard it is to change later.
-- Check data growth and state lifecycle. Read `references/architecture-scalability.md` when you design list endpoints, table pagination, or interactive state saves.
-- Keep doing nothing as one option.
-- Put your pick first and say why it wins in technical terms.
-- Ask the user to pick one option before you write detailed designs.
-
-Completion criterion. The user explicitly confirms one chosen option.
+Completion criterion. `$BRA_RUN_DIR/approach.md` exists on disk and records the user-confirmed option slug.
 
 ## Branch 2. Design new features
 
-Run this branch when you build new capabilities, interfaces, utilities, or workflows from scratch.
+Run this branch when designing net-new capabilities, interfaces, utilities, or workflows.
 
 ### Step 1. Bound the scope
 
-Read files, docs, and recent commits to learn conventions and dependencies.
+Inspect repository files, configs, and recent commits to establish existing conventions:
 
-- Check scope first. If the request spans separate subsystems that you can build alone, flag it and split it into sub-projects before you discuss details.
-- Run the first sub-project through the full design flow. Each sub-project gets its own design, plan, and build cycle.
+* Split requests spanning multiple independent subsystems into separate sub-projects.
+* Carry the first sub-project through the full design lifecycle before starting subsequent ones.
+* Record in-scope subsystems, excluded subsystems, and single-plan bounds under `## Scope` in `$BRA_RUN_DIR/context.md`.
 
-Completion criterion. `.agents/state/brainstorming/scope.md` exists with the in-scope subsystems, the excluded subsystems, and one implementation plan worth of work.
+Completion criterion. `$BRA_RUN_DIR/context.md` exists on disk with `## Scope` listing in-scope subsystems, excluded subsystems, and single-plan bounds.
 
 ### Step 2. Ask questions and grill
 
-Clear up requirements through direct talk and check assumptions before you design.
+Eliminate hidden assumptions through structured dialogue:
 
-- Find facts by yourself. Never ask the user for facts you can read in files, configs, git logs, or docs.
-- For simple features, ask one question at a time with fixed options and a recommended answer.
-- Name separate readings. If a request allows two or more readings, show them with tradeoffs instead of picking one in silence. If requirements clash or logic stays unclear, stop and name what confuses you before you design.
-- For tangled requirements, unclear scope, or explicit stress-test requests, follow `references/grilling.md`. Map picks to a design tree, ask frontier questions in rounds, and close every dependency until the frontier empties.
-- Ask about fixed limits, including inputs, outputs, error handling, storage, and user roles.
+* Run autonomous codebase fact-finding first; never ask for facts discoverable from files, configs, or git history.
+* For simple features, ask one question at a time with fixed options and a concrete recommendation.
+* For complex or ambiguous requirements, apply `references/grilling.md` and ask frontier rounds capped at 4 rounds total.
+* If decisions remain open after 4 rounds or the user delegates them, lock concrete defaults under `## Assumptions` in `$BRA_RUN_DIR/context.md`.
 
-Completion criterion. `.agents/state/brainstorming/requirements.md` exists with every open branch confirmed and zero open questions remaining.
+Completion criterion. `$BRA_RUN_DIR/context.md` contains `## Requirements` and `## Assumptions` with zero unresolved blocking questions within the 4-round cap.
 
 ### Step 3. Explore approaches and prototype spikes
 
-Write 2 to 3 approaches with tradeoffs, put your pick first, and get user confirmation before you write the full spec. Check data growth and reload saves against `references/architecture-scalability.md`.
-- Keep domains apart. If a user pitch mixes unrelated domains or breaks lifecycle behavior, call `recursive-research` in Targeted mode to check industry practice, or search the web with `search_web` for a single check, then show a counter-argument with the source and suggest a split alternative.
-- Show opposite visual directions for open UI tasks. When a frontend request lacks visual direction, do not ask open taste questions. Show three distinct directions picked from opposite schools, such as Information Architecture, Editorial Minimalist, Modern Tool, Motion Experimental, Brutalist, or Warm Humanist.
-- Run spikes via prototype. If visual density or state ergonomics requires live verification before locking architecture, emit `.agents/scratch/prototypes/<variant-id>/spike-brief.md` and invoke the `prototype` skill. Require the selected variant locked in `.agents/scratch/prototypes/<variant-id>/PROTOTYPE_LOCK.md` before proceeding.
+Formulate 2 to 3 approaches with explicit trade-offs, place the recommendation first, and obtain user confirmation:
 
-Completion criterion. `.agents/state/brainstorming/approach.md` exists with the user-confirmed approach and the prototype lock path when a spike ran.
+* Validate domain boundaries against `references/architecture-and-domain.md`; split unrelated coupled domains with cited rationale.
+* For open UI tasks lacking visual direction, present three contrasting aesthetic directions.
+* When visual ergonomics or complex state requires live validation, emit `.agents/scratch/prototypes/<variant-id>/spike-brief.md` and invoke the `prototype` skill (or native browser preview tooling); lock the chosen variant in `.agents/scratch/prototypes/<variant-id>/PROTOTYPE_LOCK.md` before proceeding.
+
+Completion criterion. `$BRA_RUN_DIR/approach.md` exists on disk with the user-confirmed approach and `PROTOTYPE_LOCK.md` path whenever a spike ran.
 
 ## Design presentation and documentation
 
-### Step 1. Show the design
+### Step 1. Present design and write draft spec
 
-Show the design in sections sized to complexity. Cover:
-- System boundaries and who owns what.
-- Data shapes, entities, and database schemas.
-- Interfaces, endpoints, and HTTP verbs.
-- Error handling and edge cases.
-- How you test it.
+Walk the user through system boundaries, data shapes and schemas, interfaces and endpoints, error handling, and the verification checklist. Once aligned, classify the artifact with objective triggers and bind `BRA_SPEC_PATH`:
 
-Ask the user after each section if the direction matches.
+* Write an **ADR** (`artifact_type: adr` at `docs/specs/YYYY-MM-DD-<topic>-adr.md`) if ANY trigger applies (modifies database schemas, persistent storage, or irreversible migrations; adds or alters public APIs, CLI contracts, cross-service boundaries, or auth models; introduces external dependencies or changes core state and concurrency architecture).
+* Otherwise write a transient **Component Spec** (`artifact_type: component-spec` at `docs/specs/YYYY-MM-DD-<topic>-spec.md`) purged later by `executing-plans`, checking `references/architecture-and-domain.md` for naming and exclusion gates.
 
-Completion criterion. The user confirms the direction matches for each presented section covering boundaries, data schemas, endpoints, and test checklist with zero open objections.
+Prepend this YAML header with `lifecycle_state: draft` (never `spec-approved` before Step 3) and populate all seven required sections (Title, Status set to `Proposed`, Context, Decision covering component bounds and target files without full implementation code, Alternatives considered, Consequences, and Verification plan):
 
-### Step 2. Write the design spec
-
-Evaluate the change against three Architecture Decision Record filters:
-1. Hard to reverse.
-2. Surprising without context.
-3. Real trade-offs across components.
-
-If all three filters evaluate to false, write a compact Component Spec to `docs/specs/YYYY-MM-DD-<topic>-spec.md` stating inputs, outputs, UI tokens, and verification commands. Component Specs are transient scaffolding and are purged by `executing-plans` together with the plan file. Prepend `artifact_type: component-spec` in the hand-off header so `executing-plans` recognizes the purge target. If any filter evaluates to true, write an Architecture Decision Record (ADR) to `docs/specs/YYYY-MM-DD-<topic>-adr.md` with `artifact_type: adr`. ADRs are permanent architecture records. Read `references/domain-modeling.md` for entity naming.
-
-Prepend a standardized hand-off header to the spec:
 ```yaml
 ---
-artifact_type: adr
-lifecycle_state: spec-approved
+artifact_type: adr | component-spec
+lifecycle_state: draft
 source_skill: brainstorming
 next_skill: writing-plans
-source_spec: <absolute-or-repo-relative-path>
+source_spec: <$BRA_SPEC_PATH>
 selected_option: <option-slug>
 in_scope_paths: ["<path-1>"]
 verification_entrypoints: ["<test-command>"]
 ---
 ```
 
-Write the record with these fields:
-- **Title.** Short name for the change.
-- **Status.** Proposed, Accepted, or Superseded.
-- **Context.** Problem, limits, and what you learned from research and code checks.
-- **Decision.** Chosen structure, component bounds, and files you will change.
-- **Alternatives considered.** Options you dropped and why you dropped them.
-- **Consequences.** Direct results and tradeoffs you accept.
-- **Verification plan.** Automated tests and manual checks you will run.
+Completion criterion. The classified spec at `$BRA_SPEC_PATH` exists on disk with `lifecycle_state: draft` and all seven required sections populated.
 
-Completion criterion. You write the spec file to disk with the hand-off header and required fields filled.
+### Step 2. Self-review the spec
 
-### Step 3. Self-review the spec
+Audit `$BRA_SPEC_PATH` directly or via a subagent (`references/spec-document-reviewer-prompt.md`) against four checks (zero `TODO`, `TBD`, or `FIXME` tokens; consistent entity names, routes, and types; single-plan scope fit; unambiguous requirements). Fix all defects before user review and record the self-review outcome in `$BRA_RUN_DIR/approach.md`.
 
-Read the file before you show it to the user. To check automatically, call a subagent with the template in `references/spec-document-reviewer-prompt.md`, or run these checks by hand:
+Completion criterion. `! grep -En '\b(TODO|TBD|FIXME)\b' "$BRA_SPEC_PATH"` exits with status `0` and `$BRA_RUN_DIR/approach.md` records spec self-review as passed.
 
-1. Placeholder scan. Search for TODO, TBD, or vague filler and delete them.
-2. Internal consistency. Check that components, routes, and data types match in all sections.
-3. Scope check. Check that the design still fits one implementation plan.
-4. Ambiguity check. Delete any requirement that allows opposite readings.
+### Step 3. User review gate and handoff
 
-Fix every issue in the file.
+Present `$BRA_SPEC_PATH` for explicit user confirmation. On change requests, update the spec and re-run Step 2, capping revision cycles at 3 rounds before halting to escalate unresolved blockers. Once explicitly approved, promote `lifecycle_state: draft` to `lifecycle_state: spec-approved` and Status from `Proposed` to `Accepted` in `$BRA_SPEC_PATH`, then invoke `writing-plans` with `$BRA_SPEC_PATH` (if `writing-plans` is absent in the runtime, stop after persisting `spec-approved` and state the next planning command). Never invoke coding skills from `brainstorming`.
 
-Completion criterion. The spec passes all four checks with zero placeholders left.
-
-### Step 4. User review gate
-
-Ask the user to read the written spec.
-
-> "The design specification is written to `<path>`. Please review it and confirm if you want any adjustments before we generate the implementation plan."
-
-Wait for explicit user approval. If the user asks for changes, update the file and run the check again.
-
-Completion criterion. The user approves the written spec file at `docs/specs/` with zero open change requests.
-
-### Step 5. Move to implementation planning
-
-Call the `writing-plans` skill to write the phased implementation plan. Do not call coding skills until the user approves the plan.
-
-Completion criterion. You call the writing-plans skill.
-
-## Visual companion
-
-A browser tool that shows mockups, diagrams, and visual options during brainstorming. It stays a tool, not a mode. When the user accepts it, you can use it for questions that need visuals. You still ask text questions in the terminal.
-
-### Offering the companion
-
-When next questions cover visual layouts, mockups, or diagrams, offer the companion once.
-
-> "Some of what we are working on might be easier to explain if I can show it to you in a web browser. I can put together mockups, diagrams, comparisons, and other visuals as we go. This feature is still new and can be token-intensive. Want to try it? Requires opening a local URL."
-
-Send this offer as its own message with no other text. Wait for the answer. If the user says no, keep brainstorming in text.
-
-### Per-question decision
-
-After the user says yes, pick the channel for each question:
-- Use the browser for mockups, wireframes, layout comparisons, and visual architecture diagrams.
-- Use the terminal for requirements questions, word-only picks, tradeoff lists, and scope picks.
-
-When the user accepts the browser companion, read `references/visual-companion.md` for server steps and screen templates.
+Completion criterion. `grep -q '^lifecycle_state: spec-approved$' "$BRA_SPEC_PATH"` exits with status `0` after explicit user approval and handoff status is recorded in `$BRA_RUN_DIR/approach.md`.
 
 ## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|---|
-| BRA-1 | Disjunctive exit | Ends a step on one of two artifacts | Downstream cannot locate the output | Name one artifact path |
-| BRA-2 | Uncheckable scope | Says the scope fits one plan with no record | Scope creep returns after approval | Write scope to `.agents/state/brainstorming/scope.md` |
-| BRA-3 | Unvalidated handoff | Emits a spec path no consumer reads | Plan purge skips silently | Carry `source_spec` in the handoff header |
-| BRA-4 | Design before evidence | Explores approaches before checking the code | Design contradicts existing patterns | Complete the Branch 1 checks first |
+| --- | --- | --- | --- | --- |
+| BRA-1 | Disjunctive exit | Ends a step on unrecorded or ambiguous paths | Downstream skills cannot locate outputs | Anchor each step to one run-scoped path or exit code |
+| BRA-2 | Uncheckable scope | Claims single-plan fit without recording bounds | Scope creep returns after sign-off | Persist bounded scope under `## Scope` in `$BRA_RUN_DIR/context.md` |
+| BRA-3 | Premature approval stamp | Writes `lifecycle_state: spec-approved` before review | Unapproved drafts trigger execution or purge | Emit `lifecycle_state: draft` in Step 1; promote to `spec-approved` in Step 3 |
+| BRA-4 | Design before evidence | Proposes approaches before auditing touched code | Design violates existing module contracts | Complete Branch 1 Steps 1 and 2 before comparing options |
+| BRA-5 | Endless grilling loop | Asks unbounded frontier or revision rounds | Agent stalls in questioning paralysis | Enforce 4-round grilling cap and 3-round spec revision cap |
+| BRA-6 | Spec code leakage | Embeds full implementation code in the design spec | Bypasses planning and violates write gate | Restrict Decision to interface contracts, schemas, and target paths |
 
 ## Boundary isolation
 
-Keep brainstorming rules to requirements talk, design files, and user dialogue. Keep production code syntax, database migration types, API parameters, and shell commands neutral, standard, and untouched by style picks.
+Keep all brainstorming writes inside `$BRA_RUN_DIR`, `.agents/research/<slug>/`, `.agents/scratch/prototypes/`, and `docs/specs/`. Keep schemas, API contracts, and shell snippets POSIX-compliant, stack-agnostic, and free of premature implementation code.
 
 ## Quick audit checklist
 
-Check this list before you call implementation planning:
-
 | Check | Passing condition |
-|---|---|
-| Hard gate | Production write boundary enforced and user approves design before writing code |
-| Code check | You list good code, bad code to fix, and missing code to write with file paths |
-| Questions | You ask with fixed options, you read facts by yourself, zero guesses remain |
-| Spec doc | You write spec with hand-off header to `docs/specs/` with zero placeholders |
-| User sign-off | User confirms pick and final spec |
+| --- | --- |
+| Hard gate | Zero files modified outside allowed brainstorming write paths |
+| Evidence audit | `$BRA_RUN_DIR/context.md` lists Good, Bad, and Missing code with verbatim `file.ext:line` citations |
+| Bounded loops | Grilling capped at 4 rounds with locked assumptions; spec revisions capped at 3 rounds |
+| Spec integrity | `$BRA_SPEC_PATH` passes placeholder grep and promotes to `lifecycle_state: spec-approved` only after sign-off |
+| Zero leakage | Decision defines contracts, schemas, and target paths without implementation code |

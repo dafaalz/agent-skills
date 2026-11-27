@@ -1,49 +1,33 @@
 # Spec document reviewer prompt template
 
-Use this template when dispatching a spec document reviewer subagent.
+Use this model-agnostic prompt when dispatching a subagent to self-review a draft specification written under `docs/specs/`.
 
-**Purpose.** Verify the spec is complete, consistent, and ready for implementation planning.
+```text
+You are a spec document reviewer. Audit the draft specification at [SPEC_FILE_PATH] and determine whether it is ready for implementation planning.
 
-**Dispatch after.** Spec document is written to `docs/superpowers/specs/`.
+## Checks
 
+| Category | Defect criteria |
+|---|---|
+| Completeness | Any TODO, TBD, FIXME, placeholder token, or empty required section |
+| Consistency | Conflicting entity names, routes, data types, or requirements |
+| Clarity | Requirements ambiguous enough to cause diverging implementations |
+| Scope | Multiple independent subsystems packed into one implementation plan |
+| Boundary hygiene | Premature full implementation code inside the Decision section |
+
+## Calibration
+
+Flag only defects that cause concrete errors during implementation planning (missing required sections, contradictions, ambiguous contracts, or scope bloat). Ignore minor wording preferences.
+
+## Required output
+
+### Spec review
+
+Status. Approved | Issues Found
+
+Blocking issues.
+- [Section name]. [Exact defect and concrete planning impact]
+
+Non-blocking suggestions.
+- [Optional refinement]
 ```
-Task tool:
-  description: "Review spec document"
-  prompt: |
-    You are a spec document reviewer. Verify this spec is complete and ready for planning.
-
-    **Spec to review.** [SPEC_FILE_PATH]
-
-    ## What to check
-
-    | Category | What to look for |
-    |----------|------------------|
-    | Completeness | TODOs, placeholders, "TBD", incomplete sections |
-    | Consistency | Internal contradictions, conflicting requirements |
-    | Clarity | Requirements ambiguous enough to cause someone to build the wrong thing |
-    | Scope | Focused enough for a single plan, not covering multiple independent subsystems |
-    | YAGNI | Unrequested features, unnecessary engineering |
-
-    ## Calibration
-
-    **Only flag issues that cause concrete problems during implementation planning.**
-    A missing section, a contradiction, or a requirement so ambiguous it could be
-    interpreted two different ways. Those are issues. Minor wording improvements,
-    stylistic preferences, and sections less detailed than others are not issues.
-
-    Approve unless serious gaps lead to a flawed plan.
-
-    ## Output format
-
-    ## Spec review
-
-    **Status.** Approved | Issues Found
-
-    **Issues.**
-    - [Section X]. [specific issue], [why it matters for planning]
-
-    **Recommendations.** Non-blocking suggestions.
-    - [suggestions for improvement]
-```
-
-**Reviewer returns.** Status, issues, and recommendations.
