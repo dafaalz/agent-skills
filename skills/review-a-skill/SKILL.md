@@ -1,132 +1,111 @@
 ---
 name: review-a-skill
-description: Use when reviewing, auditing, benchmarking, or comparing agent skills against AgentSkills specifications, structural guidelines, or alternative implementations. Don't use for reviewing application source code (use code-review directly), running CI test suites (use testing-patterns directly), or writing end-user documentation (use technical-writing directly).
+description: Use when auditing, benchmarking, or comparing agent skills against AgentSkills rules, structural contracts, or anti-slop standards. Don't use for authoring skills (use writing-for-agents), live A/B subagent benchmarks (use skill-testing), application code reviews (use code-review), CI test suites (use testing-patterns), or end-user docs (use technical-writing).
 ---
 
 # Review a skill
 
-Audit agent skills against AgentSkills standards, structural execution requirements, and anti-slop guidelines. Evaluate one candidate in isolation or benchmark it against a baseline to isolate sharp rules and close procedural loopholes.
+Audit agent skills against AgentSkills standards, structural execution contracts, and anti-slop rules. Evaluate one skill in isolation or benchmark a candidate against a baseline.
 
 <HARD-GATE>
-Write-Target Boundary. Execute skill reviews in read-only mode. Write only to `.agents/state/review-a-skill/` or explicitly targeted evaluation reports. Do not modify tracked skill files, application source code, database schemas, or test suites during an audit.
+Write-Target Boundary. Execute skill reviews in read-only mode. Write only to `$RAS_RUN_DIR` (defaulting to `.agents/state/review-a-skill/$RAS_RUN_ID`) or explicitly targeted evaluation reports. Never modify tracked skill files, application source code, database schemas, or test suites during an audit.
 </HARD-GATE>
 
 ## Modes
 
-Declare the active operating mode before executing any steps:
-- Audit mode (default): Inspect one target skill against structural and linguistic standards. Run Steps 1 through 4 sequentially and emit `.agents/state/review-a-skill/review.md`.
-- Benchmark mode: Compare a candidate skill against a baseline skill across the seven dimensions. Run Steps 1 through 4 sequentially and emit `.agents/state/review-a-skill/benchmark-report.md`.
+Declare the active operating mode before Step 1:
+- **Audit mode (default).** Inspect one target skill against structural and linguistic standards, emitting `$RAS_RUN_DIR/report.md` and `$RAS_RUN_DIR/verification.json`.
+- **Benchmark mode.** Compare a candidate skill against a baseline across the seven rubric dimensions, emitting `$RAS_RUN_DIR/report.md` and `$RAS_RUN_DIR/verification.json`.
+
+## Reference quick routing
+
+| Target scope | Reference module | Load trigger |
+|---|---|---|
+| Grafted rules (`R7` to `R19`) | [references/grafted-rules.md](references/grafted-rules.md) | Load in Benchmark mode or when drafting rule-grafting patches |
 
 ## Workflow
 
-Follow the four steps in sequence.
+Bind deterministic paths from the active skill root before Step 1, and keep the same `RAS_RUN_ID` value across Steps 1 to 3:
 
-### Step 1. Ingestion and mode determination
+```zsh
+RAS_SKILL_DIR="${RAS_SKILL_DIR:-skills/review-a-skill}"
+LINT_SCRIPT="$RAS_SKILL_DIR/scripts/lint_skill.py"
+RAS_RUN_ID="${RAS_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+RAS_RUN_DIR="${RAS_RUN_DIR:-.agents/state/review-a-skill/$RAS_RUN_ID}"
+TARGET_SKILL="${TARGET_SKILL:-skills/<target-skill>}"
+mkdir -p "$RAS_RUN_DIR"
+```
 
-Identify review scope and intake candidate artifacts:
-1. Load standards source. Read `unslop` and `writing-for-agents` from the first existing path among `.agents/skills/`, `$HOME/.agents/skills/`, `$HOME/.config/agents/skills/`, or the repository `skills/`. If either file is missing, fall back to the embedded rubric in `## Dimensional evaluation rubric` and record `standards_source: embedded`. Do not inspect session history or scratchpad files, and never audit from memory.
-   Before invoking the linter, run `python3 skills/review-a-skill/scripts/lint_skill.py --self-test`. The self-test runs positive, negative, and edge fixtures for punctuation hygiene, R13 anti-pattern tables, and R9 completion criteria. If `--self-test` fails, halt the audit and report the fixture name. A passing linter against a stale self-test is not evidence of compliance.
-2. Load the target `SKILL.md` plus its `references/`, `scripts/`, `assets/`, and `examples/`. Check three boundary constraints:
-   - Directory naming. Confirm directory name matches `name` in YAML frontmatter with 1 to 64 lowercase alphanumeric characters and single hyphens.
-   - Context budget. Confirm main `SKILL.md` line count is at most 250 lines (`<= 250`). More than 250 lines fails the audit. Move documentation exceeding 100 lines into `references/`.
-   - Executable integrity. Verify scripts declare explicit error handling, avoid unpinned dependencies, and contain zero unexplained constants.
+### Step 1. Initialize scope and run linter self-test
 
-Completion criterion. `.agents/state/review-a-skill/scope.json` exists on disk with `target_skill`, `mode`, `line_count`, and `standards_source`.
+Verify tooling integrity and collect target metadata:
 
-### Step 2. Structural and execution audit
+1. Run `python3 "$LINT_SCRIPT" --self-test`. Halt immediately and report the failing fixture name if exit status is non-zero.
+2. Load `unslop` and `writing-for-agents` from the first existing root among `.agents/skills/`, `$HOME/.agents/skills/`, `$HOME/.gemini/config/skills/`, `$HOME/.config/agents/skills/`, or repository `skills/`. If either file is absent, activate the embedded rubric below and set `standards_source` to `embedded`. Never audit from session history or memory.
+3. Inspect the target `SKILL.md` plus `references/`, `scripts/`, `assets/`, and `examples/`. Verify kebab-case directory parity (1 to 64 chars), `SKILL.md` line count at most 250 (`<= 250`), reference docs over 100 lines placed outside `SKILL.md`, and scripts declaring explicit error handling, pinned dependencies, and justified constants.
+4. Write initial metadata (`run_id`, `target_skill`, `mode`, `line_count`, `standards_source`) to `$RAS_RUN_DIR/verification.json`.
 
-Audit the skill against `writing-for-agents` structural requirements:
-- Frontmatter routing. Check `description` for positive triggers ("Use when") and negative exclusions ("Don't use for"). Verify absence of internal workflow summaries. Require every negative exclusion to name the overlapping sibling skill it disambiguates against or provide an actionable direct command.
-- Information hierarchy. Verify clean separation across primary sequential execution steps, secondary on-demand constraint tables, and tertiary external reference pointers.
-- Workflow discipline. Verify steps run in strict numbered sequence with explicit mode handling declared before Step 1.
-- Binary completion criteria. Every numbered step must terminate on a checkable, binary, and exhaustive completion criterion anchored to a tangible artifact path, exit code, or commit hash.
-- Leading words and positive bounds. Confirm text recruits pre-training priors. Ensure every negative prohibition is paired immediately with an explicit positive action.
-- Boundary isolation. Confirm explicit rules protect non-target domains, keeping code syntax, database schemas, and terminal commands untouched by stylistic guidelines.
+Completion criterion. `python3 "$LINT_SCRIPT" --self-test` exits with status `0` and `$RAS_RUN_DIR/verification.json` exists with `run_id`, `target_skill`, `mode`, `line_count`, and `standards_source`.
 
-Completion criterion. A written structural catalog at `.agents/state/review-a-skill/structural-findings.md` records all structural defects and missing criteria.
+### Step 2. Execute structural and linguistic audit
 
-### Step 3. Anti-slop and linguistic scan
+Audit the target skill across structure, execution contracts, and prose hygiene:
 
-Audit skill prose against `unslop` guidelines:
-- Banned vocabulary and puffery. Search for promotional filler, throat-clearing openings, and sycophantic closings. Replace them with plain words and direct verbs.
-- Punctuation hygiene. Check for zero em dashes, zero en dashes, and zero hyphens acting as dashes. Confirm colons appear only before lists, tables, or code blocks, with zero mid-sentence colons and zero pseudo-labels.
-- Mechanical grounding. Verify statements describe concrete system contracts, commands, metrics, or files instead of emotional impressions.
-- Modern slop patterns. Flag redundant inline-header lists, mannered prose, philosophical aphorisms, personified code, and telegram-style over-compression.
-- Localization patterns. For Indonesian text, eliminate calque relative clauses ("di mana"), pleonasms ("guna untuk"), and abstract metaphors.
+1. Run `python3 "$LINT_SCRIPT" "$TARGET_SKILL"` and capture raw stdout, stderr, and exit code.
+2. Audit structural compliance against `writing-for-agents` (frontmatter positive triggers and sibling exclusions, mode declaration before Step 1, numbered steps, binary completion criteria, positive alternatives paired with bans, boundary isolation).
+3. Audit prose against `unslop` (zero banned puffery, zero em or en or spaced-hyphen dashes, colons only before lists, tables, or code, mechanical grounding, clean Indonesian syntax).
+4. Write the defect catalog with exact `file.ext:line` citations, raw command evidence (`R16`), and offending spans into `$RAS_RUN_DIR/report.md`.
 
-Completion criterion. A linguistic log at `.agents/state/review-a-skill/linguistic-findings.md` records line numbers, offending phrases, slop categories, and replacements.
+Completion criterion. `$RAS_RUN_DIR/report.md` exists on disk with cited structural and linguistic findings and raw output from `python3 "$LINT_SCRIPT" "$TARGET_SKILL"`.
 
-### Step 4. Synthesis, comparison, and grafting
+### Step 3. Synthesize verdict and record verification
 
-Synthesize findings into an actionable evaluation report:
-- Comparative evaluation table. In Benchmark mode, render a structured comparison table across the seven rubric dimensions below.
-- Grounded verdict. Deliver a direct, blunt assessment in the opening sentence stating whether the candidate is better, worse, or mixed against baseline.
-- Sharp rule grafting. Extract novel or sharper rules from candidate. Formulate drop-in replacement snippets that preserve existing structure while sealing loopholes.
-- Automated lint verification. Run `python3 skills/review-a-skill/scripts/lint_skill.py <path-to-skill>` to execute frontmatter, section, punctuation, R9, R13, and reference integrity checks.
-- Final checklist verification. Audit proposed patch against quick audit checklist below.
+Finalize the evaluation report and lock mechanical proof:
 
-Completion criterion. The review report is written to `.agents/state/review-a-skill/review.md` (in Audit mode) or `.agents/state/review-a-skill/benchmark-report.md` (in Benchmark mode), and `python3 skills/review-a-skill/scripts/lint_skill.py <path-to-skill>` exit code is recorded in `.agents/state/review-a-skill/review-verification.json`.
+1. Open `$RAS_RUN_DIR/report.md` with the highest-severity defect or blunt benchmark verdict (`better`, `worse`, or `mixed`) in sentence 1 (`R14`, `R15`).
+2. In Benchmark mode, include the seven-dimension comparison table and load `references/grafted-rules.md` to draft drop-in patch snippets.
+3. Verify the completed report against `## Quick audit checklist` and update `$RAS_RUN_DIR/verification.json` with `linter_exit_code` and `checklist_passed`.
 
-## Boundary isolation
-
-Execute skill reviews in read-only mode. Never alter application source code, database schemas, project dependencies, or test configurations during a skill audit. Apply recommendations as proposed patches or review reports. When applying approved skill patches directly to meta-tooling under `skills/` or `.agents/`, record whether changes target a dedicated feature branch or execute under single-branch maintenance mode on `main`.
+Completion criterion. `$RAS_RUN_DIR/report.md` is finalized and `$RAS_RUN_DIR/verification.json` contains integer `linter_exit_code` and boolean `checklist_passed`.
 
 ## Dimensional evaluation rubric
 
-Consult these benchmarks when evaluating skills during Benchmark mode:
-
 | Dimension | Passing standard | Failing tell |
-|---|---|---|
-| 1. Frontmatter and Discovery | Kebab-case name, positive triggers, negative exclusions, sibling disambiguation, description at most 500 characters | Vague summary, missing negative bounds, workflow leaks |
-| 2. Workflow and State Machine | Sequential numbered steps, deterministic mode branch declared before Step 1 | Unordered bullets, missing mode branch, mode handling buried inside a step |
-| 3. Completion Criteria | Binary and exhaustive at the end of every step. Anchored to a file path, an exit code, or a commit hash. Evaluated via `python3 skills/review-a-skill/scripts/lint_skill.py <skill>` (enforcing per-step binary termination and non-fuzzy allowlists across singular and plural forms) returning zero errors. | Fuzzy assertions like "ensure quality", "verify it works", "or equivalent", or criteria with no verifiable artifact. |
-| 4. Language and Context Budget | Main file strictly under 250 lines, one-hop references with trigger conditions, bounded aggregate reference size | Monolithic text exceeding 250 lines, multi-hop reference chains |
-| 5. Boundary Isolation | Explicit guards for code syntax, database schemas, and commands | Stylistic or persona bleed into functional code syntax |
-| 6. Rule Granularity and Anti-Slop Depth | Zero banned words, zero dashes, colons only before lists or code, every ban paired with a positive replacement | Em dashes, colon reveals, puffery, unpaired bans |
-| 7. Composability and Citation | Stable rule IDs or modular headings for clean external citation | Unreferenced prose blocks requiring full duplication |
+| --- | --- | --- |
+| 1. Frontmatter and discovery | Kebab-case name, `Use when` triggers, `Don't use for` sibling bounds, length at most 500 chars | Vague summary, missing negative bounds, internal workflow leaks |
+| 2. Workflow and state machine | Numbered sequential steps, deterministic `## Modes` declared before Step 1 | Unordered bullets, missing modes, mode branch buried inside a step |
+| 3. Completion criteria | Binary, exhaustive termination per step anchored to path, exit code, or commit hash; `lint_skill.py` exits `0` | Fuzzy verbs (`ensure`, `should`, `as needed`) or missing artifact anchor |
+| 4. Language and context budget | `SKILL.md` at most 250 lines (`<= 250`), one-hop references with load triggers | Monolithic `SKILL.md` exceeding 250 lines or multi-hop reference chains |
+| 5. Boundary isolation | Explicit `<HARD-GATE>` and `## Boundary isolation` protecting code, schemas, and CLI commands | Persona or prose rules mutating code syntax or schemas |
+| 6. Rule granularity and anti-slop | Zero banned puffery, zero decorative dashes, colons only before lists, tables, or code, paired positive fixes | Em dashes, mid-sentence colons, unpaired bans, fabricated metrics |
+| 7. Composability and citation | Stable rule IDs and modular headings for clean external citation | Unreferenced prose walls requiring full duplication |
 
 ## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|---|
-| RAS-1 | Monolithic file | Keeps deep domain reference manuals inside primary SKILL.md | Context budget blowout | Move domain reference manuals to `references/` |
-| RAS-2 | Phantom sibling | Excludes imaginary skill names in frontmatter | Agent attempts to invoke non-existent skills | Reference real sibling skills or explicit CLI tools |
-| RAS-3 | Budget contradiction | Allows 350-400 lines in step text while rubric caps at 250 | Inconsistent pass/fail audit results | Unify line limit strictly to 250 lines across all sections |
-| RAS-4 | Disjunctive exit | Uses "or" in completion criterion (delivered or saved) | Downstream tools cannot locate the artifact | Anchor output to a single deterministic file path |
-| RAS-5 | Sibling lock-in | Fails audit when unslop or writing-for-agents is absent | Breaks in minimal or trimmed skill distributions | Fall back to embedded rubric and record source |
-| RAS-6 | Unchecked graft | Writes mutations directly into skills without diff or approval | Corrupts governing skills for subsequent sessions | Enforce two-phase propose/diff/confirm protocol |
-| RAS-7 | Marker-vs-content conflation | Emits `grep -c '<HARD-GATE>'` as proof of closing findings about gate body content | Content findings remain open while marker count satisfies surface check | Findings concerning gate body or table entries require `sed -n '/<section>/,/<next-section>/p'` output as evidence |
-| RAS-8 | Unscoped meta-claim | Asserts "100% compliant" without partitioning structural compliance from content compliance | Claims are unauditable across disparate audit depths | Format claim as: `<N>/<total> structural; <M>/<total> content with 1:1 raw diff evidence for batches <X>, <Y>` |
+| --- | --- | --- | --- | --- |
+| RAS-1 | Monolithic file | Keeps deep domain manuals inside primary `SKILL.md` | Bloats context window on every activation | Move deep manuals to `references/` with explicit load triggers |
+| RAS-2 | Phantom sibling | Excludes nonexistent skill names in frontmatter | Agent routes to missing skills | Cite verified sibling skills or explicit CLI commands |
+| RAS-3 | Budget contradiction | Mixes `< 250` and `<= 250` limits across steps, rubrics, and tests | Produces conflicting pass and fail results at line 250 | Enforce `<= 250` uniformly across docs, linters, and tests |
+| RAS-4 | Disjunctive exit | Uses ambiguous `or` targets in completion criteria | Downstream checks cannot resolve one deterministic artifact | Anchor every mode to a single deterministic run-scoped path |
+| RAS-5 | Sibling lock-in | Aborts audit when `unslop` or `writing-for-agents` is absent | Breaks in trimmed skill distributions | Fall back to embedded rubric and log `standards_source` as `embedded` |
+| RAS-6 | Unchecked graft | Mutates tracked skills directly without diff or approval | Corrupts governing skills across sessions | Emit proposed patches in `report.md` and require explicit approval |
+| RAS-7 | Marker-vs-content conflation | Uses `grep -c` counts to close content-level defects | Body defects stay open while marker counts pass | Require raw `sed -n`, `grep -n`, or `git diff` excerpts (`R16`) |
+| RAS-8 | Unscoped meta-claim | Claims 100% compliance without partitioning audit depth | Hides unverified skills behind one aggregate number | Partition counts by structural, content, and 1:1 diff scope (`R17`) |
 
-## Grafted rules
+## Boundary isolation
 
-Apply these rules when grafting sharper behavior from candidate skills:
-- [R7] Write-target hard gate. Require an explicit write-target boundary before any analytical workflow, and block mutations to production directories until the audit gate passes. Source, `brainstorming`.
-- [R8] Sibling disambiguation. Require every negative frontmatter bound to name the overlapping sibling skill it disambiguates against. Source, external AgentSkills research.
-- [R9] Deterministic artifact verification. Prefer mechanical verification over visual inspection. Source, `conventional-commit` and `verification-before-completion`.
-- [R10] Up-down-up reversibility. Subject any state mutation to forward, rollback, and idempotent reapplication before approval. Source, `schema-migration`.
-- [R11] Zero-paraphrase envelope. When delegating, pass the source spec verbatim inside a write-allowlist envelope and validate with `git diff --name-only`. Source, `executing-plans`.
-- [R12] Interaction frequency gate. Disqualify a mechanism outright when its trigger rate exceeds the useful threshold, before inspecting implementation. Source, `ui-motion`.
-- [R13] Five-column anti-pattern schema. Structure every anti-pattern table with exact headers: ID, Title, Pattern description, Why it fails, and Concrete fix. All cells must be non-empty and carry unique, stable IDs. Source, `review-a-skill`.
-- [R14] Inverted critique order. State fatal flaws and boundary violations before any positive synthesis. Source, `web-advisor-prompt`.
-- [R15] Banned performative agreement. Never emit praise or empty agreement. State file path, line number, and defect. Source, `code-review`.
-- [R16] Evidence-Format Rule. Every claim of closed, verified, or passing for a finding must be accompanied by raw `sed -n '/<section>/,/<next-section>/p'`, raw `git diff <sha> -- <path>`, or raw `grep -n` output showing exact file path, line range, and changed content. Marker-presence counts (`grep -c`) close only findings concerning marker presence. Source, `review-a-skill`.
-- [R17] Meta-Claim Scope Rule. Aggregate claims such as N skills at 100% compliance must partition the claim by dimension (structural, content, content-with-1:1-evidence) and batch scope. A single aggregate number without partitions is rejected. Source, `review-a-skill`.
-- [R19] Standards-Drift Detection. When a validator rule threshold changes (such as column counts, rule IDs, or regex guards), re-scan all repository skills against the new standard before committing the validator. Record the threshold delta, list of migrated skills, and commit dependencies in the commit message. Claims of aggregate compliance do not carry over across standard increments without a fresh scan. Source, `review-a-skill`.
+Execute audits strictly in read-only mode. Never alter application source code, database schemas, dependencies, or test configs during review. When applying approved patches to `skills/` or `.agents/`, separate validator edits from `SKILL.md` edits in decoupled commits (`AGENTS.md:25`) and run the `R19` repository-wide scan before committing validator threshold changes.
 
 ## Quick audit checklist
 
-Run this check before delivering any skill review:
-
 | Check | Passing condition |
-|---|---|
-| Prerequisite skills | Standards source read from disk or embedded rubric activated |
-| Mode selection | Audit mode or Benchmark mode identified |
-| Frontmatter audit | AgentSkills schema, positive triggers, negative exclusions, sibling disambiguation |
-| Context load | `SKILL.md` strictly under 250 lines, heavy manuals in `references/` |
-| Completion criteria | Every step ends on a checkable, binary criterion anchored to a verifiable artifact |
-| Anti-patterns | Anti-pattern table adheres to 5-column schema with stable IDs |
-| Boundary isolation | Explicit guards for code and system invariants |
-| Anti-slop scan | Banned vocabulary, dashes, colons, inline headers, mannered prose |
-| Mechanical grounding | Every recommendation names a mechanical contract or metric |
-| Actionable synthesis | Concrete drop-in patch snippets, not vague advice |
+| --- | --- |
+| Self-test and standards | `lint_skill.py --self-test` exits `0`; standards loaded from disk or embedded rubric |
+| Frontmatter | Kebab-case name, `Use when`, `Don't use for` with real siblings, at most 500 chars |
+| Context budget | `SKILL.md` at most 250 lines (`<= 250`), heavy tables or manuals in `references/` |
+| Workflow and criteria | `## Modes` before Step 1; every step terminates on a binary artifact or exit code |
+| Anti-patterns | Five-column schema (`ID`, `Title`, `Pattern description`, `Why it fails`, `Concrete fix`) with unique IDs (`R13`) |
+| Boundary isolation | Explicit `<HARD-GATE>` and `## Boundary isolation` protecting code and schemas |
+| Prose hygiene | Zero banned puffery, zero decorative dashes, zero mid-sentence colons |
+| Verification proof | `$RAS_RUN_DIR/verification.json` records `linter_exit_code` and `checklist_passed` |
