@@ -1,240 +1,97 @@
-# Structural patterns and editing principles
+# English slop patterns
 
-Reference guide for spotting structural AI patterns and auditing prose for synthetic tells.
+Load this catalog only in `detect` or `edit` mode when target text contains English prose.
 
-## Editing principles
+## Editing principles for human drafts
 
-Apply voice-preservation principles strictly when editing external human drafts in `edit` mode. Never invoke voice preservation to preserve RLHF politeness, sycophancy, or colloquial particles in agent-authored `respond` mode:
-- **Preserve external author voice within hard gates.** When editing an existing human draft, observe its vocabulary, bluntness, and sentence cadence without relaxing `<HARD-GATE>`, `UNS-1`, `UNS-2`, or `UNS-13`.
-- **Make the minimum effective edit on human drafts.** Fix AI patterns, factual errors, repetition, and tangled syntax while leaving verified human phrasing intact.
-- **Delete generic claims.** If a sentence applies unchanged to another company, project, or product without losing meaning, delete it or anchor it with metrics or mechanisms already present in source context (`UNS-6`).
-- **Show facts, cut commentary.** Let mechanisms and outcomes carry weight. Delete commentary labeling a point as important, surprising, subtle, or obvious.
-- **Protect verified specifics.** Keep exact schema fields, status codes, latencies, and test results present in the input. Never fabricate replacement metrics when the input lacks them (`UNS-6`).
-- **Weight indicators before editing.** Flag primary tells (formulaic contrasts, staged run-ups, forced triads, decorative dashes, mid-sentence colons, repetitive closers) on first sighting. Flag secondary tells (stacked qualifiers, hyphenated pairs) only with corroborating patterns in the same passage.
-- **Scope writing samples.** When the user supplies a writing sample for `edit` mode, match its sentence length and vocabulary without overriding hard gates, punctuation hygiene, or `UNS-13` particle bans.
+Apply these principles in `edit` mode without ever relaxing `<HARD-GATE>`, `UNS-1`, `UNS-2`, or `UNS-13`:
+- Make the minimum effective edit on human drafts; keep verified phrasing intact once slop, repetition, and tangled syntax are removed.
+- Delete generic claims that apply unchanged to any company or codebase unless anchored to metrics or mechanisms already present in context (`UNS-6`).
+- Show facts and cut commentary; preserve exact schema fields, status codes, latencies, and test numbers from the source input while deleting meta-remarks that label a point as important or subtle.
+- Flag primary tells (formulaic contrasts, staged run-ups, forced triads, decorative dashes, mid-sentence colons, repetitive closers) on first sighting; flag secondary tells (stacked qualifiers, hyphenated pairs) only when corroborated in the same paragraph.
+- Match user-supplied writing samples only within `<HARD-GATE>`, punctuation hygiene, and `UNS-13` bounds.
 
 ## Structural patterns to eliminate
 
-Each entry quotes the detection phrases and states the rewrite.
+| Pattern | Detection cues | Concrete fix |
+|---|---|---|
+| 1. Faux-insight setups | `What most people get wrong`, `Here is what nobody tells you`, `The uncomfortable truth is` | Delete setup and state the claim directly |
+| 2. Colon reveals | `The best part: ...`, `The secret: ...`, `The kicker: ...` | Rewrite as one declarative sentence without a mid-sentence colon |
+| 3. Interpretive metadiscourse | `That last part matters`, `The key point is`, `In other words`, `Let that sink in` | Delete editorial coaching and keep concrete evidence |
+| 4. Fake-profound kickers | `Code is poetry`, `The best feature is no feature`, aphoristic closers | Delete kicker; end on final fact, status, or next command |
+| 5. Rhetorical self-answers | `What if I told you`, `Think about it`, `Plot twist`, `Question? Answer.` | State the technical conclusion directly |
+| 6. Dramatic fragmentation | `Fast. Scalable. Reliable.`, `X. And Y. And Z.` | Merge into one complete sentence naming the verified trait |
+| 7. Synonym cycling | Rotating `the agent`, `the assistant`, `the tool`, `the helper` for one component | Pick one accurate technical noun and reuse it consistently |
+| 8. Negative listing | `Not a library. Not a framework. A protocol.` | State directly what the subject is (`A state-sync protocol`) |
+| 9. Fake-strong verbs | `Serves as a centralized hub for`, `acts as a catalyst`, `functions as a cornerstone` | Use an active root verb (`The service routes requests`) |
+| 10. Weasel attribution | `Experts agree`, `studies show`, `widely regarded as` | Cite the named RFC, benchmark, or dataset, or delete the claim |
+| 11. Compulsive wrap-ups | `Overall`, `In conclusion`, `To summarize`, `All in all` | Delete wrap-up; terminate on last metric, status, or next action |
+| 12. Nominalizations | `conduct an analysis of`, `perform verification of`, `conduct the execution of`, `make an assessment of`, `make a modification to`, `perform an evaluation of`, `facilitate the implementation of`, `make a determination`, `perform configuration of`, `provide confirmation of`, `provide an explanation of`, `perform an inspection of`, `conduct an investigation of`, `achieve optimization of` | Replace with direct active root verbs (`analyze`, `verify`, `execute`, `assess`, `modify`, `evaluate`, `implement`, `determine`, `configure`, `confirm`, `explain`, `inspect`, `investigate`, `optimize`) |
+| 13. Process narration | `After reviewing the codebase`, `Upon closer inspection`, `In this section we will examine` | Delete workflow narration and state the finding directly |
+| 14. Inanimate agency | `the script wants to`, `the function believes`, `the database hopes` | State literal execution (`The validator checks email fields`) |
+| 15. Cosmetic participial tails | `, ensuring seamless integration`, `, highlighting the importance of`, `, fostering collaboration` | Delete cosmetic `-ing` tails; retain participial clauses that specify causal preconditions or failure guards (`preventing split-brain writes`) |
+| 16. False ranges | `ranging from simple scripts to enterprise platforms`, `from beginners to architects` | Name the exact supported targets directly |
+| 17. Formulaic contrasts | `not just X, but Y`, `not only X, but also Y`, `despite challenges, X grows` | State facts directly; preserve dual-invariant guarantees (`prevents both concurrent writes and stale reads`) |
+| 18. Formulaic frames | `In today's fast-paced world`, `In an era of rapid advancement`, `The future looks bright` | Open on the technical subject and close on the next action |
+| 19. Wrong-reader recaps | Rebuilding shared thread background before stating the decision at the bottom | Lead with the decision and include only decision-changing proof |
+| 20. Linking-verb avoidance | `boasts`, `features`, `serves as`, `stands as` instead of `is`, `are`, `has` | Use plain linking verbs (`The repo has unit test coverage`) |
+| 21. Staged dialectic arcs | `On one hand... On the other hand... The path forward lies in balancing both` | Collapse to one direct statement of mechanism and trade-off |
+| 22. Faux-humility pivots | `While workloads inevitably diverge`, `Though no silver bullet exists`, `That brings us to` | Delete concession shell and state the measured constraint |
+| 23. Periphrastic calques | `interrogate the state space`, `empirical witness`, `operational terrain`, `braided dependency graph` | Replace with `test state transitions`, `reproduction trace`, `production environment`, `cyclic dependencies` |
 
-### 1. Faux-insight setups
-
-Posturing as a lone insider reveals false profundity instead of substance. Cues cluster around phrases like "What most people get wrong about X", "Here is what nobody tells you", "The part everyone misses", "The uncomfortable truth is", and "This is the part most founders skip". Delete the setup and state the actual claim directly. "What nobody tells you about distributed systems is that state sync is the real bottleneck" becomes "State synchronization is the main bottleneck in distributed systems."
-
-### 2. Colon reveals
-
-Placing a dramatic noun phrase after a colon manufactures artificial suspense. Look for lines like `"The best part: it works offline"`, `"The secret: distribution is king"`, and `"The kicker: nobody noticed"`. Rewrite the sentence as a direct declarative statement and remove the theatrical delay. `"The secret: cache invalidation was broken"` becomes `"Cache invalidation was broken."`
-
-### 3. Interpretive metadiscourse
-
-Coaching readers on how to react interrupts technical explanations. Frequent flags include "That last part matters more than it sounds", "The key point is", "This distinction matters", "In other words", and "Let that sink in". Delete the editorial intrusion or provide concrete evidence. "The migration completed with zero downtime. Let that sink in." becomes "The migration completed with zero downtime across all production database shards."
-
-### 4. Fake-profound kickers
-
-Aphorisms, poetic metaphors, and cosmic conclusions dilute technical findings at paragraph ends. Typical lines include "In the end, code is just poetry written for machines", "The future is already here, waiting to be coded", and "Because sometimes, the best feature is no feature at all". Delete the kicker outright and supply no replacement metaphor. End on the last concrete fact, finding, or immediate next action.
-
-### 5. Rhetorical setups and self-answers
-
-Drop theatrical setups that ask artificial questions only to answer them immediately. Familiar formulas include "What if I told you...", "Think about it", "Plot twist", and "Question? Answer." State the technical conclusion directly without the conversational hook.
-
-### 6. Dramatic fragmentation
-
-Chopping simple clauses into staccato sentence fragments creates fake urgency. This pattern surfaces in sequences like "Fast. Scalable. Reliable.", "X. And Y. And Z.", and "That is it. That is the whole thing." Combine the fragments into one complete sentence that names the primary technical quality and its evidence.
-
-### 7. Synonym cycling
-
-Rotating alternative terms for identical entities across a paragraph muddles technical clarity. This habit surfaces when one component shifts across "the agent", "the assistant", "the tool", and "the helper". Pick the single accurate technical term and maintain it across the entire section.
-
-### 8. Negative listing
-
-Listing rejected possibilities before revealing the actual subject delays the core technical fact. Familiar constructions include "Not a library. Not a framework. A protocol." and "It is not about speed. It is about correctness." State what the subject is directly, as in "A protocol for state sync" or "Correctness takes precedence over throughput."
-
-### 9. Fake-strong verbs
-
-Inflated administrative phrases displace direct verbs like "is", "has", or "routes". Routine examples include "Serves as a centralized hub for", "acts as a catalyst to enable", and "functions as a cornerstone for". Use an active root verb that names the physical mechanism, as in "The service routes requests" instead of "The service acts as a centralized routing hub for".
-
-### 10. Weasel attribution
-
-Citing anonymous authority fabricates consensus without verifiable evidence. Frequent indicators include "Experts agree that", "studies show", "industry reports suggest", and "widely regarded as the standard". Name the exact researcher, benchmark, RFC, or dataset. If no verifiable source exists, delete the claim entirely.
-
-### 11. Compulsive summary wrap-ups
-
-Mechanical conclusion sections rehash earlier findings without adding new data. Common cues open with "Overall", "In conclusion", "To summarize", "In summary", or "All in all". Delete the wrap-up section and end on the last concrete status code, latency metric, test result, or next step.
-
-### 12. Nominalizations and smothered verbs
-
-Burying active verbs inside abstract Latinate nouns combined with weak dummy verbs deadens instructions. Routine cases feature "conduct an evaluation of", "perform an assessment of", "make a determination", and "facilitate the implementation of". Replace the dummy verb and abstract noun with the direct active root verb. "The team will conduct the implementation of the outbox pattern" becomes "The team will implement the outbox pattern."
-
-| Nominalization and smothered verb | Active root verb |
-|---|---|
-| conduct an analysis of | analyze |
-| perform verification of | verify |
-| conduct the execution of | execute |
-| make an assessment of | assess |
-| make a modification to | modify |
-| perform an evaluation of | evaluate |
-| facilitate the implementation of | implement |
-| make a determination | determine |
-| perform configuration of | configure |
-| provide confirmation of | confirm |
-| provide an explanation of | explain |
-| perform an inspection of | inspect |
-| conduct an investigation of | investigate |
-| achieve optimization of | optimize |
-
-### 13. Process narration
-
-Narrating analytical steps wastes reader attention on author workflow instead of findings. Common openings include "After reviewing the codebase", "Upon closer inspection", "Having analyzed the schema", and "In this section we will examine". Delete the workflow recap and state the finding, command, or action directly. "After reviewing the authentication logs, we discovered invalid token signatures" becomes "The authentication logs contained invalid token signatures on incoming requests."
-
-### 14. Inanimate agency
-
-Attributing cognitive intentions or desires to inanimate code confuses mechanical causality. Common instances include "the script wants to verify", "the function believes the input is valid", "the database hopes to avoid locking", and "the algorithm understands user intent". State what the component literally executes, validates, or calculates. "The validator function wants to check for missing email fields" becomes "The validator function checks for missing email fields."
-
-### 15. Trailing participial clauses
-
-Tacking loose `-ing` commentary onto finished actions adds vague editorial filler. Familiar examples include `"ensuring seamless integration"`, `"highlighting the importance of testing"`, `"allowing for better performance"`, and `"fostering collaboration"`. Cut cosmetic participial tails outright or convert them into a separate active sentence using only facts present in context, while retaining participial clauses that specify causal preconditions, concurrent system states, or failure guards (such as `"preventing split-brain writes during network partitions"`). `"The runner caches dependencies, ensuring faster builds"` becomes `"The runner caches dependencies so subsequent builds skip package downloads."` (state an exact build duration only when measured in the input).
-
-### 16. False ranges
-
-Spurious span prepositions manufacture artificial breadth between arbitrary extremes. Formulations include `"ranging from simple scripts to enterprise platforms"`, `"from beginners to seasoned architects"`, and `"from small startups to Fortune 500 companies"`. State the specific scope or supported targets directly. `"The tool handles tasks ranging from simple scripts to complex pipelines"` becomes `"The tool runs shell scripts and distributed pipelines."`
-
-### 17. Formulaic contrasts
-
-Mechanical contrast templates force artificial antithesis onto simple factual conditions. Routine occurrences feature `"not just X, but Y"`, `"not only X, but also Y"`, and `"despite challenges, X continues to grow"`. Rewrite rhetorical antithesis as a direct factual statement (`"The update is not just a patch, but a major overhaul"` becomes `"The update rewrites the query planner"`), while preserving dual-invariant technical guarantees (`"The mutex prevents both concurrent writes and stale reads during failover"`).
-
-### 18. Formulaic openings and closings
-
-Broad platitudes and synthetic optimism frame technical topics with generic fluff. Typical markers include "In today's fast-paced world", "In an era of rapid technological advancement", "The future looks bright", and "Together we can achieve excellence". Open directly with the core technical subject and close with the immediate next action.
-
-### 19. Re-explaining what the reader knows (wrong reader)
-
-When replying in an active thread or ongoing conversation, language models often recap the problem, walk through the diagnosis, and present evidence before finally giving the decision on the last line. In an ongoing conversation, the reader already knows the background. Rebuilding context buries the actionable decision. Lead with the decision or answer. Keep only the reasoning that would change whether the reader agrees, and move lengthy proof or diagnosis to an issue ticket or follow-up document.
-
-### 20. Avoiding simple linking verbs (is, are, has)
-
-Language models frequently avoid plain verbs like "is", "are", and "has", replacing them with inflated verbs like "serves as", "acts as", "boasts", "features", "functions as", or "stands as". When describing an attribute or condition, use the direct linking verb. "The repository boasts comprehensive test coverage" becomes "The repository has comprehensive test coverage." "The file serves as the configuration entrypoint" becomes "The file is the configuration entrypoint."
-
-### 21. Staged dialectic paragraphs
-
-Language models evade intra-sentence contrast bans by staging a three-sentence dialectic arc across a paragraph. Cues cluster around "On one hand, X... On the other hand, Y... The sustainable path forward lies in balancing both." Collapse the three sentences into one direct statement of the primary mechanism and the exact engineering trade-off.
-
-### 22. Faux-humility hedges and discourse-pivot scaffolds
-
-Concessive concession-pivot frames manufacture false objectivity before stating a generic claim. Watch for "While workload profiles inevitably diverge across teams, one operational reality remains consistent", "Though no silver bullet exists, teams consistently observe", and transition bridges like "That architectural trade-off brings us to...". Delete the concession shell and state the measured constraint directly.
-
-### 23. Lexical-to-structural calque evasion
-
-When single words are blocked, models substitute inflated multi-word calques. Replace "interrogate the state space" with "test state transitions", "empirical witness" with "reproduction trace" or "benchmark log", "operational terrain" with "production environment", and "braided dependency graph" with "cyclic dependencies".
-
-## Expanded vocabulary and filler
-
-### Banned words and marketing fluff
+## Banned words and marketing fluff
 
 | Banned term | Concrete replacement |
 |---|---|
-| additionally / furthermore | also, next, or start a new sentence |
-| crucial / vital / paramount | needed, required, or state the exact risk |
-| delve / dive deep | explore, inspect, read, analyze |
-| enduring / testament to | proves, demonstrates, lasts |
-| enhance / foster | improve, speed up, support |
-| garner / showcase | get, collect, show, display |
-| interplay / intricate | interaction, complex, detailed |
-| landscape (abstract) | market, system, codebase, context |
-| pivotal / cornerstone | main, key, primary |
-| tapestry | base, foundation, mix |
-| underscore / highlight | stress, show, prove |
-| vibrant / breathtaking | active, dense, or describe exact traits |
-| utilize / leverage | use |
-| facilitate / empower | help, enable |
-| seamless / holistic | direct, unified, integrated |
-| elevate / supercharge | improve, accelerate |
-| embark / journey | begin, build, run |
-| game changer | new pattern, state exact metric |
-| realm / sphere | field, area, domain, codebase |
-| beacon / lighthouse | guide, reference, standard |
-| multifaceted / nuanced | complex, varied, or name the factors |
-| meticulous / painstaking | detailed, thorough, checked |
-| ever-evolving / dynamic | changing, active, updated |
-| this is huge / changes everything | state the exact measurable benefit |
-| robust / resilient (marketing) | stable, fault-tolerant, tested |
-| cutting-edge / state of the art | recent, modern, or state the release year |
-| unlock / unleash | open, access, enable |
-| revolutionary / next-level / next-generation | modern, updated, or state the exact capability |
+| `additionally` / `furthermore` | `also`, `next`, or start a new sentence |
+| `crucial` / `vital` / `paramount` | `needed`, `required`, or state the exact failure risk |
+| `delve` / `dive deep` | `explore`, `inspect`, `read`, `analyze` |
+| `enduring` / `testament to` | `proves`, `demonstrates`, `lasts` |
+| `enhance` / `foster` | `improve`, `speed up`, `support` |
+| `garner` / `showcase` | `get`, `collect`, `show`, `display` |
+| `interplay` / `intricate` | `interaction`, `complex`, `detailed` |
+| `landscape` (abstract) | `market`, `system`, `codebase`, `context` |
+| `pivotal` / `cornerstone` | `main`, `key`, `primary` |
+| `tapestry` | `base`, `foundation`, `mix` |
+| `underscore` / `highlight` | `stress`, `show`, `prove` |
+| `vibrant` / `breathtaking` | `active`, `dense`, or state exact traits |
+| `utilize` / `leverage` | `use` |
+| `facilitate` / `empower` | `help`, `enable` |
+| `seamless` / `holistic` | `direct`, `unified`, `integrated` |
+| `elevate` / `supercharge` | `improve`, `accelerate` |
+| `embark` / `journey` | `begin`, `build`, `run` |
+| `game changer` / `this is huge` / `changes everything` | state the exact measurable benefit |
+| `realm` / `sphere` | `field`, `area`, `domain`, `codebase` |
+| `beacon` / `lighthouse` | `guide`, `reference`, `standard` |
+| `multifaceted` / `nuanced` | `complex`, `varied`, or name the factors |
+| `meticulous` / `painstaking` | `detailed`, `thorough`, `checked` |
+| `ever-evolving` / `dynamic` | `changing`, `active`, `updated` |
+| `robust` / `resilient` (marketing only) | `stable`, `fault-tolerant`, `tested` |
+| `cutting-edge` / `state of the art` | `recent`, `modern`, or state the release year |
+| `unlock` / `unleash` | `open`, `access`, `enable` |
+| `revolutionary` / `next-level` / `next-generation` | `modern`, `updated`, or state the exact capability |
 
-### Technical domain and identifier protection
+## Domain term protection and metaphor translations
 
-Leave inline backticked symbols (`symbol`, `--flag`, `variable_name`), unbackticked `camelCase`/`snake_case`/`PascalCase`/`SCREAMING_SNAKE_CASE` identifiers, file paths, URLs, inline math (`$...$`), code blocks, API parameters, and database schema keys intact.
+Preserve literal engineering terms (`UNS-12`) when denoting real mechanisms (`attack vector`, `interrupt vector`, `vector database`, `evacuate pods`, `evacuating collector`, `Double Ratchet`, `coverage ratchet`, `Amazon Bedrock`, `silicon substrate`, `project scaffolding`, `test harness`, `programming paradigm`, `API surface`). Replace only figurative business or marketing uses:
 
-Protect literal engineering domain terms across systems, security, cryptography, hardware, and cloud architecture (`UNS-12`). Preserve `vector` (as in `attack vector`, `interrupt vector`, `feature vector`, `vector database`), `evacuate` (as in `evacuate pods`, `evacuate nodes`, `evacuating collector`), `ratchet` (as in `Double Ratchet`, `coverage ratchet`), `bedrock` (as in `Amazon Bedrock`, `Bedrock Edition`), `substrate` (as in `silicon substrate`, `FR-4 substrate`, `Substrate framework`), `scaffolding` (as in `project scaffolding`), `harness` (`test harness`), `paradigm` (`programming paradigm`), and `API surface` whenever they denote technical mechanisms. Replace terms from the table below only when used as figurative marketing slogans in non-technical copy.
-
-### Metaphor translations into concrete components
-
-| Figurative marketing metaphor | Concrete technical replacement |
+| Figurative marketing metaphor | Concrete replacement |
 |---|---|
-| `"API surface"` (in sales copy) | endpoints, exported functions |
-| `"vector"` (in business strategy copy) | method, direction |
-| `"paradigm"` (in buzzword copy) | pattern, approach |
-| `"scaffolding"` (in non-code prose) | template, boilerplate |
-| `"substrate"` (in abstract business prose) | base, foundation |
-| `"wedge"` (in GTM/sales copy) | entry point, initial feature |
-| `"bedrock"` (in non-AWS/non-Minecraft prose) | core platform, runtime |
-| `"harness"` (in non-testing prose) | runner, execution wrapper |
-| `"ratchet"` (in non-crypto/non-gate prose) | tightening threshold, metric rule |
-| `"evacuate"` (in non-cluster/non-GC prose) | migrate, drain |
-| `"flywheel"` / `"north star"` | operational metric, target objective |
-| `"gold-plating"` | unneeded scope, speculative work |
+| `API surface` (sales copy) | `endpoints`, `exported functions` |
+| `vector` (business strategy) | `method`, `direction` |
+| `paradigm` (buzzword) | `pattern`, `approach` |
+| `scaffolding` (non-code prose) | `template`, `boilerplate` |
+| `substrate` (abstract business) | `base`, `foundation` |
+| `wedge` (GTM or sales) | `entry point`, `initial feature` |
+| `bedrock` (non-AWS or non-Minecraft) | `core platform`, `runtime` |
+| `harness` (non-testing) | `runner`, `execution wrapper` |
+| `ratchet` (non-crypto or non-gate) | `tightening threshold`, `metric rule` |
+| `evacuate` (non-cluster or non-GC) | `migrate`, `drain` |
+| `flywheel` / `north star` | `operational metric`, `target objective` |
+| `gold-plating` | `unneeded scope`, `speculative work` |
 
-### Often-empty adverbs
+## Empty adverbs and filler phrases
 
-Cut these adverbs when they add no factual information:
-- just
-- literally
-- honestly
-- simply
-- actually
-- truly
-- fundamentally
-- importantly
-- crucially
-- inherently
-- inevitably
-
-Never retain patronizing or empty adverbs such as "actually", "honestly", "literally", or "simply". State the direct technical condition without emotional padding or defensive posture.
-
-### Often-empty filler phrases
-
-Cut these throat-clearing and delay phrases:
-- at the end of the day
-- when it comes to
-- at its core
-- the reality is
-- the truth is
-- in terms of
-- with regard to
-- going forward
-- in this article
-- let us dive in
-
-## Research and editorial references
-
-- **Liang et al. (Stanford 2024, arXiv:2404.01268).** Documented sharp frequency surges of characteristic marker vocabulary (including "delve", "testament", "intricate", "pivotal", and "showcase") in peer-reviewed scientific papers after LLM release.
-- **Kobak et al. (Science Advances 2025, arXiv:2406.07016).** Analyzed vocabulary tracking and style markers across biomedical abstracts, proving broad-scale adoption of automated generation without human editing.
-- **Mitchell et al. (DetectGPT, Stanford 2023, arXiv:2301.11305) and Sadasivan et al. (2023).** Demonstrated that AI generation exhibits low perplexity (overly predictable token sequences) and low burstiness (flat, uniform sentence rhythm), contrasting with natural human variation.
-- **Pangram Labs and Beutler Ink (2024, 2025).** Documented statistical overrepresentation of negative parallelism ("not only X, but also Y"), rhetorical triad lists ("rule of three"), and spurious span ranges ("from X to Y") in LLM outputs.
-- **Wikipedia WikiProject AI Cleanup (WP:AIC).** Cataloged structural patterns common in synthetic writing, emphasizing process narration ("Upon closer inspection"), inanimate agency (attributing consciousness to code or abstract concepts), and dropped actors in passive constructions.
-- **Paul Graham (2024).** Identified false formality, inflated diction substitutes, and synthetic earnestness as immediate indicators of machine-generated text.
-- **blader/humanizer (2025).** Documented wrong-reader reply recaps, indicator weighting thresholds, voice sample matching overrides, and artificial evasion of basic linking verbs.
-- **Dewan Pers (Peraturan No. 1/2025).** Mandated human verification, primary source attribution, and journalistic accountability while banning synthetic consensus claims.
-- **Narabahasa (Ivan Lanin dan Yudhistira).** Analyzed English syntax interference, translationese calques, and robotic transition chains in modern Indonesian prose.
-
-## Evaluation rubric
-
-Execute these verification checks against every draft before finishing:
-
-1. Maintain the author's original tone, vocabulary, bluntness, and cadence across every edited passage.
-2. Delete generic claims or anchor them to specific schema fields, status codes, latency numbers, or test results.
-3. Remove faux-insight setups, colon reveals, false ranges, formulaic contrasts, and interpretive commentary.
-4. Eliminate process narration and inanimate agency in favor of literal system operations and verified actors.
-5. End on the last concrete fact, test result, or immediate next action instead of an aphorism or mic-drop kicker.
-6. Delete all banned words, empty adverbs, and filler phrases cataloged in the reference tables.
-7. Quote exact line numbers and identify matched patterns for audit requests without rewriting text or asserting AI authorship scores.
+Delete these tokens unless they carry literal technical meaning:
+- **Empty adverbs.** `just`, `literally`, `honestly`, `simply`, `actually`, `truly`, `fundamentally`, `importantly`, `crucially`, `inherently`, `inevitably`.
+- **Filler phrases.** `at the end of the day`, `when it comes to`, `at its core`, `the reality is`, `the truth is`, `in terms of`, `with regard to`, `going forward`, `in this article`, `let us dive in`.

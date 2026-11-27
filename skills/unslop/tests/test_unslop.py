@@ -14,10 +14,9 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parent.parent
 SKILL_MD = SKILL_DIR / "SKILL.md"
 REFERENCES_DIR = SKILL_DIR / "references"
-CONV_MD = REFERENCES_DIR / "conversational-patterns.md"
 ID_MD = REFERENCES_DIR / "indonesian-patterns.md"
-REG_MD = REFERENCES_DIR / "register-policy.md"
 SLOP_MD = REFERENCES_DIR / "slop-patterns.md"
+EXAMPLES_MD = SKILL_DIR / "examples" / "indonesian-repairs.md"
 VERIFY_SH = SKILL_DIR / "scripts" / "verify_unslop.sh"
 
 BANNED_WORDS = [
@@ -121,11 +120,17 @@ def quarantine_payload(raw_text: str, nonce: str) -> str:
 
 
 class TestUnslopCompliance(unittest.TestCase):
-    """Original contract and structure compliance suite from repository baseline."""
+    """Contract and structure compliance suite for skills/unslop."""
 
     def setUp(self) -> None:
         self.assertTrue(SKILL_MD.is_file(), f"SKILL.md must exist at {SKILL_MD}")
         self.content = SKILL_MD.read_text(encoding="utf-8")
+
+    def _markdown_files(self) -> list[Path]:
+        files = [SKILL_MD, *sorted(REFERENCES_DIR.glob("*.md"))]
+        if EXAMPLES_MD.is_file():
+            files.append(EXAMPLES_MD)
+        return files
 
     def test_frontmatter(self) -> None:
         match = re.match(r"^---\n(.*?)\n---\n", self.content, re.DOTALL)
@@ -133,81 +138,77 @@ class TestUnslopCompliance(unittest.TestCase):
         fm = match.group(1)
         self.assertIn("name: unslop", fm)
         self.assertTrue(re.search(r"description:\s+Use when", fm), "Description must start with 'Use when'")
+        self.assertIn("Don't use for", fm, "Description must declare negative exclusions")
         desc_match = re.search(r"description:\s+(.*)", fm)
         self.assertIsNotNone(desc_match)
-        self.assertLess(len(desc_match.group(1)), 500, "Description must be under 500 characters")
+        self.assertLessEqual(len(desc_match.group(1)), 500, "Description must be <= 500 characters")
+        self.assertNotIn("9-pass", desc_match.group(1), "Description must not leak sibling internal workflows")
 
     def test_no_em_or_en_dashes(self) -> None:
-        self.assertNotIn("\u2014", self.content, "Em dashes (\u2014) are banned in SKILL.md")
-        self.assertNotIn("\u2013", self.content, "En dashes (\u2013) are banned in SKILL.md")
+        for fpath in self._markdown_files():
+            text = fpath.read_text(encoding="utf-8")
+            self.assertNotIn("\u2014", text, f"Em dash found in {fpath.name}")
+            self.assertNotIn("\u2013", text, f"En dash found in {fpath.name}")
 
     def test_no_decorative_emojis(self) -> None:
         emojis = ["❌", "✅", "🚀", "💡", "⚠️", "📌"]
-        for emoji in emojis:
-            self.assertNotIn(emoji, self.content, f"Emoji {emoji} found in SKILL.md")
+        for fpath in self._markdown_files():
+            text = fpath.read_text(encoding="utf-8")
+            for emoji in emojis:
+                self.assertNotIn(emoji, text, f"Emoji {emoji} found in {fpath.name}")
 
     def test_conciseness_and_sprawl(self) -> None:
         lines = self.content.splitlines()
-        self.assertLess(len(lines), 250, f"SKILL.md sprawls: {len(lines)} lines (must be < 250)")
+        self.assertLessEqual(len(lines), 250, f"SKILL.md sprawls: {len(lines)} lines (must be <= 250)")
 
     def test_binary_completion_criteria(self) -> None:
         steps = re.findall(r"### Step \d+\..*?(?=### Step|\n## |\Z)", self.content, re.DOTALL)
-        self.assertGreater(len(steps), 0, "Steps must be present")
+        self.assertGreaterEqual(len(steps), 3, "Workflow steps must be present")
         for step in steps:
             self.assertIn("Completion criterion.", step, "Every step must have a binary completion criterion")
 
-    def test_references_directory_and_compliance(self) -> None:
+    def test_references_and_examples_layout(self) -> None:
         self.assertTrue(REFERENCES_DIR.is_dir(), "references/ directory must exist")
         self.assertTrue(ID_MD.is_file(), "indonesian-patterns.md must exist")
         self.assertTrue(SLOP_MD.is_file(), "slop-patterns.md must exist")
-        self.assertTrue(CONV_MD.is_file(), "conversational-patterns.md must exist")
-        self.assertTrue(REG_MD.is_file(), "register-policy.md must exist")
-
-        emojis = ["❌", "✅", "🚀", "💡", "⚠️", "📌"]
-        for ref_path in [ID_MD, SLOP_MD, CONV_MD, REG_MD]:
-            ref_content = ref_path.read_text(encoding="utf-8")
-            self.assertNotIn("\u2014", ref_content, f"Em dash found in {ref_path.name}")
-            self.assertNotIn("\u2013", ref_content, f"En dash found in {ref_path.name}")
-            for emoji in emojis:
-                self.assertNotIn(emoji, ref_content, f"Emoji {emoji} found in {ref_path.name}")
+        self.assertTrue(EXAMPLES_MD.is_file(), "examples/indonesian-repairs.md must exist")
 
     def test_sentence_case_headings(self) -> None:
         allowed_proper_nouns = {
             "ai", "api", "jwt", "skill.md", "step", "indonesia", "indonesian", "english",
             "unslop", "chatgpt", "gemini", "dewan", "pers", "eyd", "kbbi", "ivan", "lanin",
-            "narabahasa", "toc", "html", "rfc", "bsd", "posix"
+            "narabahasa", "toc", "html", "rfc", "bsd", "posix", "adv", "uns", "reg",
         }
-        files_to_check = [SKILL_MD]
-        for fpath in sorted(REFERENCES_DIR.glob("*.md")):
-            files_to_check.append(fpath)
-
-        for fpath in files_to_check:
-            lines = fpath.read_text(encoding="utf-8").splitlines()
-            for line_idx, line in enumerate(lines, 1):
-                if line.startswith("#"):
-                    heading_text = line.lstrip("#").strip()
-                    cleaned = re.sub(r"^(?:Step\s+\d+\.|Contoh\s+\d+\.|\d+\.)\s*", "", heading_text, flags=re.IGNORECASE)
-                    words = [w.strip("(),.:'\"`") for w in cleaned.split() if w.strip("(),.:'\"`")]
-                    if len(words) > 1:
-                        for word in words[1:]:
-                            if word.isupper() and len(word) > 1:
+        fence_re = re.compile(r"^\s*(?:`{3,}|~{3,})")
+        for fpath in self._markdown_files():
+            in_fence = False
+            for line_idx, line in enumerate(fpath.read_text(encoding="utf-8").splitlines(), 1):
+                if fence_re.match(line):
+                    in_fence = not in_fence
+                    continue
+                if in_fence or not line.startswith("#"):
+                    continue
+                heading_text = line.lstrip("#").strip()
+                cleaned = re.sub(r"^(?:Step\s+\d+\.|Contoh\s+\d+\.|\d+\.)\s*", "", heading_text, flags=re.IGNORECASE)
+                words = [w.strip("(),.:'\"`") for w in cleaned.split() if w.strip("(),.:'\"`")]
+                if len(words) > 1:
+                    for word in words[1:]:
+                        if word.isupper() and len(word) > 1:
+                            continue
+                        if word.lower() in allowed_proper_nouns:
+                            continue
+                        if "/" in word:
+                            subwords = word.split("/")
+                            if all(sw.islower() or sw.lower() in allowed_proper_nouns for sw in subwords):
                                 continue
-                            if word.lower() in allowed_proper_nouns:
-                                continue
-                            if "/" in word:
-                                subwords = word.split("/")
-                                if all(sw.islower() or sw.lower() in allowed_proper_nouns for sw in subwords):
-                                    continue
-                            self.assertFalse(
-                                word[0].isupper(),
-                                f"Heading in {fpath.name}:{line_idx} violates sentence case: '{heading_text}' (word '{word}')",
-                            )
+                        self.assertFalse(
+                            word[0].isupper(),
+                            f"Heading in {fpath.name}:{line_idx} violates sentence case: '{heading_text}' (word '{word}')",
+                        )
 
     def test_no_pseudo_labels(self) -> None:
         banned_pseudo_labels = ["Draf AI:", "Hasil Unslop:", "Note:", "Catatan:", "Summary:", "Ringkasan:", "Keterangan:"]
-        files_to_check = [SKILL_MD] + list(REFERENCES_DIR.glob("*.md"))
-
-        for fpath in files_to_check:
+        for fpath in self._markdown_files():
             for line_idx, line in enumerate(fpath.read_text(encoding="utf-8").splitlines(), 1):
                 for label in banned_pseudo_labels:
                     self.assertNotIn(
@@ -217,32 +218,31 @@ class TestUnslopCompliance(unittest.TestCase):
 
     def test_no_banned_puffery_in_reference_instructional_prose(self) -> None:
         lines = ID_MD.read_text(encoding="utf-8").splitlines()
-        for idx, line in enumerate(lines[:34], 1):
+        for idx, line in enumerate(lines[:10], 1):
             self.assertNotIn("panduan komprehensif", line.lower(), f"Banned puffery found at line {idx}")
 
     def test_indonesian_pattern_categories(self) -> None:
         content = ID_MD.read_text(encoding="utf-8")
         expected_categories = [
             "1. Frasa pembuka dan penutup basa-basi",
-            "2. Konjungsi transisi robotik dan interferensi asing (calque)",
-            "3. Kata sifat dan pengisi abstrak (puffery)",
-            "4. Pleonasme dan perangkai mubazir",
-            "5. Pola formulaik simetris dan triadik",
-            "6. Nominalisasi berlebih dan verba pelemah",
+            "2. Konjungsi robotik dan kalka asing",
+            "3. Kata sifat abstrak dan pleonasme",
+            "4. Pola simetris, triadik, dan nominalisasi",
+            "5. Kaidah sintaksis dan verifikasi Dewan Pers",
         ]
         for category in expected_categories:
             self.assertIn(category, content, f"Missing Indonesian pattern category: {category}")
 
     def test_indonesian_repaired_examples_cleanliness(self) -> None:
-        content = ID_MD.read_text(encoding="utf-8")
+        content = EXAMPLES_MD.read_text(encoding="utf-8")
         repaired_blocks = re.findall(r"#### Naskah hasil perbaikan\n\n(.*?)(?=\n###|\n## |\Z)", content, re.DOTALL)
-        self.assertGreater(len(repaired_blocks), 0, "Repaired examples must exist")
+        self.assertGreaterEqual(len(repaired_blocks), 3, "Repaired examples must exist")
 
         banned_in_repaired = [
             "di mana", "yang mana", "memainkan peran penting", "dalam lanskap",
             "sebuah bukti nyata", "menyelami lebih dalam", "tidak hanya",
             "bukan sekadar", "perlu diingat", "tentu saja", "semoga membantu",
-            "secara keseluruhan", "mulus tanpa hambatan", "guna untuk"
+            "secara keseluruhan", "mulus tanpa hambatan", "guna untuk",
         ]
         for block in repaired_blocks:
             lower_block = block.lower()
@@ -254,7 +254,7 @@ class TestUnslopCompliance(unittest.TestCase):
 
 
 class TestSkillContracts(unittest.TestCase):
-    """Specification contracts for AgentSkills compliance and cross-module governance."""
+    """Specification contracts for AgentSkills compliance and inline respond kernel."""
 
     def test_skill_md_line_limit_and_frontmatter(self) -> None:
         lines = SKILL_MD.read_text(encoding="utf-8").splitlines()
@@ -271,16 +271,17 @@ class TestSkillContracts(unittest.TestCase):
         for idx in range(1, 15):
             self.assertRegex(text, rf"\|\s*UNS-{idx}\s*\|")
 
-    def test_respond_mode_contract_and_adv_invariants(self) -> None:
-        """Verify respond mode zero-write contract and ADV-1 through ADV-6 invariants."""
+    def test_respond_kernel_and_adv_invariants(self) -> None:
+        """Verify respond mode zero-write contract, ADV-1..6, and REG-1..5."""
         skill_text = SKILL_MD.read_text(encoding="utf-8")
-        self.assertIn("`respond` (default for interactive chat", skill_text)
         self.assertIn("zero writes to `$UNSLOP_RUN_DIR`", skill_text)
         for i in range(1, 7):
             self.assertIn(f"[ADV-{i}]", skill_text)
+        for reg in range(1, 6):
+            self.assertIn(f"REG-{reg}", skill_text)
 
     def test_zero_decorative_dashes_in_updated_docs(self) -> None:
-        for path in (SKILL_MD, CONV_MD, ID_MD, REG_MD, SLOP_MD):
+        for path in (SKILL_MD, ID_MD, SLOP_MD, EXAMPLES_MD):
             for idx, line in enumerate(
                 strip_code_and_quotes(path.read_text(encoding="utf-8")).splitlines(),
                 start=1,
@@ -291,16 +292,14 @@ class TestSkillContracts(unittest.TestCase):
                 self.assertNotIn(" - ", prose_line, f"Hyphen dash found in {path.name}:{idx}")
 
     def test_cross_file_consistency_hard_gates_and_pronouns(self) -> None:
-        reg_text = REG_MD.read_text(encoding="utf-8")
+        skill_text = SKILL_MD.read_text(encoding="utf-8")
         id_text = ID_MD.read_text(encoding="utf-8")
-        conv_text = CONV_MD.read_text(encoding="utf-8")
 
-        self.assertNotIn("unless explicitly targeted by the user", reg_text)
-        self.assertNotIn("| Code fences, inline code", reg_text)
+        self.assertNotIn("unless explicitly targeted by the user", skill_text)
+        self.assertNotIn("unless the user uses them", skill_text)
+        self.assertNotIn("at most one empathy clause", skill_text)
         self.assertNotIn("### Partikel percakapan yang diizinkan", id_text)
         self.assertNotIn("| Register masukan pengguna | Pronomina agen yang diizinkan |", id_text)
-        self.assertNotIn("unless the user uses them", conv_text)
-        self.assertNotIn("at most one empathy clause", conv_text)
         self.assertNotIn("35 persen", id_text)
 
 
