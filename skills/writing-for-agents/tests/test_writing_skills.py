@@ -1,81 +1,93 @@
-import os
 import re
 import unittest
+from pathlib import Path
 
-SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILL_MD = os.path.join(SKILL_DIR, "SKILL.md")
-REFERENCES_DIR = os.path.join(SKILL_DIR, "references")
+SKILL_DIR = Path(__file__).resolve().parent.parent
+SKILL_MD = SKILL_DIR / "SKILL.md"
+REFERENCES_DIR = SKILL_DIR / "references"
 
 BANNED_WORDS = [
     "additionally", "crucial", "delve", "enduring", "enhance", "fostering",
     "garner", "interplay", "intricate", "pivotal", "showcase",
-    "tapestry", "testament", "underscore", "vibrant"
+    "tapestry", "testament", "underscore", "vibrant",
 ]
 
-class TestWritingSkillsCompliance(unittest.TestCase):
-    def setUp(self):
-        self.assertTrue(os.path.exists(SKILL_MD), f"SKILL.md must exist at {SKILL_MD}")
-        with open(SKILL_MD, "r", encoding="utf-8") as f:
-            self.content = f.read()
+ALLOWED_PROPER_NOUNS = {
+    "agentskills", "gemini", "anthropic", "google", "posix", "tdd",
+    "red", "green", "verify", "refactor", "yaml", "json", "sql",
+    "cli", "ai", "skill.md", "agents.md", "claude.md",
+}
 
-    def test_frontmatter(self):
+
+class TestWritingSkillsCompliance(unittest.TestCase):
+    def setUp(self) -> None:
+        self.assertTrue(SKILL_MD.is_file(), f"SKILL.md must exist at {SKILL_MD}")
+        self.content = SKILL_MD.read_text(encoding="utf-8")
+
+    def test_frontmatter(self) -> None:
         match = re.match(r"^---\n(.*?)\n---\n", self.content, re.DOTALL)
         self.assertIsNotNone(match, "Frontmatter must be present")
         fm = match.group(1)
         self.assertIn("name: writing-for-agents", fm)
-        self.assertTrue(re.search(r"description:\s+Use when", fm), "Description must start with 'Use when'")
+        desc_match = re.search(r"description:\s+(.*)", fm)
+        self.assertIsNotNone(desc_match, "Description must be present")
+        desc = desc_match.group(1)
+        self.assertTrue(desc.startswith("Use when"), "Description must start with 'Use when'")
+        self.assertIn("Don't use for", desc, "Description must include 'Don't use for'")
+        self.assertLessEqual(len(desc), 500, f"Description exceeds 500 chars: {len(desc)}")
 
-    def test_no_em_or_en_dashes(self):
-        self.assertNotIn("\u2014", self.content, "Em dashes (\u2014) are banned")
-        self.assertNotIn("\u2013", self.content, "En dashes (\u2013) are banned")
-
-    def test_no_decorative_emojis(self):
-        self.assertNotIn("❌", self.content)
-        self.assertNotIn("✅", self.content)
-
-    def test_no_banned_ai_words(self):
-        lower_content = self.content.lower()
-        for word in BANNED_WORDS:
-            pattern = rf"\b{word}\b"
-            matches = re.findall(pattern, lower_content)
-            self.assertEqual(len(matches), 0, f"Banned AI word found in SKILL.md: {word}")
-
-    def test_conciseness_and_sprawl(self):
+    def test_structure_and_budget(self) -> None:
         lines = self.content.splitlines()
-        self.assertLess(len(lines), 250, f"SKILL.md sprawls: {len(lines)} lines (must be < 250)")
+        self.assertLessEqual(len(lines), 250, f"SKILL.md exceeds 250 lines: {len(lines)}")
+        for marker in ("<HARD-GATE>", "## Modes", "## Reference quick routing", "## Boundary isolation", "## Quick audit checklist"):
+            self.assertIn(marker, self.content, f"Missing required section: {marker}")
+        self.assertIn("| ID | Title | Pattern description | Why it fails | Concrete fix |", self.content)
+        steps = re.findall(r"### Step \d+\..*?(?=### Step|\n## |\Z)", self.content, re.DOTALL)
+        self.assertGreaterEqual(len(steps), 3, "Workflow steps must be present")
+        for step in steps:
+            self.assertIn("Completion criterion.", step, "Every step must end with a binary completion criterion")
 
-    def test_binary_completion_criteria(self):
-        self.assertIn("Completion criterion.", self.content)
-
-    def test_references_unslop_compliance(self):
-        self.assertTrue(os.path.isdir(REFERENCES_DIR), "references/ directory must exist")
-        ref_files = [f for f in os.listdir(REFERENCES_DIR) if f.endswith(".md")]
-        self.assertGreater(len(ref_files), 0, "At least one reference file must exist")
-
-        for fname in ref_files:
-            fpath = os.path.join(REFERENCES_DIR, fname)
-            with open(fpath, "r", encoding="utf-8") as f:
-                ref_content = f.read()
-            self.assertNotIn("\u2014", ref_content, f"Em dash found in {fname}")
-            self.assertNotIn("\u2013", ref_content, f"En dash found in {fname}")
-            self.assertNotIn("❌", ref_content, f"Emoji found in {fname}")
-            self.assertNotIn("✅", ref_content, f"Emoji found in {fname}")
-            lower_ref = ref_content.lower()
-            for word in BANNED_WORDS:
-                pattern = rf"\b{word}\b"
-                matches = re.findall(pattern, lower_ref)
-                self.assertEqual(len(matches), 0, f"Banned AI word '{word}' found in {fname}")
-
-    def test_legacy_files_removed(self):
-        banned_legacy_files = [
-            "persuasion-principles.md",
-            "testing-skills-with-subagents.md",
-            "render-graphs.js",
-            "graphviz-conventions.dot"
+    def test_references_and_cleanup(self) -> None:
+        self.assertTrue((REFERENCES_DIR / "spec-and-standards.md").is_file())
+        self.assertTrue((REFERENCES_DIR / "testing-skills.md").is_file())
+        removed = [
+            "persuasion-principles.md", "testing-skills-with-subagents.md",
+            "render-graphs.js", "graphviz-conventions.dot", "agents/openai.yaml",
+            "references/agentskills-spec.md", "references/google-agent-standards.md",
+            "references/skill-mechanics.md", "references/anthropic-best-practices.md",
         ]
-        for legacy in banned_legacy_files:
-            legacy_path = os.path.join(SKILL_DIR, legacy)
-            self.assertFalse(os.path.exists(legacy_path), f"Legacy file must be removed: {legacy}")
+        for rel in removed:
+            self.assertFalse((SKILL_DIR / rel).exists(), f"Consolidated or legacy file must be removed: {rel}")
+
+    def test_unslop_and_heading_hygiene(self) -> None:
+        fence_re = re.compile(r"^\s*(?:`{3,}|~{3,})")
+        for path in [SKILL_MD, *sorted(REFERENCES_DIR.glob("*.md"))]:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("\u2014", text, f"Em dash found in {path.name}")
+            self.assertNotIn("\u2013", text, f"En dash found in {path.name}")
+            for emoji in ("\u274c", "\u2705"):
+                self.assertNotIn(emoji, text, f"Emoji found in {path.name}")
+            lower = text.lower()
+            for word in BANNED_WORDS:
+                self.assertEqual(len(re.findall(rf"\b{word}\b", lower)), 0, f"Banned word '{word}' in {path.name}")
+            in_fence = False
+            for idx, line in enumerate(text.splitlines(), 1):
+                if fence_re.match(line):
+                    in_fence = not in_fence
+                    continue
+                if in_fence:
+                    continue
+                prose = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", line.lstrip())
+                self.assertNotIn(" - ", prose, f"Spaced hyphen dash in {path.name}:{idx}")
+                if line.startswith("#"):
+                    heading = line.lstrip("#").strip()
+                    cleaned = re.sub(r"^(?:Step\s+\d+\.|\d+\.)\s*", "", heading, flags=re.IGNORECASE)
+                    words = [w.strip("(),.:'\"`") for w in cleaned.split() if w.strip("(),.:'\"`")]
+                    for w in words[1:]:
+                        if (w.isupper() and len(w) > 1) or w.lower() in ALLOWED_PROPER_NOUNS:
+                            continue
+                        self.assertFalse(w[0].isupper(), f"Sentence case violated in {path.name}:{idx}: '{heading}'")
+
 
 if __name__ == "__main__":
     unittest.main()
