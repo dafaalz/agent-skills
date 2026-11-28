@@ -44,3 +44,7 @@ Never delete comments that provide load-bearing engineering context:
 2. **Workaround references.** Explanations of workarounds for third-party bugs or upstream runtime quirks, including link or issue tracker IDs.
 3. **Hardware, timing, and protocol constraints.** Explanations for explicit thread sleeps, debouncing delays, byte endianness, or network framing boundaries.
 4. **Mathematical and algorithmic rationale.** Explanations for non-obvious mathematical formulas, bitwise masks, or algorithmic constants.
+
+## 3. Boundary guardrail
+
+Comment hygiene filters modify comments exclusively. Never modify executable code, identifiers, imports, formatting, indentation, whitespace, control flow, or logic while cleaning comments. When uncertain whether code behavior might be affected, leave the comment untouched.

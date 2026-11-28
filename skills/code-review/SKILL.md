@@ -153,7 +153,7 @@ Completion criterion. All review comments verified against codebase truth, recor
 
 Execute accepted review changes methodically to avoid compound regressions:
 - Clarify ambiguous items first before touching code.
-- Fix blocking and critical bugs first: resolve broken tests and security concerns before other edits.
+- Fix blocking and critical bugs first, resolving broken tests and security concerns before other edits.
 - Grep all callers before editing shared functions to fix the root cause once across all call sites.
 - Apply simple localized fixes second, such as typos, imports, or boundary checks.
 - If taking an intentional shortcut with a known limit, mark it in code using `shortcut: <the limit>, <when to upgrade>`.
@@ -171,7 +171,7 @@ Execute code reviews in read-only mode during audit phases. Write only to `.agen
 
 Reviewers must not evaluate code solely on happy-path execution or cosmetic cleanliness. When auditing diffs touching core business logic, permissions, migrations, or shared utilities:
 
-1. Formulate a failure hypothesis. Ask: under what boundary condition or concurrent state will this change corrupt data or throw unhandled exceptions?
+1. Formulate a failure hypothesis. Identify what boundary condition or concurrent state will corrupt data or throw unhandled exceptions.
 2. Trace the blast radius. Grep all call sites to verify that changed return types, modified parameter orders, or altered error contracts do not break downstream consumers.
 3. Verify failure behavior. Inspect whether the code fails loudly and safely when downstream services, network calls, or invalid parameters arrive.
 4. Challenge unverified assertions. When a pull request author asserts "this cannot happen", require concrete evidence (a failing-then-passing test or compiler constraint) before accepting the assertion.
