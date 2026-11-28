@@ -50,13 +50,13 @@ Format three audit prompts with the active URL and source paths:
 2. Seat 2 for interaction ergonomics and motion physics.
 3. Seat 3 for WCAG 2.1 and 2.2 AA accessibility compliance.
 
-Spawn all three threads in one call to `create_threads` following `references/orchestration-protocol.md`. Set `target` on each thread to the discovered provider instance ID and model. Reviewers must never read sibling threads.
+Spawn all three threads in one call to `create_threads` following `references/orchestration-protocol.md`. Set `target` on each thread to the discovered `providerInstanceId`, `model`, and `options`. Reviewers must never read sibling threads.
 
 Completion criterion. `.agents/state/council-review/council-session.json` exists on disk containing exactly three active reviewer thread IDs.
 
 ### Step 3. Collect audits and synthesize verdict
 
-Poll reviewer threads using `t3_thread_read` until each seat completes its evaluation.
+Wait for each reviewer thread run to finish with `t3_thread_wait`, then read its evaluation with `t3_thread_read`.
 
 Validate that every reviewer followed the reductive scoring formula in `references/scoring-rubric.md`:
 1. Starting score is strictly 10.00.
