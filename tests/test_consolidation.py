@@ -10,6 +10,7 @@ EXPECTED_SKILLS = {
     "codebase-design",
     "conventional-commit",
     "copy-web-design",
+    "council-review",
     "executing-plans",
     "frontend-design",
     "i18n",
