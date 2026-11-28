@@ -17,6 +17,15 @@ Select the design mode before Step 1:
 - Greenfield mode. Draft schemas, bounded contexts, and initial interface contracts from scratch.
 - Refactor mode. Audit existing database schemas, migration files, and routes to encapsulate existing complexity behind deep modules.
 
+## Reference quick routing
+
+| Target scope | Reference module | Load trigger |
+|---|---|---|
+| Exploratory alternative interfaces | [references/design-it-twice.md](references/design-it-twice.md) | Load when running parallel Design It Twice exploration in Step 2 |
+| Churn hotspots and deletion test | [references/codebase-health-and-hotspots.md](references/codebase-health-and-hotspots.md) | Load when auditing refactor candidates, co-change churn, or shallow wrappers |
+| Dependency seams and adapters | [references/deepening.md](references/deepening.md) | Load when classifying in-process vs cross-boundary dependencies in Step 3 |
+| Composite UI event ordering | [references/recipes.md](references/recipes.md) | Load when designing interactive UI component props, event handlers, or `data-slot` contracts |
+
 ## Workflow
 
 Follow these five steps in sequence.
@@ -60,6 +69,7 @@ Formulate the interface and identify module boundaries using deep module princip
 7. Align interface with test surface. Ensure callers and automated tests cross the same external seam. Do not leak internal test hooks into the public interface.
 8. Subtract before you add. When evolving or refactoring a system, remove complexity first, then build. Sequence removal before construction. Delete dead code, redundant validation checks, and unused stub references before adding new capabilities. Leave the design simpler and more capable behind the same or smaller surface than you found it.
 9. Migrate callers then delete legacy APIs. When introducing a new internal module interface, migrate all in-tree callers and purge the deprecated API in the same wave. Avoid long-lived compatibility shims, forwarding aliases, or wrapper layers for internal code. Update tests to assert the new contract, and delete tests that only protect pre-refactor implementation details.
+10. Composite UI event and prop ordering. Consult `references/recipes.md` (`CBD-EVENT-ORDERING`) when designing interactive component prop spreads and event handler wrappers.
 
 Completion criterion. Interface specification file `.agents/state/codebase-design/interface-spec.md` exists on disk with headings `## Inputs`, `## Outputs`, `## Error states`, and `## Seam placement`.
 
