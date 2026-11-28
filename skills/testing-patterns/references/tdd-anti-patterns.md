@@ -2,7 +2,7 @@
 
 Load this reference only when the seam boundary, assertion strategy, or mock isolation requirements in the main skill are unclear. Do not load during normal execution.
 
-## Anti-pattern 1: implementation coupling
+## Anti-pattern 1. Implementation coupling
 
 Tests that mock private collaborators or inspect private state break whenever internal code changes, even if behavior stays correct.
 
@@ -27,7 +27,7 @@ test('registers active user', async () => {
 });
 ```
 
-## Anti-pattern 2: tautological assertions
+## Anti-pattern 2. Tautological assertions
 
 Assertions that duplicate production calculation logic inside the test suite cannot catch logic bugs.
 
@@ -45,7 +45,7 @@ Asserting against a pre-calculated invariant:
 expect(calculateTotal(100)).toBe(111);
 ```
 
-## Anti-pattern 3: horizontal slicing
+## Anti-pattern 3. Horizontal slicing
 
 Writing all tests upfront before writing production code produces speculative tests that miss boundary constraints.
 

@@ -4,35 +4,26 @@ Architectural standards for test doubles, ephemeral containerized dependencies, 
 
 ## 1. Test double taxonomy (Fowler and Meszaros)
 
-The term mock is often used loosely for any test replacement object. Gerard Meszaros formalized the exact classification in xUnit Test Patterns, later expanded by Martin Fowler in Mocks Aren't Stubs. Using the correct test double preserves test clarity and prevents over-coupling to implementation details.
+Using the exact replacement pattern from Gerard Meszaros and Martin Fowler prevents over-coupling to internal implementation details:
 
 | Double type | Definition | Verification style | Typical backend use case |
 | :--- | :--- | :--- | :--- |
-| **Dummy** | Objects passed into methods solely to satisfy parameter signatures. They are never invoked or inspected. | No verification | Passing empty configuration objects or unused authorization contexts into constructors. |
-| **Stub** | Objects providing canned responses to calls made during the test. They return fixed data and do not respond to calls outside their programmed set. | State verification | Providing a canned exchange rate response from an external currency converter service. |
-| **Spy** | Advanced stubs that record execution telemetry such as call counts, passed parameters, and invocation ordering. | State and indirect output verification | Verifying an email dispatcher received a specific recipient email address without transmitting real messages. |
-| **Mock** | Objects pre-programmed with exact behavioral expectations. They verify interactions directly and fail if expected invocations do not match actual calls. | Behavior verification | Asserting that an event publisher method was called exactly once with specific binary payloads. |
-| **Fake** | Fully functional implementations that take architectural shortcuts unsuitable for production workloads. | State verification | In-memory repository implementations using hash maps, embedded key-value stores, or simulated clock providers. |
+| **Dummy** | Passed solely to satisfy parameter signatures; never invoked | None | Empty configuration objects or unused auth contexts |
+| **Stub** | Returns canned responses; ignores unexpected calls | State | Fixed exchange rates from an external converter |
+| **Spy** | Stub that records call counts, arguments, and invocation order | State and indirect output | Checking an email dispatcher target address |
+| **Mock** | Pre-programmed behavioral expectations verified directly | Behavior | Asserting an event publisher ran once with exact payloads |
+| **Fake** | Working implementation with non-production shortcuts | State | In-memory hash-map repository or simulated clock |
 
 ### Classical (Detroit) vs mockist (London) verification
 
-The testing community distinguishes between two testing philosophies:
+* **Classical (Detroit, state-based).** Tests real domain entities collaborating together, stubbing only out-of-process boundaries (third-party HTTP gateways). Tests stay resilient when internal methods refactor.
+* **London (mockist, interaction-based).** Mocks all immediate collaborators outside-in and verifies call counts and arguments, which breaks when internal call graphs change.
 
-1. The Classical School (Detroit / state-based). Focuses on testing collaborating domain objects together. Avoids mocking internal classes, using test doubles almost exclusively for out-of-process boundaries such as external third-party HTTP gateways. Verification inspects the final state of the system under test. Tests remain resilient to internal refactoring because method signatures can evolve without breaking the test suite.
-2. The London School (London / interaction-based). Drives design outside-in by mocking all immediate collaborators of the class under test. Verification focuses on method calls, argument passing, and call counts. While this approach enforces strict class isolation, it often produces brittle test suites that break whenever internal collaborator call graphs change.
-
-Modern backend engineering favors the Classical approach for domain logic. Test real domain entities collaborating with real domain services, replacing only outbound port interfaces with in-memory Fakes or boundary Stubs when necessary.
+Favor Classical verification for domain logic; restrict Fakes and Stubs to outbound port interfaces.
 
 ## 2. Testcontainers PostgreSQL setup with tmpfs and singleton reuse
 
-Relying on in-memory database emulators like SQLite or H2 when running PostgreSQL in production creates dangerous false positives. Emulators lack Postgres-specific JSONB operators, concurrency locking semantics (`FOR UPDATE SKIP LOCKED`), sequence generation rules, and distinct syntax.
-
-Modern backend testing runs real production engines inside ephemeral Docker containers using Testcontainers. To achieve sub-second test runtimes, suites must adopt two optimizations:
-1. Singleton container lifecycle. Spin up a single container shared across all test files in the process rather than recreating containers per test file.
-2. In-memory tmpfs mount. Mount the database data directory to `/var/lib/postgresql/data` with `rw` tmpfs options, eliminating disk synchronization overhead.
-
-### Singleton Postgres test harness
-The following TypeScript class provides a complete singleton container harness:
+Swapping PostgreSQL for SQLite or H2 produces false positives because emulators lack JSONB operators, row locks (`FOR UPDATE SKIP LOCKED`), and Postgres sequences. Run real Postgres inside ephemeral containers via Testcontainers with a process-wide singleton container and container-internal tmpfs (inside Docker Desktop, OrbStack, or Colima Linux VMs on macOS, or container tmpfs on Linux; never attempt host-side `tmpfs` mounts on Darwin):
 
 ```typescript
 import { GenericContainer, StartedTestContainer } from "testcontainers";
@@ -42,7 +33,6 @@ export class PostgresTestEnvironment {
   private static instance: PostgresTestEnvironment;
   private container: StartedTestContainer | null = null;
   private pool: Pool | null = null;
-
   private constructor() {}
 
   public static getInstance(): PostgresTestEnvironment {
@@ -53,110 +43,64 @@ export class PostgresTestEnvironment {
   }
 
   public async start(): Promise<void> {
-    if (this.container) {
-      return;
-    }
-
+    if (this.container) return;
     this.container = await new GenericContainer("postgres:16-alpine")
-      .withEnvironment({
-        POSTGRES_USER: "test_user",
-        POSTGRES_PASSWORD: "test_password",
-        POSTGRES_DB: "test_database",
-      })
+      .withEnvironment({ POSTGRES_USER: "test_user", POSTGRES_PASSWORD: "test_password", POSTGRES_DB: "test_database" })
       .withExposedPorts(5432)
       .withTmpfs({ "/var/lib/postgresql/data": "rw" })
       .start();
 
-    const host = this.container.getHost();
-    const port = this.container.getMappedPort(5432);
-
     this.pool = new Pool({
-      host,
-      port,
+      host: this.container.getHost(),
+      port: this.container.getMappedPort(5432),
       user: "test_user",
       password: "test_password",
       database: "test_database",
       max: 10,
     });
-
     await this.runMigrations();
   }
 
   private async runMigrations(): Promise<void> {
-    if (!this.pool) {
-      throw new Error("Connection pool not initialized.");
-    }
-
+    if (!this.pool) throw new Error("Connection pool not initialized.");
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS accounts (
-        id UUID PRIMARY KEY,
-        balance_cents BIGINT NOT NULL CHECK (balance_cents >= 0),
-        version INT NOT NULL DEFAULT 1,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        id UUID PRIMARY KEY, balance_cents BIGINT NOT NULL CHECK (balance_cents >= 0),
+        version INT NOT NULL DEFAULT 1, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-
       CREATE TABLE IF NOT EXISTS idempotency_keys (
-        key VARCHAR(255) PRIMARY KEY,
-        locked_until TIMESTAMPTZ NOT NULL,
-        response_code INT,
-        response_body JSONB
-      );
-    `);
+        key VARCHAR(255) PRIMARY KEY, locked_until TIMESTAMPTZ NOT NULL,
+        response_code INT, response_body JSONB
+      );`);
   }
 
   public getPool(): Pool {
-    if (!this.pool) {
-      throw new Error("PostgreSQL test container has not started.");
-    }
+    if (!this.pool) throw new Error("PostgreSQL test container has not started.");
     return this.pool;
   }
 
   public async stop(): Promise<void> {
-    if (this.pool) {
-      await this.pool.end();
-      this.pool = null;
-    }
-    if (this.container) {
-      await this.container.stop();
-      this.container = null;
-    }
+    if (this.pool) { await this.pool.end(); this.pool = null; }
+    if (this.container) { await this.container.stop(); this.container = null; }
   }
 }
 ```
 
 ## 3. Database cleanup strategies (cascading truncation vs transaction rollback)
 
-Shared database containers require reliable data isolation between test cases. Two primary strategies exist, each with specific tradeoffs.
+Shared containers isolate tests with one of two mechanisms:
 
-### Comparison of reset mechanisms
-
-1. Transaction rollback strategy. Each test opens a transaction (`BEGIN`), performs inserts and queries, and executes an explicit `ROLLBACK` in the teardown hook.
-   * Advantages. Fast execution because writes remain uncommitted in memory buffers.
-   * Caveats and failure modes. Cannot test asynchronous background jobs that read data via independent database connections. Fails when application code manages its own transactions, issues nested commits, or uses savepoints. Cannot validate distributed locks or multi-connection concurrency scenarios.
-
-2. Cascading truncation strategy. Tests commit real transactions to the database. In the test setup or teardown hook, the test harness dynamically discovers all user tables and issues a cascading truncate command.
-   * Advantages. Provides production fidelity. Supports concurrent HTTP requests, background workers, and multi-connection transaction verification.
-   * Performance mitigation. Combining table truncation with tmpfs mounts keeps cleanup execution times under 10 milliseconds per test.
-
-### Dynamic truncation utility
-The following utility dynamically queries Postgres system catalogs to truncate all non-migration tables in a single statement:
+1. **Transaction rollback.** Opens `BEGIN` per test and runs `ROLLBACK` on teardown. Fast, but breaks background jobs using separate connections, nested commits, savepoints, and multi-connection lock tests.
+2. **Cascading truncation.** Commits real transactions, then discovers public tables (excluding `schema_migrations`) and runs `TRUNCATE ... RESTART IDENTITY CASCADE`. Supports background workers and concurrent requests under 10 ms per test on container tmpfs:
 
 ```typescript
 import { Pool } from "pg";
 
 export async function truncateAllTables(pool: Pool): Promise<void> {
-  const query = `
-    SELECT tablename 
-    FROM pg_tables 
-    WHERE schemaname = 'public' 
-      AND tablename != 'schema_migrations';
-  `;
-
-  const { rows } = await pool.query<{ tablename: string }>(query);
-  if (rows.length === 0) {
-    return;
-  }
-
+  const { rows } = await pool.query<{ tablename: string }>(
+    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename != 'schema_migrations';`
+  );
+  if (rows.length === 0) return;
   const tableList = rows.map((r) => `"${r.tablename}"`).join(", ");
   await pool.query(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE;`);
 }
@@ -164,12 +108,7 @@ export async function truncateAllTables(pool: Pool): Promise<void> {
 
 ## 4. Consumer-driven contract testing with Pact
 
-In distributed microservice systems, maintaining end-to-end integration environments with all live services running simultaneously introduces high operational overhead and brittle CI pipelines. Consumer-Driven Contract Testing provides cross-service verification without live dependencies.
-
-The consumer service defines a contract specifying the exact HTTP requests it sends and the expected response shapes. The Pact framework records these interactions into a contract JSON file. The provider service subsequently replays the recorded contract against its own endpoints in its isolated build pipeline.
-
-### Pact consumer test example
-The following test defines a contract between an Order service consumer and an Inventory service provider:
+Consumer services record expected HTTP requests and response shapes into a Pact contract JSON file, which provider pipelines replay without spinning up all microservices together:
 
 ```typescript
 import { PactV3, MatchersV3 } from "@pact-foundation/pact";
@@ -182,26 +121,19 @@ const provider = new PactV3({
 });
 
 describe("Inventory Service Contract Verification", () => {
-  it("validates reservation endpoint contract successfully", async () => {
+  it("validates reservation endpoint contract", async () => {
     provider
       .given("item sku-99 is available in inventory with quantity 10")
       .uponReceiving("a request to reserve inventory for an order")
       .withRequest({
         method: "POST",
         path: "/api/v1/reservations",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: {
-          sku: "sku-99",
-          quantity: 3,
-        },
+        headers: { "Content-Type": "application/json" },
+        body: { sku: "sku-99", quantity: 3 },
       })
       .willRespondWith({
         status: 201,
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: {
           reservationId: MatchersV3.uuid("b3d683a2-192a-4648-936b-592f15309320"),
           sku: MatchersV3.equal("sku-99"),
@@ -216,7 +148,6 @@ describe("Inventory Service Contract Verification", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sku: "sku-99", quantity: 3 }),
       });
-
       const body = await response.json();
       expect(response.status).toBe(201);
       expect(body.sku).toBe("sku-99");
@@ -228,12 +159,7 @@ describe("Inventory Service Contract Verification", () => {
 
 ## 5. Property-based testing and API fuzzing with Schemathesis
 
-Example-based tests only verify input variations that developers explicitly imagine. Property-based fuzzing systematically sends thousands of generated, edge-case, and boundary-value inputs to expose unhandled crashes, memory leaks, and OpenAPI specification drift.
-
-Schemathesis automates this process by parsing an OpenAPI definition and executing property checks using the Hypothesis framework.
-
-### Schemathesis conformance suite
-The following Python suite automatically tests an API against its OpenAPI specification:
+Schemathesis parses OpenAPI schemas and generates Hypothesis edge-case payloads to catch unhandled 500 crashes and specification drift:
 
 ```python
 import schemathesis
@@ -244,7 +170,6 @@ schema = schemathesis.from_uri("http://127.0.0.1:8000/openapi.json")
 @schema.parametrize()
 def test_api_conformance(case: Case):
     response = case.call()
-
     case.validate_response(
         response,
         checks=(
@@ -256,17 +181,8 @@ def test_api_conformance(case: Case):
     )
 ```
 
-### CLI quick-fuzz execution
-Teams can also integrate Schemathesis directly into continuous integration workflows via the command-line interface:
+Run quick CLI conformance fuzzing in CI to assert zero unhandled 500s, declared status codes, and valid OpenAPI payloads:
 
 ```bash
-schemathesis run http://127.0.0.1:8000/openapi.json \
-  --checks all \
-  --workers 4 \
-  --hypothesis-max-examples 100
+schemathesis run http://127.0.0.1:8000/openapi.json --checks all --workers 4 --hypothesis-max-examples 100
 ```
-
-This command asserts three baseline invariants:
-1. The server never responds with an unhandled 500 status code.
-2. Returned status codes strictly match those declared in the specification.
-3. Response headers and JSON payloads conform to their OpenAPI schemas.
