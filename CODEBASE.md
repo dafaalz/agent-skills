@@ -43,13 +43,13 @@ skills/
 ├── code-review/                   # Dual-axis review and adversarial critique
 ├── conventional-commit/           # Atomic git commit generation and formatting
 ├── review-a-skill/                # Quality audit engine and dimensional rubric
-│   └── scripts/                   # Canonical linter (lint_skill.py) and fixtures
+│   └── scripts/                   # Canonical linters (lint_skill.py, lint_code.py) and fixtures
 ├── unslop/                        # AI pattern stripper and register policy
 ├── web-advisor-prompt/            # Frontier model packaging and ingestion audit
 └── ...                            # 37 total modular domain skills
 scripts/
 ├── verify_skills.py               # Delegator shim forwarding to lint_skill.py
-└── audit-docs.mjs                 # Documentation integrity scanner
+└── webkit-smoke.mjs               # WebKit visual smoke capture harness
 docs/                              # Architecture decision records and benchmark reports
 .agents/
 └── state/                         # Transient execution state per skill workflow

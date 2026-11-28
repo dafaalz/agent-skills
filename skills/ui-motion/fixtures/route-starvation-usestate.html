@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Route Starvation Under 12 Concurrent useState Springs (Negative Failure Case)</title>
+  <style>
+    .spring-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .spring-card {
+      background: #ef4444;
+      color: white;
+      padding: 12px;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 11px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react-dom/client": "https://esm.sh/react-dom@19/client"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>Concurrent useState Springs Starvation Test (Negative Failure Mode)</h1>
+  <div id="container"></div>
+
+  <script type="module">
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const { createElement, useState, useEffect } = await import("react");
+
+      function ExpensiveChildTree({ id, tick }) {
+        let sum = 0;
+        for (let i = 0; i < 300000; i++) sum += (i + id) % 7;
+        return createElement("span", null, ` (${(sum + Math.floor(tick)) % 10})`);
+      }
+
+      // Unmemoized child card rendered inside parent-level animation re-render loop
+      function UnmemoizedCard({ id, globalTick }) {
+        const x = Math.sin(globalTick + id) * 100;
+        return createElement(
+          "div",
+          {
+            className: "spring-card",
+            style: { transform: `translateX(${x}px)` },
+          },
+          `Card #${id}`,
+          createElement(ExpensiveChildTree, { id, tick: globalTick })
+        );
+      }
+
+      function RouteView({ currentRoute }) {
+        useEffect(() => {
+          if (typeof window.__routeEffectFired === "function") {
+            window.__routeEffectFired(currentRoute);
+          }
+        }, [currentRoute]);
+        return createElement("div", { id: "route-view" }, `Current Route: ${currentRoute}`);
+      }
+
+      // Antipattern: Parent-level animation state driving continuous React reconciliation
+      function App() {
+        const [springCount, setSpringCount] = useState(0);
+        const [currentRoute, setCurrentRoute] = useState("/home");
+        const [globalTick, setGlobalTick] = useState(0);
+
+        useEffect(() => {
+          window.mountManySprings = (n) => setSpringCount(n);
+          const onPop = () => {
+            const path = window.location.pathname;
+            setCurrentRoute(path);
+          };
+          window.addEventListener("popstate", onPop);
+          return () => window.removeEventListener("popstate", onPop);
+        }, []);
+
+        useEffect(() => {
+          let raf;
+          let t = 0;
+          const tick = () => {
+            t += 0.016;
+            setGlobalTick(t); // Antipattern: parent-level state dispatch on every animation frame
+            raf = requestAnimationFrame(tick);
+          };
+          raf = requestAnimationFrame(tick);
+          return () => cancelAnimationFrame(raf);
+        }, []);
+
+        const cards = [];
+        for (let i = 1; i <= springCount; i++) {
+          cards.push(createElement(UnmemoizedCard, { key: i, id: i, globalTick }));
+        }
+
+        return createElement(
+          "div",
+          null,
+          createElement(RouteView, { currentRoute }),
+          createElement("div", { className: "spring-grid" }, cards)
+        );
+      }
+
+      const root = createRoot(document.getElementById("container"));
+      root.render(createElement(App));
+      window.isMounted = true;
+    } catch (err) {
+      window.isMounted = false;
+    }
+
+    window.testRouteStarvationNegative = async () => {
+      // Step 1: Mount 12 concurrent unbudgeted useState springs
+      if (typeof window.mountManySprings === "function") {
+        window.mountManySprings(12);
+      }
+      await new Promise((r) => setTimeout(r, 600)); // Allow 12 rAF loops to saturate event loop
+
+      // Step 2: Track long tasks and effect commit
+      const longTasks = [];
+      let po = null;
+      try {
+        if ("PerformanceObserver" in window) {
+          po = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              longTasks.push(entry.duration);
+            }
+          });
+          po.observe({ entryTypes: ["longtask"] });
+        }
+      } catch (e) {}
+
+      let routeCommittedAt = null;
+      window.__routeEffectFired = (route) => {
+        if (route === "/next-negative") {
+          routeCommittedAt = performance.now();
+        }
+      };
+
+      const t0 = performance.now();
+      window.history.pushState({}, "", "/next-negative");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+
+      // Step 3: Wait for React commit effect and double-rAF paint
+      await new Promise((resolve) => {
+        const check = () => {
+          if (routeCommittedAt !== null) {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+          } else if (performance.now() - t0 > 3000) {
+            resolve();
+          } else {
+            setTimeout(check, 5);
+          }
+        };
+        check();
+      });
+
+      if (po) po.disconnect();
+
+      const commitDelayMs = routeCommittedAt ? Math.round(routeCommittedAt - t0) : null;
+      const committed = routeCommittedAt !== null;
+
+      return {
+        springsActive: 12,
+        committed,
+        commitDelayMs,
+        longTaskCount: longTasks.length,
+        maxLongTaskMs: longTasks.length > 0 ? Math.round(Math.max(...longTasks)) : 0,
+        starvationObserved: commitDelayMs === null || commitDelayMs > 100,
+      };
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+/* Tier 1: Declare cascade layer order once for deterministic precedence */
+@layer ds-base, ds-preset, ds-utilities;
+
+@layer ds-utilities {
+  @theme inline {
+    --color-bg: var(--agentfx-sem-bg);
+    --color-surface-raised: var(--agentfx-sem-surface-raised);
+    --color-border: var(--agentfx-sem-border);
+    --color-accent: var(--agentfx-sem-accent);
+  }
+}
+
+/* Tier 2: Base default layer (loses automatically to ds-preset regardless of emission order) */
+@layer ds-base {
+  :root {
+    --agentfx-sem-bg: oklch(0.18 0.01 260);
+    --agentfx-sem-surface-raised: oklch(0.22 0.01 260);
+    --agentfx-sem-border: oklch(0.30 0.01 260);
+    --agentfx-sem-accent: oklch(1.0 0 0);
+    --agentfx-line-height: 1.5rem;
+    --agentfx-card-block-size: 140px;
+  }
+}
+
+/* Tier 3: Explicit presets in ds-preset layer (always beat ds-base; fallback intact on unknown preset) */
+@layer ds-preset {
+  [data-ds-preset="minimal"] {
+    --agentfx-sem-bg: oklch(0.18 0.01 260);
+    --agentfx-sem-surface-raised: oklch(0.22 0.01 260);
+    --agentfx-sem-border: oklch(0.30 0.01 260);
+    --agentfx-sem-accent: oklch(1.0 0 0);
+  }
+
+  [data-ds-preset="enterprise"] {
+    --agentfx-sem-bg: oklch(0.98 0 0);
+    --agentfx-sem-surface-raised: oklch(1.0 0 0);
+    --agentfx-sem-border: oklch(0.88 0 0);
+    --agentfx-sem-accent: oklch(0.55 0.22 255);
+  }
+
+  [data-ds-preset="glow"] {
+    --agentfx-sem-bg: oklch(0.10 0.02 260);
+    --agentfx-sem-surface-raised: oklch(0.16 0.03 260);
+    --agentfx-sem-border: rgba(59, 130, 246, 0.25);
+    --agentfx-sem-accent: oklch(0.65 0.24 250);
+  }
+
+  [data-ds-preset="ios"] {
+    --agentfx-sem-bg: oklch(0.98 0 0);
+    --agentfx-sem-surface-raised: rgba(255, 255, 255, 0.7);
+    --agentfx-sem-border: rgba(255, 255, 255, 0.2);
+    --agentfx-sem-accent: oklch(0.60 0.20 250);
+  }
+
+  [data-ds-preset="brutalist"] {
+    --agentfx-sem-bg: oklch(0.98 0 0);
+    --agentfx-sem-surface-raised: oklch(0.95 0 0);
+    --agentfx-sem-border: oklch(0 0 0);
+    --agentfx-sem-accent: oklch(0.85 0.18 95);
+  }
+}
+
+/* Skeleton with deterministic dimensioned line-height */
+.skeleton-text {
+  block-size: calc(var(--agentfx-line-clamp, 2) * var(--agentfx-line-height, 1.5rem));
+  inline-size: var(--agentfx-min-inline-size, 100%);
+}

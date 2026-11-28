@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""
+Static Code & AST Linter for UI Motion and Frontend Design Contracts (lint_code.py)
+Validates engineering contracts across code snippets, references, and fixtures:
+1. Compositor property restrictions (flags springs animating width/height/top/left/margin/padding).
+2. Spring duration zero fallback trap (flags { duration: 0 } without explicit type: "tween").
+3. Subgrid layout containment isolation (flags container-type directly on subgrid).
+4. Token namespacing in Tailwind v4 (flags un-namespaced --ds-semantic-* and --color-*: initial).
+5. Deterministic skeleton line-height (flags unitless --agentfx-line-height).
+6. Filter / backdrop-filter promotion guard in spring-animated subtrees.
+"""
+
+import os
+import re
+import sys
+from typing import List, Tuple
+
+UNITLESS_LINE_HEIGHT_RE = re.compile(r'--agentfx-line-height:\s*(\d+(?:\.\d+)?)\s*;', re.IGNORECASE)
+SPRING_DURATION_ZERO_RE = re.compile(r'transition\s*=\s*\{\{\s*(?:type:\s*["\']spring["\'],\s*)?duration:\s*0\s*\}\}', re.IGNORECASE)
+ANIMATE_LAYOUT_RE = re.compile(r'\banimate\s*=\s*\{\{\s*(?:[^}]*\b)?(?:width|height|top|left|margin|padding)\b', re.IGNORECASE)
+TAILWIND_INITIAL_RE = re.compile(r'--color-[a-z0-9_-]+:\s*initial\s*;', re.IGNORECASE)
+GENERIC_DS_SEM_RE = re.compile(r'--(?:ds-semantic|ds-sem)-[a-z0-9_-]+', re.IGNORECASE)
+
+DISTILLED_REF_MAX = {
+    "style-presets-and-surfaces.md": 200,
+    "technical-ui-audit.md": 200,
+}
+
+def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
+    findings = []
+    lines = content.splitlines()
+
+    # Strict line budget enforcement for distilled references
+    base = os.path.basename(filename)
+    if base in DISTILLED_REF_MAX and len(lines) > DISTILLED_REF_MAX[base]:
+        findings.append((filename, len(lines), f"Distilled reference file exceeds strict {DISTILLED_REF_MAX[base]}-line budget (found {len(lines)} lines)."))
+
+    for i, line in enumerate(lines, start=1):
+        # 1. Non-compositor layout property in animate
+        if ANIMATE_LAYOUT_RE.search(line):
+            findings.append((filename, i, "Non-compositor property in animate block. Restrict springs to transform and opacity."))
+
+        # 2. Spring duration: 0 fallback trap
+        if SPRING_DURATION_ZERO_RE.search(line):
+            findings.append((filename, i, "Spring duration: 0 trap detected. Must specify explicit { type: 'tween', duration: 0 }."))
+
+        # 3. Destructive token wipe
+        if TAILWIND_INITIAL_RE.search(line):
+            findings.append((filename, i, "Destructive --color-*: initial detected. Prohibited in token presets."))
+
+        # 4. Generic un-namespaced token
+        if GENERIC_DS_SEM_RE.search(line):
+            findings.append((filename, i, "Generic --ds-semantic-* token detected. Must use scoped prefix (e.g. --agentfx-sem-*)."))
+
+        # 5. Unitless line height in skeleton
+        m = UNITLESS_LINE_HEIGHT_RE.search(line)
+        if m:
+            findings.append((filename, i, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Must declare dimension unit (px, rem, em, ch)."))
+
+        # 6. Contradictory janky multiplier 1.8 (must use unified 2.5x)
+        if re.search(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', line, re.IGNORECASE):
+            findings.append((filename, i, "Contradictory janky multiplier 1.8 detected. Must use unified JANKY_MULTIPLIER = 2.5."))
+
+    # In markdown files, inspect within fenced code blocks for multi-line CSS rules
+    code_content = content
+    if filename.endswith(".md"):
+        blocks = re.findall(r'```(?:css|tsx?|jsx?|html)?\n([\s\S]*?)```', content)
+        code_content = "\n".join(blocks)
+
+    # Multi-line checks: container-type directly inside same rule as subgrid
+    if re.search(r'grid-template-columns\s*:\s*subgrid[^}]*?container-type\s*:', code_content, re.IGNORECASE):
+        findings.append((filename, 1, "Direct container-type declared on subgrid container. Move containment to nested cell."))
+
+    # Multi-line checks: backdrop-filter combined with spring transition on same component
+    if re.search(r'backdrop-filter:[^;]+;[^}]*?type:\s*["\']spring["\']', code_content, re.IGNORECASE):
+        findings.append((filename, 1, "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
+
+    # Ancestor backdrop-blur/filter wrapping motion components
+    if re.search(r'<(?:div|section|aside|main|header|card)[^>]*?(?:backdrop-blur|backdrop-filter)[^>]*>[\s\S]*?<motion\.', code_content, re.IGNORECASE):
+        findings.append((filename, 1, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
+
+    return findings
+
+def run_self_test() -> bool:
+    bad_code = """
+    <motion.div animate={{ width: 200 }} transition={{ duration: 0 }} />
+    .preset { --color-accent: initial; --ds-semantic-bg: #fff; --agentfx-line-height: 1.5; }
+    .bad-subgrid { display: grid; grid-template-columns: subgrid; container-type: inline-size; }
+    const janky = nominal * 1.8;
+    """
+    good_code = """
+    <motion.div animate={compositorTarget({ transform: "scale(1.05)" })} transition={{ type: "tween", duration: 0 }} />
+    @theme inline { --color-accent: var(--agentfx-sem-accent); }
+    .preset { --agentfx-sem-bg: oklch(0.18 0.01 260); --agentfx-line-height: 1.5rem; border-radius: 1.8rem; padding: 1.8em; }
+    .subgrid { display: grid; grid-template-columns: subgrid; }
+    .subgrid > .cell { contain: layout style; }
+    .subgrid > .cell > .cq { container-type: inline-size; inline-size: 100%; }
+    const janky = nominal * JANKY_MULTIPLIER;
+    """
+    bad_findings = scan_text(bad_code, "fixture_bad.tsx")
+    good_findings = scan_text(good_code, "fixture_good.tsx")
+
+    if len(bad_findings) < 4:
+        print(f"FAIL self-test: expected at least 4 errors in bad fixture, got {len(bad_findings)}: {bad_findings}")
+        return False
+    if len(good_findings) > 0:
+        print(f"FAIL self-test: expected 0 errors in good fixture, got {len(good_findings)}: {good_findings}")
+        return False
+
+    # Check actual code fixtures in owner skill directories
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    fixture_dirs = [
+        os.path.join(repo_root, "skills", "ui-motion", "fixtures"),
+        os.path.join(repo_root, "skills", "frontend-design", "fixtures"),
+    ]
+    fixture_findings = []
+    for fdir in fixture_dirs:
+        if os.path.isdir(fdir):
+            for f in os.listdir(fdir):
+                if f.endswith((".tsx", ".ts", ".css")):
+                    fpath = os.path.join(fdir, f)
+                    with open(fpath, "r", encoding="utf-8") as fp:
+                        fixture_findings.extend(scan_text(fp.read(), fpath))
+    if fixture_findings:
+        print(f"FAIL self-test on production fixtures: {fixture_findings}")
+        return False
+
+    # Execute runtime tests via node --test
+    import subprocess
+    test_files = [
+        os.path.join(repo_root, "skills", "ui-motion", "fixtures", "motion-behavior.test.ts"),
+        os.path.join(repo_root, "skills", "frontend-design", "fixtures", "theme-behavior.test.ts"),
+    ]
+    existing_tests = [t for t in test_files if os.path.isfile(t)]
+    if existing_tests:
+        cmd = ["node", "--test"] + existing_tests
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            print(f"FAIL node --test execution failed:\n{res.stdout}\n{res.stderr}")
+            return False
+
+    print("PASS lint_code self-test (all rules enforced, fixtures verified)")
+    return True
+
+def main():
+    if "--self-test" in sys.argv:
+        success = run_self_test()
+        sys.exit(0 if success else 1)
+
+    targets = sys.argv[1:]
+    if not targets:
+        print("Usage: lint_code.py <file-or-dir> [...] or --self-test")
+        sys.exit(1)
+
+    total_findings = []
+    for target in targets:
+        if os.path.isfile(target):
+            with open(target, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+            findings = scan_text(content, target)
+            total_findings.extend(findings)
+        elif os.path.isdir(target):
+            for root, _, files in os.walk(target):
+                for file in files:
+                    if file.endswith((".ts", ".tsx", ".js", ".jsx", ".md", ".css")):
+                        path = os.path.join(root, file)
+                        with open(path, "r", encoding="utf-8", errors="replace") as f:
+                            content = f.read()
+                        findings = scan_text(content, path)
+                        total_findings.extend(findings)
+
+    if total_findings:
+        print(f"FAIL: {len(total_findings)} code contract violations detected:")
+        for fname, line, msg in total_findings:
+            print(f"  {fname}:{line} - {msg}")
+        sys.exit(1)
+    else:
+        print("PASS lint_code (0 code contract violations)")
+        sys.exit(0)
+
+if __name__ == "__main__":
+    main()

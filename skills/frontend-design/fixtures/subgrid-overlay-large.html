@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Subgrid Large Overlay Clipping Fixture</title>
+  <style>
+    .grid-parent {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 900px;
+      gap: 16px;
+    }
+    .subgrid-row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: span 3;
+    }
+    /* Path A: Layout containment */
+    .cell-wrapper-path-a {
+      contain: layout style;
+      position: relative;
+      background: #e4e4e7;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    /* Path B: Style containment without layout containment */
+    .cell-wrapper-path-b {
+      position: relative;
+      background: #e4e4e7;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    @supports (contain: style) {
+      .cell-wrapper-path-b {
+        contain: style;
+      }
+    }
+    .cq-card {
+      container-type: inline-size;
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+    .large-overlay {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      background: #18181b;
+      color: #ffffff;
+      padding: 12px;
+      border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      z-index: 50;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-parent">
+    <div class="subgrid-row">
+      <!-- Path A cell with oversized overlay (cellWidth + 80px) -->
+      <div class="cell-wrapper-path-a" id="cell-path-a">
+        <div class="cq-card">
+          Path A (contain: layout)
+          <div class="large-overlay" id="overlay-a" data-local-overlay="path-a">Oversized Dropdown Menu</div>
+        </div>
+      </div>
+
+      <!-- Path B cell with oversized overlay (cellWidth + 80px) -->
+      <div class="cell-wrapper-path-b" id="cell-path-b">
+        <div class="cq-card">
+          Path B (contain: style only)
+          <div class="large-overlay" id="overlay-b" data-local-overlay="path-b">Oversized Dropdown Menu</div>
+        </div>
+      </div>
+
+      <div class="cell-wrapper-path-a" id="cell-3">
+        <div class="cq-card">Cell 3</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Dynamically set overlay widths to exactly cellWidth + 80px
+    window.initOverlays = () => {
+      const cellA = document.getElementById("cell-path-a");
+      const overlayA = document.getElementById("overlay-a");
+      const overlayB = document.getElementById("overlay-b");
+      const cr = cellA.getBoundingClientRect();
+      const targetWidth = Math.round(cr.width) + 80;
+
+      overlayA.style.width = targetWidth + "px";
+      overlayB.style.width = targetWidth + "px";
+
+      return {
+        cellWidth: Math.round(cr.width),
+        targetOverlayWidth: targetWidth,
+      };
+    };
+
+    window.measureOverlayClipping = () => {
+      const cellA = document.getElementById("cell-path-a");
+      const cellB = document.getElementById("cell-path-b");
+      const overlayA = document.getElementById("overlay-a");
+      const overlayB = document.getElementById("overlay-b");
+
+      const crA = cellA.getBoundingClientRect();
+      const orA = overlayA.getBoundingClientRect();
+      const crB = cellB.getBoundingClientRect();
+      const orB = overlayB.getBoundingClientRect();
+
+      // Path A check: does overlay exceed cell containing block boundary?
+      const pathAExceedsBoundary = orA.right > crA.right;
+      // In Path A, overflow is clipped/constrained by the layout containment box
+
+      // Path B check: can overlay render unconstrained without layout containment box?
+      const pathBExceedsBoundary = orB.right > crB.right;
+
+      return {
+        cellAWidth: Math.round(crA.width),
+        overlayAWidth: Math.round(orA.width),
+        pathAExceedsBoundary,
+        pathBExceedsBoundary,
+        verdict: pathAExceedsBoundary ? "Path A traps/clips oversized overlay; Portal or Path B required" : "Fits within cell",
+      };
+    };
+  </script>
+</body>
+</html>

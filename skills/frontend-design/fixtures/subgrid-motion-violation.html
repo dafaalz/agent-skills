@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Subgrid Motion Layout Property Violation Fixture</title>
+  <style>
+    .grid-parent {
+      display: grid;
+      grid-template-columns: max-content 1fr 1fr;
+      width: 900px;
+      gap: 16px;
+    }
+    .subgrid-row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: span 3;
+    }
+    .cell-wrapper {
+      position: relative;
+      background: #f4f4f5;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    .cq-card {
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+    /* Violating element: animates layout width directly */
+    .violating-card {
+      width: 100%;
+      background: #fed7aa;
+      padding: 8px;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-parent">
+    <div class="subgrid-row">
+      <div class="cell-wrapper" id="cell-1">
+        <div class="cq-card">
+          <div class="violating-card" id="violating-target">Layout Width Animated</div>
+        </div>
+      </div>
+      <div class="cell-wrapper" id="cell-2">
+        <div class="cq-card">Cell 2</div>
+      </div>
+      <div class="cell-wrapper" id="cell-3">
+        <div class="cq-card">Cell 3</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.measureViolation = async () => {
+      const row = document.querySelector(".subgrid-row");
+      const target = document.getElementById("violating-target");
+      const shifts = [];
+      let po = null;
+
+      try {
+        if ("PerformanceObserver" in window) {
+          po = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              shifts.push(entry.value || 0);
+            }
+          });
+          po.observe({ type: "layout-shift", buffered: true });
+        }
+      } catch (err) {}
+
+      const beforeWidth = row.getBoundingClientRect().width;
+      const beforeCell1 = document.getElementById("cell-1").getBoundingClientRect().width;
+
+      // Direct layout property animation: modifying width from 100% to 500px triggers reflow on parent tracks
+      target.style.width = "500px";
+      await new Promise((r) => setTimeout(r, 200));
+
+      const afterWidth = row.getBoundingClientRect().width;
+      const afterCell1 = document.getElementById("cell-1").getBoundingClientRect().width;
+
+      if (po) po.disconnect();
+
+      const deltaCell = Math.abs(afterCell1 - beforeCell1);
+      const totalCLS = shifts.reduce((a, b) => a + b, 0);
+
+      return {
+        beforeCellWidth: beforeCell1,
+        afterCellWidth: afterCell1,
+        deltaCell,
+        totalCLS,
+        violationObserved: deltaCell > 0 || totalCLS > 0,
+      };
+    };
+  </script>
+</body>
+</html>

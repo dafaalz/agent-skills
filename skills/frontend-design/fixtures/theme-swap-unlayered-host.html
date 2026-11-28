@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-ds-preset="minimal">
+<head>
+  <meta charset="UTF-8">
+  <title>Theme Swap Unlayered Host Fixture</title>
+  <!-- Unlayered host CSS: by CSS cascade specification, unlayered declarations win over any cascade layer -->
+  <style>
+    :root {
+      --agentfx-sem-bg: hotpink;
+    }
+  </style>
+  <link rel="stylesheet" href="theme-swap.css">
+  <style>
+    body {
+      background-color: var(--agentfx-sem-bg);
+    }
+  </style>
+</head>
+<body>
+  <div id="test-container">Unlayered Host Test</div>
+  <script>
+    window.detectCollisions = function() {
+      const collisions = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          const rules = sheet.cssRules || sheet.rules;
+          if (!rules) continue;
+          for (const rule of Array.from(rules)) {
+            if (rule instanceof CSSStyleRule && rule.selectorText === ":root" && !rule.parentRule) {
+              const text = rule.style.cssText;
+              if (text.includes("--agentfx-sem-")) {
+                collisions.push(sheet.href ?? "<inline>");
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      return collisions;
+    };
+  </script>
+</body>
+</html>

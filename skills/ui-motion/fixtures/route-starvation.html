@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Route Starvation Under 12 Concurrent Springs (MotionValue Path)</title>
+  <style>
+    .spring-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .spring-card {
+      background: #3b82f6;
+      color: white;
+      padding: 12px;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 11px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react-dom/client": "https://esm.sh/react-dom@19/client",
+        "framer-motion": "https://esm.sh/framer-motion@11"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>Concurrent Springs Route Transition Test (MotionValue)</h1>
+  <div id="container"></div>
+
+  <script type="module">
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const { createElement, useState, useEffect } = await import("react");
+      const { motion, useSpring } = await import("framer-motion");
+
+      function AnimatedSpringCard({ id }) {
+        const x = useSpring(0, { stiffness: 300, damping: 20 });
+        useEffect(() => {
+          let running = true;
+          const cycle = () => {
+            if (!running) return;
+            x.set(20);
+            setTimeout(() => {
+              if (!running) return;
+              x.set(0);
+              setTimeout(cycle, 150);
+            }, 150);
+          };
+          cycle();
+          return () => { running = false; };
+        }, [x]);
+
+        return createElement(
+          motion.div,
+          { style: { x }, className: "spring-card" },
+          `Spring #${id}`
+        );
+      }
+
+      function RouteView({ currentRoute }) {
+        useEffect(() => {
+          if (typeof window.__routeEffectFired === "function") {
+            window.__routeEffectFired(currentRoute);
+          }
+        }, [currentRoute]);
+        return createElement("div", { id: "route-view" }, `Current Route: ${currentRoute}`);
+      }
+
+      function App() {
+        const [springCount, setSpringCount] = useState(0);
+        const [currentRoute, setCurrentRoute] = useState("/home");
+
+        useEffect(() => {
+          window.mountManySprings = (n) => setSpringCount(n);
+          const onPop = () => {
+            const path = window.location.pathname;
+            setCurrentRoute(path);
+          };
+          window.addEventListener("popstate", onPop);
+          return () => window.removeEventListener("popstate", onPop);
+        }, []);
+
+        const cards = [];
+        for (let i = 1; i <= springCount; i++) {
+          cards.push(createElement(AnimatedSpringCard, { key: i, id: i }));
+        }
+
+        return createElement(
+          "div",
+          null,
+          createElement(RouteView, { currentRoute }),
+          createElement("div", { className: "spring-grid" }, cards)
+        );
+      }
+
+      const root = createRoot(document.getElementById("container"));
+      root.render(createElement(App));
+      window.isMounted = true;
+    } catch (err) {
+      window.isMounted = false;
+    }
+
+    window.testRouteStarvation = async () => {
+      // Step 1: Mount 12 concurrent MotionValue-driven springs
+      if (typeof window.mountManySprings === "function") {
+        window.mountManySprings(12);
+      }
+      await new Promise((r) => setTimeout(r, 400)); // Allow loops to activate
+
+      // Step 2: Spy on route component's useEffect (fires post-commit)
+      let routeCommittedAt = null;
+      window.__routeEffectFired = (route) => {
+        if (route === "/next") {
+          routeCommittedAt = performance.now();
+        }
+      };
+
+      const t0 = performance.now();
+      window.history.pushState({}, "", "/next");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+
+      // Step 3: Wait for React commit effect and double-rAF paint
+      await new Promise((resolve) => {
+        const check = () => {
+          if (routeCommittedAt !== null) {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+          } else if (performance.now() - t0 > 3000) {
+            resolve();
+          } else {
+            setTimeout(check, 5);
+          }
+        };
+        check();
+      });
+
+      const commitDelayMs = routeCommittedAt ? Math.round(routeCommittedAt - t0) : null;
+      const committed = routeCommittedAt !== null;
+
+      return {
+        springsActive: 12,
+        committed,
+        commitDelayMs,
+        passed: committed && commitDelayMs !== null && commitDelayMs < 100,
+      };
+    };
+  </script>
+</body>
+</html>

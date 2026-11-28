@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>will-change Override Across Motion Surfaces Fixture</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react-dom/client": "https://esm.sh/react-dom@19/client",
+        "framer-motion": "https://esm.sh/framer-motion@11"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>will-change Multi-Surface Motion Test</h1>
+  <div id="root"></div>
+
+  <script type="module">
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const { createElement, useState, useEffect } = await import("react");
+      const { motion, AnimatePresence } = await import("framer-motion");
+
+      function App() {
+        const [animating, setAnimating] = useState(false);
+        const [variantState, setVariantState] = useState("closed");
+        const [layoutToggled, setLayoutToggled] = useState(false);
+        const [showExit, setShowExit] = useState(true);
+        const [sharedToggled, setSharedToggled] = useState(false);
+
+        useEffect(() => {
+          window.triggerAnimation = () => setAnimating(true);
+          window.triggerVariant = () => setVariantState("open");
+          window.triggerLayout = () => setLayoutToggled((prev) => !prev);
+          window.triggerExit = () => setShowExit(false);
+          window.triggerSharedLayout = () => setSharedToggled((prev) => !prev);
+        }, []);
+
+        const boxStyle = {
+          willChange: "auto",
+          width: 80,
+          height: 80,
+          background: "#3b82f6",
+          borderRadius: 8,
+          margin: 8,
+          display: "inline-block",
+        };
+
+        const itemVariants = {
+          closed: { opacity: 0.5, scale: 0.8 },
+          open: { opacity: 1, scale: 1.1, transition: { type: "spring", stiffness: 300, damping: 20 } },
+        };
+
+        return createElement(
+          "div",
+          null,
+          // Surface 1: animate
+          createElement(
+            motion.div,
+            {
+              id: "box-animate",
+              animate: animating ? { x: 40 } : { x: 0 },
+              transition: { type: "spring", stiffness: 300, damping: 20 },
+              style: boxStyle,
+            },
+            "Animate"
+          ),
+          // Surface 2: whileHover
+          createElement(
+            motion.div,
+            {
+              id: "box-hover",
+              whileHover: { scale: 1.15 },
+              transition: { type: "spring", stiffness: 300, damping: 20 },
+              style: boxStyle,
+            },
+            "Hover"
+          ),
+          // Surface 3: variants
+          createElement(
+            motion.div,
+            {
+              id: "box-variants",
+              variants: itemVariants,
+              animate: variantState,
+              style: boxStyle,
+            },
+            "Variants"
+          ),
+          // Surface 4: layout projection
+          createElement(
+            "div",
+            { style: { display: "flex", justifyContent: layoutToggled ? "flex-end" : "flex-start", width: 200 } },
+            createElement(
+              motion.div,
+              {
+                id: "box-layout",
+                layout: true,
+                transition: { type: "spring", stiffness: 300, damping: 20 },
+                style: boxStyle,
+              },
+              "Layout"
+            )
+          ),
+          // Surface 5: whileTap
+          createElement(
+            motion.div,
+            {
+              id: "box-tap",
+              whileTap: { scale: 0.85 },
+              transition: { type: "spring", stiffness: 300, damping: 20 },
+              style: boxStyle,
+            },
+            "Tap"
+          ),
+          // Surface 6: drag
+          createElement(
+            motion.div,
+            {
+              id: "box-drag",
+              drag: true,
+              style: boxStyle,
+            },
+            "Drag"
+          ),
+          // Surface 7: exit (AnimatePresence)
+          createElement(
+            AnimatePresence,
+            null,
+            showExit
+              ? createElement(
+                  motion.div,
+                  {
+                    id: "box-exit",
+                    key: "exit-target",
+                    exit: { opacity: 0, scale: 0.5 },
+                    transition: { duration: 0.5 },
+                    style: boxStyle,
+                  },
+                  "Exit"
+                )
+              : null
+          ),
+          // Surface 8: shared layout projection (layoutId)
+          createElement(
+            "div",
+            { style: { display: "flex", justifyContent: sharedToggled ? "flex-end" : "flex-start", width: 220 } },
+            createElement(
+              motion.div,
+              {
+                id: "box-layout-id",
+                layoutId: "shared-box-indicator",
+                transition: { type: "spring", stiffness: 300, damping: 20 },
+                style: boxStyle,
+              },
+              "LayoutId"
+            )
+          )
+        );
+      }
+
+      const root = createRoot(document.getElementById("root"));
+      root.render(createElement(App));
+      window.isMounted = true;
+    } catch (e) {
+      window.isMounted = false;
+    }
+
+    window.testAllMotionSurfaces = async () => {
+      await new Promise((r) => setTimeout(r, 200));
+
+      const elAnimate = document.getElementById("box-animate");
+      const elHover = document.getElementById("box-hover");
+      const elVariants = document.getElementById("box-variants");
+      const elLayout = document.getElementById("box-layout");
+      const elTap = document.getElementById("box-tap");
+      const elDrag = document.getElementById("box-drag");
+      const elExit = document.getElementById("box-exit");
+      const elLayoutId = document.getElementById("box-layout-id");
+
+      if (!elAnimate || !elHover || !elVariants || !elLayout || !elTap || !elDrag || !elExit || !elLayoutId) {
+        return { error: "Elements not mounted" };
+      }
+
+      // Test 1: animate surface
+      const beforeAnimate = getComputedStyle(elAnimate).willChange;
+      if (typeof window.triggerAnimation === "function") window.triggerAnimation();
+      await new Promise((r) => setTimeout(r, 50));
+      const duringAnimate = getComputedStyle(elAnimate).willChange;
+
+      // Test 2: whileHover surface (dispatch synthetic pointerenter)
+      const beforeHover = getComputedStyle(elHover).willChange;
+      elHover.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 50));
+      const duringHover = getComputedStyle(elHover).willChange;
+
+      // Test 3: variants surface
+      const beforeVariants = getComputedStyle(elVariants).willChange;
+      if (typeof window.triggerVariant === "function") window.triggerVariant();
+      await new Promise((r) => setTimeout(r, 50));
+      const duringVariants = getComputedStyle(elVariants).willChange;
+
+      // Test 4: layout projection surface
+      const beforeLayout = getComputedStyle(elLayout).willChange;
+      if (typeof window.triggerLayout === "function") window.triggerLayout();
+      await new Promise((r) => setTimeout(r, 50));
+      const duringLayout = getComputedStyle(elLayout).willChange;
+
+      // Test 5: whileTap surface
+      const beforeTap = getComputedStyle(elTap).willChange;
+      elTap.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 50));
+      const duringTap = getComputedStyle(elTap).willChange;
+
+      // Test 6: drag surface
+      const beforeDrag = getComputedStyle(elDrag).willChange;
+      elDrag.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 30, clientY: 30 }));
+      await new Promise((r) => setTimeout(r, 50));
+      const duringDrag = getComputedStyle(elDrag).willChange;
+
+      // Test 7: exit surface (AnimatePresence)
+      const beforeExit = getComputedStyle(elExit).willChange;
+      if (typeof window.triggerExit === "function") window.triggerExit();
+      await new Promise((r) => setTimeout(r, 50));
+      // elExit remains in DOM during exit transition
+      const duringExit = elExit.isConnected ? getComputedStyle(elExit).willChange : "unmounted";
+
+      // Test 8: layoutId shared layout projection surface
+      const beforeLayoutId = getComputedStyle(elLayoutId).willChange;
+      if (typeof window.triggerSharedLayout === "function") window.triggerSharedLayout();
+      await new Promise((r) => setTimeout(r, 50));
+      const duringLayoutId = getComputedStyle(elLayoutId).willChange;
+      await new Promise((r) => setTimeout(r, 500)); // wait for layout projection spring to settle
+      const afterLayoutId = getComputedStyle(elLayoutId).willChange;
+
+      return {
+        animateSurface: { before: beforeAnimate, during: duringAnimate, escapeHeld: duringAnimate === "auto" },
+        hoverSurface: { before: beforeHover, during: duringHover, escapeHeld: duringHover === "auto" },
+        variantsSurface: { before: beforeVariants, during: duringVariants, escapeHeld: duringVariants === "auto" },
+        layoutSurface: { before: beforeLayout, during: duringLayout, escapeHeld: duringLayout === "auto" },
+        tapSurface: { before: beforeTap, during: duringTap, escapeHeld: duringTap === "auto" },
+        dragSurface: { before: beforeDrag, during: duringDrag, escapeHeld: duringDrag === "auto" },
+        exitSurface: { before: beforeExit, during: duringExit, escapeHeld: duringExit === "auto" },
+        layoutIdSurface: { before: beforeLayoutId, during: duringLayoutId, after: afterLayoutId, escapeHeld: duringLayoutId === "auto" && afterLayoutId === "auto" },
+      };
+    };
+  </script>
+</body>
+</html>

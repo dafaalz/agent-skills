@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>React Concurrent motionStore Subscription Isolation</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import { motionStore } from "./spring-budget.js";
+
+    // Lightweight standalone subscriber simulating useSyncExternalStore contract
+    // with StrictMode double-execution semantics
+    const renderCounts = { page: 0, overlay: 0, surface: 0 };
+
+    function createSimulatedComponent(surface) {
+      let currentVal = motionStore.getSnapshot(surface);
+      renderCounts[surface]++;
+
+      const unsubscribe = motionStore.subscribe(surface, () => {
+        const nextVal = motionStore.getSnapshot(surface);
+        if (nextVal !== currentVal) {
+          currentVal = nextVal;
+          renderCounts[surface]++;
+        }
+      });
+      return unsubscribe;
+    }
+
+    const unsubPage = createSimulatedComponent("page");
+    const unsubOverlay = createSimulatedComponent("overlay");
+
+    window.__renderCounts = renderCounts;
+    window.__motionStore = motionStore;
+
+    window.runStoreTest = () => {
+      const pageBefore = renderCounts.page;
+      const overlayBefore = renderCounts.overlay;
+
+      // Acquire overlay slot
+      const release = motionStore.acquire("overlay");
+      const pageAfter = renderCounts.page;
+      const overlayAfter = renderCounts.overlay;
+
+      if (release) release();
+      const overlayAfterRelease = renderCounts.overlay;
+
+      return {
+        pageBefore,
+        pageAfter,
+        pageIncrement: pageAfter - pageBefore,
+        overlayBefore,
+        overlayAfter,
+        overlayIncrement: overlayAfter - overlayBefore,
+        overlayAfterRelease,
+      };
+    };
+  </script>
+</body>
+</html>

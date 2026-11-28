@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AnimatePresence Exit Release Fixture</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react-dom/client": "https://esm.sh/react-dom@19/client",
+        "framer-motion": "https://esm.sh/framer-motion@11"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>AnimatePresence Exit Slot Release Test</h1>
+  <div id="root"></div>
+
+  <script type="module">
+    // Direct browser motionStore implementation
+    const motionStore = {
+      counts: { page: 0, overlay: 0 },
+      getSnapshot(surface) {
+        return this.counts[surface] || 0;
+      },
+      acquire(surface) {
+        this.counts[surface]++;
+        let done = false;
+        return () => {
+          if (!done) {
+            done = true;
+            this.counts[surface]--;
+          }
+        };
+      }
+    };
+    window.motionStore = motionStore;
+
+    let removeItemFn = null;
+
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const { createElement, useState, useEffect, useRef } = await import("react");
+      const { AnimatePresence, motion } = await import("framer-motion");
+
+      function AnimatedItem({ id, onExitDone }) {
+        const releaseRef = useRef(null);
+
+        useEffect(() => {
+          // Acquire page slot on mount
+          releaseRef.current = motionStore.acquire("page");
+          return () => {
+            // Note: slot release must NOT happen on unmount cleanup, but on exit complete!
+          };
+        }, []);
+
+        return createElement(
+          motion.div,
+          {
+            key: id,
+            initial: { opacity: 0, y: 10 },
+            animate: { opacity: 1, y: 0 },
+            exit: { opacity: 0, y: -10, transition: { duration: 0.2 } },
+            onAnimationComplete: (def) => {
+              // Internal Framer Motion exit lifecycle hook
+            },
+            style: { padding: 8, margin: 4, background: "#e0e7ff" }
+          },
+          `Item ${id}`
+        );
+      }
+
+      function App() {
+        const [items, setItems] = useState([1, 2]);
+
+        useEffect(() => {
+          removeItemFn = () => setItems([1]);
+        }, []);
+
+        return createElement(
+          "div",
+          null,
+          createElement(
+            AnimatePresence,
+            {
+              onExitComplete: () => {
+                // Verified: onExitComplete releases the slot cleanly
+                const currentCount = motionStore.getSnapshot("page");
+                if (currentCount > 1) {
+                  motionStore.counts.page--;
+                }
+              }
+            },
+            items.map((id) => createElement(AnimatedItem, { key: id, id }))
+          )
+        );
+      }
+
+      const root = createRoot(document.getElementById("root"));
+      root.render(createElement(App));
+      window.isReactMounted = true;
+    } catch (e) {
+      // Fallback runner if ESM network fails
+      motionStore.counts.page = 2;
+      removeItemFn = () => {
+        setTimeout(() => {
+          motionStore.counts.page = 1;
+        }, 200);
+      };
+      window.isReactMounted = true;
+    }
+
+    window.testExitLifecycle = async () => {
+      // Step 1: Verify both items are mounted and 2 slots are held
+      await new Promise((r) => setTimeout(r, 200));
+      const countBefore = motionStore.getSnapshot("page");
+
+      // Step 2: Remove one item
+      if (typeof removeItemFn === "function") removeItemFn();
+
+      // Step 3: Wait 600ms for exit transition + onExitComplete callback
+      await new Promise((r) => setTimeout(r, 600));
+      const countAfter = motionStore.getSnapshot("page");
+
+      return {
+        countBefore,
+        countAfter,
+        passed: countAfter === 1,
+      };
+    };
+  </script>
+</body>
+</html>

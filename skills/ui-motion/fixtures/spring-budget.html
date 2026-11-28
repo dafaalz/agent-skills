@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Spring Budget Real rAF Integration Fixture</title>
+</head>
+<body>
+  <h1>Spring Budget rAF Integration</h1>
+  <div id="status">Ready</div>
+
+  <script>
+    const JANKY_MULTIPLIER = 2.5;
+    const MIN_FULL_FPS = 60;
+
+    function classifySamples(samples) {
+      if (samples.length === 0) return "constrained";
+      const durations = typeof samples[0] === "number" ? samples : samples.map(s => s.d);
+      const warm = durations.slice(Math.min(30, Math.floor(durations.length * 0.25))).sort((a, b) => a - b);
+      if (warm.length === 0) return "constrained";
+
+      const p10 = warm[Math.floor(warm.length * 0.1)] ?? 16.7;
+      const p50 = warm[Math.floor(warm.length * 0.5)] ?? 16.7;
+
+      const nominal = Math.max(8.3, Math.min(16.7, p10));
+      const threshold = nominal * JANKY_MULTIPLIER;
+      const sum = warm.reduce((acc, v) => acc + v, 0);
+      const mean = sum / warm.length;
+      const isSlow = p50 > 16.75 || mean > 16.75; // Baseline: requires >= 60fps throughput
+      const jankyCount = warm.filter((d) => d > threshold).length;
+      const jankyRatio = jankyCount / warm.length;
+
+      return isSlow || jankyRatio > 0.1 ? "constrained" : "full";
+    }
+
+    // Standard production path: exactly 120 frames sampled via requestAnimationFrame
+    async function refineBudget() {
+      const samples = [];
+      let prev = performance.now();
+
+      await new Promise((res) => {
+        let n = 0;
+        const tick = (t) => {
+          if (n++ > 0) samples.push({ t, d: t - prev });
+          prev = t;
+          if (n < 120) requestAnimationFrame(tick); // Full 120-frame sampling
+          else res();
+        };
+        requestAnimationFrame(tick);
+      });
+
+      const budget = classifySamples(samples);
+      if (budget === "full") {
+        longTaskStreak = 0;
+        lastLongTaskAt = 0;
+      }
+      document.documentElement.dataset.motionBudget = budget;
+      const sorted = samples.map(s => s.d).sort((a,b) => a-b);
+      return {
+        budget,
+        sampleCount: samples.length,
+        p10: sorted[Math.floor(sorted.length * 0.1)],
+        p50: sorted[Math.floor(sorted.length * 0.5)],
+      };
+    }
+
+    const LONG_TASK_THRESHOLD_MS = 120;
+    let longTaskStreak = 0;
+    let lastLongTaskAt = 0;
+
+    function scheduleRefineBudget() {
+      if (typeof window.PerformanceObserver === "function") {
+        try {
+          const po = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (entry.duration > LONG_TASK_THRESHOLD_MS) {
+                const now = performance.now();
+                if (now - lastLongTaskAt > 30_000) {
+                  longTaskStreak = 0;
+                }
+                lastLongTaskAt = now;
+                longTaskStreak++;
+                // Latch to constrained if streak >= 2 or active motion in flight
+                if (longTaskStreak >= 2 || window.__hasActiveMotion) {
+                  document.documentElement.dataset.motionBudget = "constrained";
+                }
+              }
+            }
+          });
+          po.observe({ entryTypes: ["longtask"] });
+        } catch (e) {}
+      }
+    }
+
+    window.runRefineBudget = refineBudget;
+
+    // F6-e Integration Test: Injects 22ms synchronous CPU work per rAF tick, physically forcing frame cadence to ~22-33ms (30-45 fps)
+    window.runThrottledTest = async () => {
+      const samples = [];
+      let prev = performance.now();
+
+      await new Promise((res) => {
+        let n = 0;
+        const tick = (t) => {
+          if (n++ > 0) samples.push({ t, d: t - prev });
+          prev = t;
+
+          // Force 22ms synchronous frame workload to drop cadence below 60fps (p50 ~ 22-25ms)
+          const spinUntil = performance.now() + 22;
+          while (performance.now() < spinUntil) {}
+
+          if (n < 120) requestAnimationFrame(tick);
+          else res();
+        };
+        requestAnimationFrame(tick);
+      });
+
+      const budget = classifySamples(samples);
+      const sorted = samples.map(s => s.d).sort((a,b) => a-b);
+      return {
+        budget,
+        sampleCount: samples.length,
+        p50: sorted[Math.floor(sorted.length * 0.5)],
+        passed: budget === "constrained",
+      };
+    };
+
+    window.testLongTaskObserver = async () => {
+      longTaskStreak = 0;
+      scheduleRefineBudget();
+
+      // Test 1: Single 65ms task (normal hydration/parse work) -> should NOT latch
+      const start1 = performance.now();
+      while (performance.now() - start1 < 65) {}
+      await new Promise(r => setTimeout(r, 80));
+      const budgetAfterSingle = document.documentElement.dataset.motionBudget;
+
+      // Test 2: Two sustained tasks > 120ms -> streak >= 2 triggers latching
+      const blockThread = (ms) => {
+        const s = performance.now();
+        while (performance.now() - s < ms) {}
+      };
+      blockThread(130);
+      await new Promise(r => setTimeout(r, 60));
+      blockThread(130);
+      await new Promise(r => setTimeout(r, 100));
+
+      return {
+        singleTaskDidNotLatch: budgetAfterSingle !== "constrained",
+        sustainedTasksLatched: document.documentElement.dataset.motionBudget === "constrained",
+        finalMotionBudget: document.documentElement.dataset.motionBudget,
+      };
+    };
+  </script>
+</body>
+</html>

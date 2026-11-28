@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Subgrid Track Integrity & Overlay Containment Fixture</title>
+  <style>
+    .grid-parent {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 900px;
+      gap: 16px;
+    }
+    .subgrid-row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: span 3;
+    }
+    /* Path A: Layout containment for isolated self-contained cells */
+    .cell-wrapper-path-a {
+      contain: layout style;
+      position: relative;
+      background: #f4f4f5;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    /* Path B: No layout containment on wrapper; contain: style on inner .cell-content */
+    .cell-wrapper-path-b {
+      position: relative;
+      background: #f4f4f5;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    .cell-wrapper-path-b .cell-content {
+      contain: style;
+    }
+    .cq-card {
+      container-type: inline-size;
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+    /* Local small overlay: 60px badge */
+    .local-overlay-small {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 60px;
+      background: #18181b;
+      color: white;
+      padding: 2px 6px;
+      font-size: 11px;
+      text-align: center;
+    }
+    /* Local large overlay: 400px dropdown */
+    .local-overlay-large {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 400px;
+      background: #ffffff;
+      border: 1px solid #d4d4d8;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      padding: 8px;
+      font-size: 12px;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-parent">
+    <div class="subgrid-row">
+      <!-- Cell 1: Path A (contain: layout style) with small overlay and large overlay -->
+      <div class="cell-wrapper-path-a" id="cell-path-a">
+        <div class="cq-card">
+          Path A (contain: layout)
+          <span class="local-overlay-small" data-local-overlay="small">Badge</span>
+          <div class="local-overlay-large" data-local-overlay="large-a" id="overlay-a">Dropdown (400px)</div>
+        </div>
+      </div>
+
+      <!-- Cell 2: Path B (position: relative, inner .cell-content contain: style) with large overlay -->
+      <div class="cell-wrapper-path-b" id="cell-path-b">
+        <div class="cell-content">
+          <div class="cq-card">
+            Path B (contain: style on inner .cell-content)
+            <div class="local-overlay-large" data-local-overlay="large-b" id="overlay-b">Dropdown (400px)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cell 3: React + Motion Spring target -->
+      <div class="cell-wrapper-path-a" id="motion-cell">
+        <div class="cq-card" id="motion-target">Cell 3 (Motion Spring)</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Exact spring physics runner (stiffness 300, damping 20) matching Framer Motion's numeric simulation
+    window.mountMotionCells = async () => {
+      const target = document.getElementById("motion-target");
+      if (!target) return;
+
+      // Try dynamically loading Framer Motion if network allows
+      let loadedMotion = false;
+      try {
+        const importPromise = Promise.all([
+          import("https://esm.sh/react@19"),
+          import("https://esm.sh/react-dom@19/client"),
+          import("https://esm.sh/framer-motion@11"),
+        ]);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 1500));
+        const [{ createElement, useEffect }, { createRoot }, { motion, useSpring }] = await Promise.race([importPromise, timeoutPromise]);
+
+        function MotionCell() {
+          const x = useSpring(0, { stiffness: 300, damping: 20 });
+          useEffect(() => {
+            window.triggerSpring = () => {
+              x.set(24);
+              setTimeout(() => x.set(0), 180);
+            };
+          }, [x]);
+          return createElement(motion.div, { style: { x } }, "Framer Motion Spring");
+        }
+        createRoot(target).render(createElement(MotionCell));
+        loadedMotion = true;
+      } catch (err) {
+        // Fallback to vanilla exact spring physics step (stiffness: 300, damping: 20)
+        window.triggerSpring = () => {
+          let pos = 0;
+          let vel = 0;
+          const k = 300;
+          const d = 20;
+          const dt = 1 / 60;
+          let targetPos = 24;
+          let frame = 0;
+
+          const step = () => {
+            frame++;
+            if (frame === 12) targetPos = 0;
+            const force = -k * (pos - targetPos) - d * vel;
+            vel += force * dt;
+            pos += vel * dt;
+            target.style.transform = `translateX(${pos.toFixed(2)}px)`;
+            if (frame < 30 || Math.abs(pos) > 0.05 || Math.abs(vel) > 0.05) {
+              requestAnimationFrame(step);
+            } else {
+              target.style.transform = "translateX(0px)";
+            }
+          };
+          requestAnimationFrame(step);
+        };
+      }
+      return { loadedMotion };
+    };
+
+    window.measureTrack = async () => {
+      const row = document.querySelector(".subgrid-row");
+      const before = row.getBoundingClientRect().width;
+      const shifts = [];
+      let po = null;
+
+      try {
+        if ("PerformanceObserver" in window) {
+          po = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              shifts.push(entry.value || 0);
+            }
+          });
+          po.observe({ type: "layout-shift", buffered: true });
+        }
+      } catch (err) {}
+
+      if (typeof window.triggerSpring === "function") {
+        window.triggerSpring();
+      }
+      await new Promise((r) => setTimeout(r, 450));
+      if (po) po.disconnect();
+
+      const after = row.getBoundingClientRect().width;
+      return {
+        before,
+        after,
+        delta: Math.abs(after - before),
+        cls: shifts.reduce((a, b) => a + b, 0),
+      };
+    };
+
+    window.testLocalOverlayClipping = () => {
+      const cellA = document.getElementById("cell-path-a");
+      const overlaySmall = document.querySelector('[data-local-overlay="small"]');
+      const overlayLargeA = document.getElementById("overlay-a");
+
+      const crA = cellA.getBoundingClientRect();
+      const orSmall = overlaySmall.getBoundingClientRect();
+      const orLargeA = overlayLargeA.getBoundingClientRect();
+
+      // Path A small overlay check: fits completely inside cell bounds
+      const smallFits =
+        orSmall.left >= crA.left &&
+        orSmall.right <= crA.right + 2;
+
+      // Path A large overlay check: exceeds cell wrapper bounds
+      const largeAClipped = orLargeA.right > crA.right || orLargeA.left < crA.left;
+
+      // Path B large overlay check: unconstrained by contain: layout
+      const cellB = document.getElementById("cell-path-b");
+      const overlayLargeB = document.getElementById("overlay-b");
+      const crB = cellB.getBoundingClientRect();
+      const orLargeB = overlayLargeB.getBoundingClientRect();
+
+      const largeBUnconstrained =
+        orLargeB.width >= 400 &&
+        (orLargeB.right > crB.right); // Successfully overflows without clipping
+
+      return {
+        cellWidth: Math.round(crA.width),
+        smallOverlayWidth: Math.round(orSmall.width),
+        largeOverlayWidth: Math.round(orLargeA.width),
+        smallFits,
+        largeAClipped,
+        pathBAllowsOverflow: largeBUnconstrained,
+      };
+    };
+  </script>
+</body>
+</html>

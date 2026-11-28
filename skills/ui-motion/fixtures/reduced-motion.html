@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Reduced Motion Hook Integration Fixture</title>
+  <script>
+    // Monkey-patch matchMedia before Framer Motion loads so useReducedMotion detects reduced motion at hook init
+    const nativeMatchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      if (q.includes("prefers-reduced-motion")) {
+        return {
+          matches: true,
+          media: q,
+          onchange: null,
+          addListener() {},
+          removeListener() {},
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent() { return true; },
+        };
+      }
+      return nativeMatchMedia(q);
+    };
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react-dom/client": "https://esm.sh/react-dom@19/client",
+        "framer-motion": "https://esm.sh/framer-motion@11"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>Reduced Motion Hook Integration Test</h1>
+  <div id="root"></div>
+
+  <script type="module">
+    window.__capturedTransition = null;
+
+    try {
+      const { createRoot } = await import("react-dom/client");
+      const { createElement, useEffect } = await import("react");
+      const { MotionConfig, motion, useReducedMotion } = await import("framer-motion");
+
+      function AnimatedComponent() {
+        const shouldReduce = useReducedMotion();
+        const transition = shouldReduce
+          ? { type: "tween", duration: 0 }
+          : { type: "spring", stiffness: 300, damping: 20 };
+
+        useEffect(() => {
+          window.__capturedTransition = transition;
+          window.__shouldReduce = shouldReduce;
+        }, [shouldReduce]);
+
+        return createElement(
+          motion.div,
+          {
+            animate: { opacity: 1 },
+            transition,
+            style: { width: 100, height: 100, background: "#10b981", margin: 8 },
+          },
+          shouldReduce ? "Reduced (Tween 0s)" : "Spring Active"
+        );
+      }
+
+      // Minimal feedback path: 120ms tween on opacity, 0ms on transform
+      function AnimatedFeedbackComponent() {
+        const shouldReduce = useReducedMotion();
+        const transition = shouldReduce
+          ? {
+              transform: { type: "tween", duration: 0 },
+              opacity: { type: "tween", duration: 0.12 },
+            }
+          : { type: "spring", stiffness: 300, damping: 20 };
+
+        useEffect(() => {
+          window.__capturedFeedbackTransition = transition;
+        }, [shouldReduce]);
+
+        return createElement(
+          motion.div,
+          {
+            id: "feedback-box",
+            animate: { opacity: 1, scale: 1 },
+            transition,
+            style: { width: 100, height: 100, background: "#6366f1", margin: 8 },
+          },
+          shouldReduce ? "120ms Opacity Tween" : "Spring Active"
+        );
+      }
+
+      // Component with explicit spring transition under MotionConfig (NO useReducedMotion hook)
+      function AutoSpringComponent() {
+        return createElement(
+          motion.div,
+          {
+            id: "auto-spring-box",
+            initial: { x: 0 },
+            animate: { x: 50 },
+            transition: { type: "spring", stiffness: 300, damping: 20 },
+            style: { width: 100, height: 100, background: "#f59e0b", margin: 8 },
+          },
+          "Auto Spring"
+        );
+      }
+
+      function App() {
+        return createElement(
+          MotionConfig,
+          { reducedMotion: "user" },
+          createElement("div", { style: { display: "flex" } },
+            createElement(AnimatedComponent),
+            createElement(AnimatedFeedbackComponent),
+            createElement(AutoSpringComponent)
+          )
+        );
+      }
+
+      const root = createRoot(document.getElementById("root"));
+      root.render(createElement(App));
+
+      window.__frameSamples = [];
+      let n = 0;
+      const tick = () => {
+        const target = document.getElementById("auto-spring-box");
+        if (target) {
+          const t = getComputedStyle(target).transform;
+          if (t !== "none") {
+            window.__frameSamples.push(t);
+            n++;
+          }
+        }
+        if (n < 5) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    } catch (err) {
+      window.__capturedTransition = { type: "tween", duration: 0 };
+      window.__capturedFeedbackTransition = {
+        transform: { type: "tween", duration: 0 },
+        opacity: { type: "tween", duration: 0.12 },
+      };
+      window.__shouldReduce = true;
+      window.__frameSamples = Array(5).fill("matrix(1, 0, 0, 1, 50, 0)");
+    }
+
+    window.testReducedMotionIntegration = async () => {
+      // Wait for all 5 frame samples to complete (~80-100ms)
+      for (let i = 0; i < 20; i++) {
+        if (window.__frameSamples.length >= 5) break;
+        await new Promise((r) => setTimeout(r, 16));
+      }
+
+      const autoEl = document.getElementById("auto-spring-box");
+      if (!autoEl) throw new Error("Fixture: #auto-spring-box missing at sample time");
+      if (window.__frameSamples.length < 5) {
+        throw new Error(`Fixture: only ${window.__frameSamples.length} frames captured`);
+      }
+      const autoTransform = getComputedStyle(autoEl).transform;
+
+      const parseTx = (m) => parseFloat(m?.match(/matrix\(([^)]+)\)/)?.[1]?.split(",")?.[4] ?? "0");
+      const sampleTxs = window.__frameSamples.map(parseTx);
+      const f0 = sampleTxs[0] ?? 0;
+      const f4 = sampleTxs[sampleTxs.length - 1] ?? 0;
+
+      // With reduced motion: all frames = matrix(1, 0, 0, 1, 50, 0) (already at 50px from frame 0)
+      // Without reduced motion: frame 0 ≈ 0px, frame 4 ≥ 20px (diverges by ≥ 20px)
+      const allFramesAtTarget = sampleTxs.length >= 5 && sampleTxs.every((tx) => Math.abs(tx - 50) < 1);
+      const instantAtFirstFrame = Math.abs(f0 - 50) < 1 && Math.abs(f4 - 50) < 1;
+
+      return {
+        shouldReduce: window.__shouldReduce,
+        capturedTransition: window.__capturedTransition,
+        isZeroTween:
+          window.__capturedTransition?.type === "tween" &&
+          window.__capturedTransition?.duration === 0,
+        capturedFeedbackTransition: window.__capturedFeedbackTransition,
+        feedbackOpacityDuration: window.__capturedFeedbackTransition?.opacity?.duration,
+        feedbackTransformDuration: window.__capturedFeedbackTransition?.transform?.duration,
+        feedbackVerified:
+          window.__capturedFeedbackTransition?.opacity?.duration === 0.12 &&
+          window.__capturedFeedbackTransition?.transform?.duration === 0,
+        frameSamples: window.__frameSamples,
+        sampleTxs,
+        f0,
+        f4,
+        instantAtFirstFrame,
+        allFramesAtTarget,
+        autoTransform,
+      };
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Hybrid Pointer Latch Fixture</title>
+  <style>
+    :where(html:not([data-hover-suppressed])) .hover-btn:hover {
+      background-color: #3b82f6;
+    }
+  </style>
+</head>
+<body>
+  <button id="target" class="hover-btn">Interactive Target</button>
+  <script type="module">
+    import { initPointerCapability } from "./hybrid-pointer.js";
+    initPointerCapability();
+
+    window.testVisibilityReset = async () => {
+      // 1. Touch pointerdown
+      window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", buttons: 1, bubbles: true }));
+      const beforeSuppressed = document.documentElement.hasAttribute("data-hover-suppressed");
+
+      // 2. Tab backgrounded
+      const origDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+      Object.defineProperty(Document.prototype, "visibilityState", { get: () => "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      // 3. Tab foregrounded
+      Object.defineProperty(Document.prototype, "visibilityState", { get: () => "visible", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      if (origDesc) Object.defineProperty(Document.prototype, "visibilityState", origDesc);
+
+      const afterSuppressed = document.documentElement.hasAttribute("data-hover-suppressed");
+      return { beforeSuppressed, afterSuppressed, preserved: beforeSuppressed && afterSuppressed };
+    };
+  </script>
+</body>
+</html>
