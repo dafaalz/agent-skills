@@ -16,7 +16,7 @@ Map each task domain to existing primary skills and verified reference files und
 | Code review and diff inspection | `code-review` | `references/architectural-lenses.md`, `references/code-reviewer-prompt.md`, `references/feedback-protocol.md` |
 | Pull request descriptions | `pull-request` | `skills/pull-request/SKILL.md` |
 | Documentation and technical prose | `unslop`, `technical-writing` | `skills/unslop/references/slop-patterns.md`, `skills/unslop/references/indonesian-patterns.md` |
-| React and Next.js performance | `react` | `references/render-optimization.md`, `references/rules/async-parallel.md`, `references/rules/bundle-barrel-imports.md` |
+| React and Next.js performance | `react` | `references/render-optimization.md`, `assets/rules/async-parallel.md`, `assets/rules/bundle-barrel-imports.md` |
 
 ## 2. Orchestrator delegation protocol
 

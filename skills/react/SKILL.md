@@ -1,128 +1,132 @@
 ---
 name: react
-description: "Use when auditing and optimizing React/Next.js application performance, component waterfalls, bundle sizes, Server Actions, or re-render dependencies. Don't use for CSS design (use frontend-design), UX usability critiques (use ui-ux-review), UI prototyping (use prototype), CSS/spring animations (use ui-motion), or multi-task execution plans (use agent-planning)."
+description: Use when auditing or optimizing React and Next.js application performance, component waterfalls, bundle sizes, Server Actions, or re-render dependencies. Don't use for CSS design (use frontend-design), UX usability critiques (use ui-ux-review), UI prototyping (use prototype), CSS or spring animations (use ui-motion), or implementation plans (use writing-plans).
 ---
 
 # React
 
-Performance optimization and architectural patterns for React and Next.js applications. Profile and optimize React and Next.js applications by eliminating network waterfalls, managing bundle size, and reducing unnecessary re-renders.
+Profile and optimize React and Next.js applications by eliminating network waterfalls, shrinking client bundles, hardening RSC boundaries, and removing unnecessary re-renders.
 
 <HARD-GATE>
-Write-Target Boundary. In Audit mode, do not modify any source file outside `.agents/state/react/`. In Optimize mode, modify only component files, dynamic import boundaries, Server Action files, and RSC or client boundary declarations. Never modify backend API route contracts, database schemas, business validation, or accessibility attributes. Emit audit reports to `.agents/state/react/audit-report.md` before changing code.
+Write-Target Boundary. Declare `REACT_RUN_ID` before Step 1 and store all run artifacts under `$REACT_RUN_DIR` (defaulting to `.agents/state/react/$REACT_RUN_ID`). In Audit mode, never modify source files outside `$REACT_RUN_DIR`. In Optimize mode, modify only component files, dynamic import boundaries, Server Action files, and RSC or client boundary declarations. Never alter backend API route contracts, database schemas, business validation, or accessibility attributes. Emit `$REACT_RUN_DIR/audit-report.md` before changing code.
 </HARD-GATE>
 
 ## Modes
 
-Select an execution mode before Step 1:
-- Audit mode (default). Profile bundles, waterfalls, and re-renders, and report findings without editing source code.
-- Optimize mode. Restructure Server and Client boundaries, stream Suspense trees, split chunks, upgrade action hooks, and apply compiler-safe optimizations.
+Declare the operating mode before Step 1:
+- **Audit mode (default).** Profile bundles, waterfalls, and re-renders across Steps 1 through 3, writing `$REACT_RUN_DIR/audit-report.md` without modifying application source files.
+- **Optimize mode.** Execute Steps 1 through 4 to restructure Server and Client boundaries, stream Suspense trees, split chunks, upgrade action hooks, and verify build plus test exit codes.
 
 ## Reference quick routing
 
-| Optimization domain | Reference module | Scope |
+Load reference manuals on demand. Individual rule catalogs (`72` files) live offline under `assets/rules/<prefix>-<name>.md` for targeted single-file reads without loading unused categories:
+
+| Optimization domain | Reference module | Load trigger |
 |---|---|---|
-| Render & network optimization | [references/render-optimization.md](references/render-optimization.md) | React 19 mutations, Core Web Vitals, & waterfalls |
+| Render and network optimization | [references/render-optimization.md](references/render-optimization.md) | Load for React 19 mutations, Core Web Vitals profiling, and waterfall elimination |
 
 ## Workflow
 
-Follow these five steps in sequence.
+Bind run-scoped state paths once before Step 1 and keep the same `REACT_RUN_ID` across all steps:
 
-### Step 1. Toolchain probe and bottleneck identification
+```zsh
+REACT_RUN_ID="${REACT_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+REACT_RUN_DIR="${REACT_RUN_DIR:-.agents/state/react/$REACT_RUN_ID}"
+mkdir -p "$REACT_RUN_DIR"
+```
 
-Probe the project runtime, compiler configuration, and performance symptoms before modifying code:
+### Step 1. Toolchain probe and baseline capture
 
-1. Check React version, Next.js version, and compiler configuration across `package.json` and Next.js config:
-   ```bash
-   node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('package.json','utf8')),d={...p.dependencies,...p.devDependencies},c=['next.config.ts','next.config.mjs','next.config.js'].find(f=>fs.existsSync(f));console.log({react:d.react,next:d.next,compiler:Boolean(d['babel-plugin-react-compiler']||(c&&/reactCompiler\s*:\s*true/.test(fs.readFileSync(c,'utf8'))))})"
-   ```
-2. Run TypeScript compiler diagnostics with Next.js route typegen:
-   ```bash
-   npx next typegen && npx tsc --noEmit
-   ```
-3. Profile component rendering or network waterfalls to isolate the exact bottleneck.
+Probe runtime versions, compiler flags, and performance symptoms before editing code:
 
-Completion criterion. `.agents/state/react/baseline.json` exists on disk with fields `react_version`, `next_version`, `compiler`, `tsc_errors` (0), `perf_metric_name`, `perf_metric_baseline`, `perf_metric_threshold`, and `perf_metric_source`. `perf_metric_source` is one of `lighthouse-json`, `web-vitals-lib`, `next-bundle-analyzer`, or `manual-profiler`.
-Attach the raw measurement artifact path to `perf_metric_source_path`. A baseline without a source artifact is rejected.
+1. Inspect React version, Next.js version, and React Compiler status from `package.json` and Next.js config:
+```zsh
+node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('package.json','utf8')),d={...p.dependencies,...p.devDependencies},c=['next.config.ts','next.config.mjs','next.config.js'].find(f=>fs.existsSync(f));console.log({react:d.react,next:d.next,compiler:Boolean(d['babel-plugin-react-compiler']||(c&&/reactCompiler\s*:\s*true/.test(fs.readFileSync(c,'utf8'))))})"
+```
+2. Run TypeScript diagnostics with Next.js route typegen (`npx next typegen && npx tsc --noEmit`).
+3. Profile rendering or network waterfalls and record `react_version`, `next_version`, `compiler`, `tsc_errors`, `perf_metric_name`, `perf_metric_baseline`, `perf_metric_threshold`, `perf_metric_source` (`lighthouse-json`, `web-vitals-lib`, `next-bundle-analyzer`, or `manual-profiler`), and `perf_metric_source_path` in `$REACT_RUN_DIR/baseline.json`. Reject any baseline lacking a raw measurement artifact path.
 
-### Step 2. Rule selection and priority triage
+Completion criterion. `$REACT_RUN_DIR/baseline.json` exists on disk with `tsc_errors` equal to `0` and a valid `perf_metric_source_path`.
 
-Filter rules by the React version detected in Step 1:
-- React 19 or later. All categories apply, including `server-` and modern action hooks.
-- React 18. Skip `useActionState` and `useOptimistic` upgrades. Use `useTransition` for pending states. Retain `forwardRef` rather than passing `ref` as standard prop. Skip compiler optimizations when `compiler: false`.
-- React 17 or earlier. Skip all Server Component and Server Action rules. Confine optimizations to `bundle-`, `client-`, and `rerender-` categories.
+### Step 2. Version triage and rule selection
 
-Record category selection in `.agents/state/react/rule-selection.json`. Enforce joint security and serialization invariants: every RSC or Server Action change must verify server authorization and Client boundary DTO safety.
+Filter rule categories by the React version recorded in `$REACT_RUN_DIR/baseline.json`:
 
-Completion criterion. `.agents/state/react/rule-selection.json` exists on disk with fields `react_version` and `applied_categories` matching the project runtime.
+* **React 19 or later.** All categories apply, including `server-` rules and modern action hooks.
+* **React 18.** Skip `useActionState` and `useOptimistic`; use `useTransition` for pending states, retain `forwardRef`, and skip compiler-specific rules when `compiler` is `false`.
+* **React 17 or earlier.** Skip all Server Component and Server Action rules; confine optimizations to `bundle-`, `client-`, and `rerender-`.
 
-### Step 3. Reference consultation
+Inspect matching rule files under `assets/rules/<prefix>-<name>.md` and verify server authorization plus Client DTO serialization safety before editing. Persist `react_version`, `applied_categories`, and `selected_rule_files` to `$REACT_RUN_DIR/rule-selection.json`.
 
-Read the specific rule file in references/rules/<prefix>-<name>.md for concrete code implementations, anti-patterns, and mechanical fixes.
+Completion criterion. `$REACT_RUN_DIR/rule-selection.json` exists on disk with `react_version`, `applied_categories`, and `selected_rule_files` pointing to existing files under `assets/rules/`.
 
-Completion criterion. The rule file is inspected and the canonical fix pattern is established before mutating source files.
+### Step 3. Audit report and surgical optimization
 
-### Step 4. Surgical implementation
+Write defect citations and remediation steps to `$REACT_RUN_DIR/audit-report.md`. In `Audit` mode, halt here without modifying application files. In `Optimize` mode, apply minimal edits strictly aligned with `selected_rule_files`:
 
-Apply minimal code changes to eliminate the bottleneck:
-- Upgrade legacy `useState`/`useEffect` mutation flows to React 19 `useActionState`, `useOptimistic`, and uncontrolled `FormData` when on React 19. Before replacing a controlled form, verify that input state survives network failure per `ui-ux-review` INV-7. If uncontrolled migration would drop draft persistence, retain the controlled form and use `useActionState` solely for submit-state tracking.
-- Place Server Actions in dedicated files with `'use server'` at the top (never inside `'use client'` files). Validate session credentials and tenant access inside the action. Return serializable discriminated unions (`ActionState { ok: boolean, error: string | null }`) instead of throwing raw errors that Next.js censors in production.
-- When `compiler: true`, do not add manual `useMemo`, `useCallback`, or `React.memo`. Use immutable derivations (`.toSorted()`) and accept `ref` as a standard React 19 prop.
-- For high-frequency interactive controls like range sliders, separate local thumb position state from transitioned data filtering to preserve responsive input tracking.
-- Use `.reduce()` instead of `Math.max(...array)` for numeric aggregations over dynamic datasets to prevent call stack size limits.
+* Upgrade legacy `useState`/`useEffect` mutation flows to React 19 `useActionState`, `useOptimistic`, and uncontrolled `FormData` only after confirming draft input survives network failure per `ui-ux-review` `INV-7`. Retain controlled state if uncontrolled migration drops draft persistence.
+* Declare Server Actions in dedicated `'use server'` files (never inside `'use client'` modules), verify session and tenant authorization inside the action, and return serializable discriminated unions (`ActionState { ok: boolean, error: string | null }`) rather than throwing raw errors.
+* Skip manual `useMemo`, `useCallback`, and `React.memo` when `compiler` is `true`; use immutable derivations (`.toSorted()`) and standard React 19 `ref` props.
+* Separate immediate local thumb state from transitioned data filtering on high-frequency sliders, and use `.reduce()` instead of `Math.max(...array)` on dynamic arrays.
 
-Completion criterion: Targeted components implement the rule pattern with zero orphan imports, verified security boundaries, and clean compiler derivation paths.
+Completion criterion. `$REACT_RUN_DIR/audit-report.md` exists on disk with `file.ext:line` citations, and in `Audit` mode `git diff --name-only` reports zero modified application source files.
 
-### Step 5. Verification pass
+### Step 4. Verification pass (`Optimize` mode only)
 
-Run build commands, test suites, and type checks to verify that the bottleneck is eliminated:
-```bash
+Run route typegen, type checking, tests, and post-change profiling:
+
+```zsh
 npx next typegen && npx tsc --noEmit && npm test
 ```
 
-Completion criterion: Clean build exit code, passing test assertions, and verified elimination of the target performance defect.
+Record post-change metrics and pass status in `$REACT_RUN_DIR/verification.json` comparing against `$REACT_RUN_DIR/baseline.json`.
 
-## Boundary isolation
-
-Confine optimization strictly to component rendering patterns, bundle splitting, and data fetching:
-- Preserve backend API route contracts, database schemas, and business validation logic.
-- Never modify component visual aesthetics, design tokens, or typography in the name of performance.
-- Preserve existing accessibility attributes and semantic markup; never remove aria attributes or keyboard handlers to simplify rendering.
-- Preserve public exported signatures, but narrow internal `'use client'` props to minimal serializable DTOs. Block raw database model leakage across the Client boundary using `experimental_taintObjectReference`.
-- Ensure `'use client'` is explicitly declared at the top of client component files.
-- Type Next.js 15 `params` and `searchParams` as Promises (`Promise<{ slug: string }>`) and await them concurrently with `cookies()`.
-- Guard concurrent RSC reads with `Promise.allSettled` and an `AbortController` timeout signal to prevent whole-page crashes and detached orphaned queries.
+Completion criterion. `npx next typegen && npx tsc --noEmit && npm test` exits with status `0` and `$REACT_RUN_DIR/verification.json` records verified metric improvement against `$REACT_RUN_DIR/baseline.json`.
 
 ## Rule categories by priority
 
 | Priority | Category | Impact | Prefix | Focus |
 | --- | --- | --- | --- | --- |
-| 1 | Eliminating Waterfalls | CRITICAL | `async-` | Parallelize requests, defer await, use streaming |
-| 2 | Server Actions and Security | CRITICAL | `server-` | Server Actions auth, RSC caching, minimize client serialization |
-| 3 | Bundle Size Optimization | HIGH | `bundle-` | Tree-shaking, dynamic imports, avoid barrel files |
-| 4 | Client-Side Data Fetching | MEDIUM-HIGH | `client-` | SWR deduplication, passive listeners, compact client storage |
-| 5 | Re-render Optimization | MEDIUM | `rerender-` | Primitive dependencies, state colocation, deferred values |
-| 6 | Rendering Performance | MEDIUM | `rendering-` | Content visibility, ternary conditionals, SVG animation wrappers |
-| 7 | JavaScript Performance | LOW-MEDIUM | `js-` | Map and Set lookups, early exits, loop hoisting |
-| 8 | Advanced Patterns | LOW | `advanced-` | Stable callback refs, single initialization, event handler refs |
+| 1 | Eliminating waterfalls | CRITICAL | `async-` | Parallelize requests, defer await, stream with Suspense |
+| 2 | Server Actions and security | CRITICAL | `server-` | Server Action auth, RSC caching, narrow client serialization |
+| 3 | Bundle size optimization | HIGH | `bundle-` | Tree-shaking, dynamic imports, eliminate barrel files |
+| 4 | Client-side data fetching | MEDIUM-HIGH | `client-` | SWR deduplication, passive listeners, compact storage |
+| 5 | Re-render optimization | MEDIUM | `rerender-` | Primitive dependencies, state colocation, deferred values |
+| 6 | Rendering performance | MEDIUM | `rendering-` | Content visibility, ternary conditionals, SVG wrappers |
+| 7 | JavaScript performance | LOW-MEDIUM | `js-` | Map and Set lookups, early exits, loop hoisting |
+| 8 | Advanced patterns | LOW | `advanced-` | Stable callback refs, single initialization, handler refs |
 
-Detailed rule specifications, code examples, and bad versus good patterns are stored individually in references/rules/<prefix>-<name>.md.
+Individual rule specifications and before/after code samples live in `assets/rules/<prefix>-<name>.md`.
+
+## Anti-patterns
+
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| RCT-1 | Sequential RSC waterfall | Awaits independent async fetches or `cookies()` sequentially | Adds round-trip latencies serially to TTFB | Run independent reads via `Promise.allSettled` with `AbortController` timeout |
+| RCT-2 | Unauthenticated Server Action | Exports `'use server'` mutation without session and tenant checks | Exposes public POST endpoint to unauthorized writes | Validate session and tenant ownership inside every Server Action |
+| RCT-3 | Raw ORM boundary leak | Passes un-narrowed database entities across `'use client'` props | Leaks private columns and bloats RSC flight payload | Map props to minimal serializable DTOs and guard models with `experimental_taintObjectReference` |
+| RCT-4 | Redundant compiler memoization | Adds manual `useMemo`/`useCallback` when React Compiler is active | Obscures code and interferes with compiler memoization boundaries | Omit manual memo wrappers when `compiler` is `true` and use immutable `.toSorted()` |
+| RCT-5 | Barrel import bundle bloat | Imports single utilities or icons from top-level barrel index files | Pulls unused modules into client chunks | Import directly from leaf module paths or use dynamic `import()` |
+| RCT-6 | Uncontrolled draft wipe | Migrates controlled forms to uncontrolled `FormData` without error recovery | Loses user input on network timeout and violates `ui-ux-review` `INV-7` | Retain controlled draft state or persist values on submission failure |
+| RCT-7 | Spread call-stack overflow | Calls `Math.max(...array)` or `Math.min(...array)` on unbounded datasets | Throws `RangeError` once array length exceeds JS engine stack limits | Compute numeric aggregates with `.reduce()` |
+| RCT-8 | Throttled slider input | Couples slider thumb position directly to heavy synchronous list filtering | Freezes pointer tracking on every drag frame | Store thumb position in immediate local state and defer filtering with `useTransition` |
+
+## Boundary isolation
+
+Confine optimizations strictly to component rendering patterns, bundle splitting, and data fetching:
+
+* Preserve backend API route contracts, database schemas, business validation, visual tokens, and accessibility attributes (`aria-*`, keyboard handlers, semantic elements).
+* Declare `'use client'` explicitly at the top of client component files and narrow internal client props to serializable DTOs guarded by `experimental_taintObjectReference`.
+* Type Next.js 15 `params` and `searchParams` as Promises (`Promise<{ slug: string }>`) and await them concurrently with `cookies()`.
+* Guard concurrent RSC reads with `Promise.allSettled` and an `AbortController` timeout signal so single query failures do not crash the page.
 
 ## Quick audit checklist
 
-Review this table before completing React optimization tasks:
-
 | Check | Passing condition |
-|---|---|
-| Next.js 15 dynamic APIs | `params`, `searchParams`, and `cookies()` awaited properly as Promises |
-| Waterfalls | Data dependencies run concurrently via `Promise.allSettled` with `AbortController` timeout |
-| Suspense streaming | Heavy or slow queries deferred and streamed via `<Suspense>` boundaries |
-| Boundary serialization | Internal `'use client'` props narrowed to safe DTOs; raw ORM records tainted |
-| Server Actions | Actions declared in `'use server'` files, verify session auth, and return serializable union results |
-| Modern actions | Forms use `useActionState`, `useOptimistic`, and uncontrolled inputs with rollback |
-| Compiler compatibility | Zero redundant `useMemo`/`useCallback` when compiler active; immutable derivations used |
-| Native props | Components accept `ref` as standard prop without legacy `forwardRef` |
-| Input responsiveness | High-frequency sliders decouple immediate thumb state from heavy transitioned filtering |
-| Array aggregation | Aggregations use `.reduce()` instead of spreading unbounded arrays |
-| Bundle size | Heavy client modules split dynamically with tree-shaking preserved |
-| Accessibility | Semantic elements, ARIA attributes, and focus order preserved intact |
-| Verification | Automated tests pass and TypeScript emits zero diagnostic errors |
+| --- | --- |
+| Baseline artifact | `$REACT_RUN_DIR/baseline.json` records versions, `compiler`, `tsc_errors: 0`, and raw `perf_metric_source_path` |
+| Waterfalls and Suspense | Independent RSC fetches run via `Promise.allSettled` with timeout; heavy views stream under `<Suspense>` |
+| Boundary security | Server Actions live in `'use server'` files, verify auth, return union results; client DTOs narrowed and tainted |
+| React 19 and compiler | Action hooks preserve draft state (`INV-7`); zero redundant memo hooks when `compiler` is `true`; native `ref` props |
+| Bundle and runtime | Leaf imports or dynamic `import()`, `.reduce()` aggregations, decoupled slider state |
+| Verification exit | `npx next typegen && npx tsc --noEmit && npm test` exits `0` and `$REACT_RUN_DIR/verification.json` confirms gain |

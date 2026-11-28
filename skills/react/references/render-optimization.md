@@ -1,106 +1,36 @@
-### React/Framework Optimization
+# Render and network optimization
 
-**React-specific**:
-- Use `memo()` for expensive components
-- `useMemo()` and `useCallback()` for expensive computations
-- Virtualize long lists
-- Code split routes
-- Avoid inline function creation in render
-- Use React DevTools Profiler
+Reference heuristics for reducing React re-renders, trimming HTTP payloads, improving Core Web Vitals, and measuring before and after performance deltas.
 
-**Framework-agnostic**:
-- Minimize re-renders
-- Debounce expensive operations
-- Memoize computed values
-- Lazy load routes and components
+## React and framework optimization
 
-### Network Optimization
+* **React components.** Apply `React.memo`, `useMemo`, and `useCallback` only when profiling proves wasted re-renders and React Compiler is inactive (`compiler: false`). Virtualize long lists, split route chunks dynamically, avoid allocating inline handlers in hot render trees, and profile with React DevTools Profiler.
+* **Framework-agnostic checks.** Co-locate state near leaf consumers, debounce high-frequency async triggers, cache pure derivations, and lazy-load secondary routes and panels.
 
-**Reduce Requests**:
-- Combine small files
-- Use SVG sprites for icons
-- Inline small critical assets
-- Remove unused third-party scripts
+## Network optimization
 
-**Optimize APIs**:
-- Use pagination (don't load everything)
-- GraphQL to request only needed fields
-- Response compression (gzip, brotli)
-- HTTP caching headers
-- CDN for static assets
+* **Request reduction.** Combine tiny static bundles, consolidate inline SVG icons into symbols or static modules, inline small critical assets, and prune unused third-party scripts.
+* **API payload budgets.** Paginate collections instead of loading unbounded tables, fetch only fields rendered by the view, enable `gzip` or `brotli` compression, configure HTTP cache headers, and serve static assets through a CDN.
+* **Slow-network resilience.** Adapt media quality to `navigator.connection`, apply reversible optimistic UI updates, prioritize visible route fetches, and preserve progressive enhancement fallbacks.
 
-**Optimize for Slow Connections**:
-- Adaptive loading based on connection (navigator.connection)
-- Optimistic UI updates
-- Request prioritization
-- Progressive enhancement
+## Core Web Vitals thresholds
 
-## Core Web Vitals Optimization
-
-### Largest Contentful Paint (LCP < 2.5s)
-- Optimize hero images
-- Inline critical CSS
-- Preload key resources
-- Use CDN
-- Server-side rendering
-
-### Interaction to Next Paint (INP < 200ms)
-- Break up long tasks
-- Defer non-critical JavaScript
-- Use web workers for heavy computation
-- Reduce JavaScript execution time
-
-### Cumulative Layout Shift (CLS < 0.1)
-- Set dimensions on images and videos
-- Don't inject content above existing content
-- Use `aspect-ratio` CSS property
-- Reserve space for ads/embeds
-- Avoid animations that cause layout shifts
+* **Largest Contentful Paint (`LCP < 2.5s`).** Compress and size hero media (`fetchpriority="high"`), inline critical CSS, preload fonts and hero assets, serve over CDN, and render primary shells on the server.
+* **Interaction to Next Paint (`INP < 200ms`).** Yield long main-thread tasks, defer non-critical scripts, offload heavy CPU work to Web Workers, and reduce synchronous script work during user events.
+* **Cumulative Layout Shift (`CLS < 0.1`).** Reserve explicit `width`/`height` or `aspect-ratio` dimensions on images, videos, embeds, and skeletons; never inject banners above already-painted content, and animate strictly `transform` and `opacity`.
 
 ```css
-/* Reserve space for image */
 .image-container {
   aspect-ratio: 16 / 9;
 }
 ```
 
-## Performance Monitoring
+## Performance measurement and verification
 
-**Tools to use**:
-- Chrome DevTools (Lighthouse, Performance panel)
-- WebPageTest
-- Core Web Vitals (Chrome UX Report)
-- Bundle analyzers (webpack-bundle-analyzer)
-- Performance monitoring (Sentry, DataDog, New Relic)
+Measure on throttled mobile hardware and 3G/4G profiles rather than unthrottled desktop links using Chrome DevTools Performance and Lighthouse panels, WebPageTest, Chrome UX Report (CrUX), bundle analyzers, and real-user telemetry covering `LCP`, `INP` (which replaced `FID` in March 2024), `CLS`, `TTI`, `FCP`, `TBT`, bundle bytes, and network request counts.
 
-**Key metrics**:
-- LCP, INP, CLS (Core Web Vitals; INP replaced FID in March 2024)
-- Time to Interactive (TTI)
-- First Contentful Paint (FCP)
-- Total Blocking Time (TBT)
-- Bundle size
-- Request count
+* **Before and after deltas.** Compare median Lighthouse, bundle size, and real-user telemetry against `$REACT_RUN_DIR/baseline.json`.
+* **Cross-device matrix.** Verify responsiveness on low-end mobile devices under throttled network conditions without functional or accessibility regressions.
+* **Invariants to preserve.** Never optimize blindly without baseline measurements, never strip accessibility attributes or semantic markup for render savings, and avoid spreading permanent `will-change` across large DOM subtrees.
 
-Measure on real devices with real network conditions. Desktop Chrome on a fast connection isn't representative.
-
-**Avoid**:
-- Optimize without measuring (premature optimization)
-- Sacrifice accessibility for performance
-- Break functionality while optimizing
-- Use `will-change` everywhere (creates new layers, uses memory)
-- Lazy load above-fold content
-- Optimize micro-optimizations while ignoring major issues (optimize the biggest bottleneck first)
-- Forget about mobile performance (often slower devices, slower connections)
-
-## Verify Improvements
-
-Test that optimizations worked:
-
-- **Before/after metrics**: Compare Lighthouse scores
-- **Real user monitoring**: Track improvements for real users
-- **Different devices**: Test on low-end Android, not just flagship iPhone
-- **Slow connections**: Throttle to 3G, test experience
-- **No regressions**: Ensure functionality still works
-- **User perception**: Does it *feel* faster?
-
-When the user-facing numbers move, hand off to `$impeccable polish` for the final pass.
+Once runtime metrics pass verification, hand off visual polish or contrast and focus verification to `frontend-design` and `ui-ux-review`.
