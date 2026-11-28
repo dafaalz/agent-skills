@@ -1,12 +1,12 @@
-# Condition-Based Waiting
+# Condition-based waiting
 
 ## Overview
 
 Flaky tests often guess at timing with arbitrary delays. This creates race conditions where tests pass on fast machines but fail under load or in CI.
 
-**Core principle:** Wait for the actual condition you care about, not a guess about how long it takes.
+Core principle. Wait for the actual condition you care about, not a guess about how long it takes.
 
-## When to Use
+## When to use
 
 ```dot
 digraph when_to_use {
@@ -21,34 +21,32 @@ digraph when_to_use {
 }
 ```
 
-**Use when:**
-- Tests have arbitrary delays (`setTimeout`, `sleep`, `time.sleep()`)
-- Tests are flaky (pass sometimes, fail under load)
-- Tests timeout when run in parallel
-- Waiting for async operations to complete
+Use when:
+- Tests have arbitrary delays (`setTimeout`, `sleep`, `time.sleep()`).
+- Tests fail intermittently under load.
+- Tests time out when executed in parallel.
+- Waiting for async operations to settle.
 
-**Don't use when:**
-- Testing actual timing behavior (debounce, throttle intervals)
-- Always document WHY if using arbitrary timeout
+Do not use when testing actual timing behavior (such as debounce or throttle intervals); document why any intentional timeout is required.
 
-## Core Pattern
+## Core pattern
 
 ```typescript
-// ❌ BEFORE: Guessing at timing
+// BEFORE: Guessing at timing
 await new Promise(r => setTimeout(r, 50));
 const result = getResult();
 expect(result).toBeDefined();
 
-// ✅ AFTER: Waiting for condition
+// AFTER: Waiting for condition
 await waitFor(() => getResult() !== undefined);
 const result = getResult();
 expect(result).toBeDefined();
 ```
 
-## Quick Patterns
+## Quick patterns
 
 | Scenario | Pattern |
-|----------|---------|
+| --- | --- |
 | Wait for event | `waitFor(() => events.find(e => e.type === 'DONE'))` |
 | Wait for state | `waitFor(() => machine.state === 'ready')` |
 | Wait for count | `waitFor(() => items.length >= 5)` |
@@ -57,7 +55,8 @@ expect(result).toBeDefined();
 
 ## Implementation
 
-Generic polling function:
+Generic polling helper:
+
 ```typescript
 async function waitFor<T>(
   condition: () => T | undefined | null | false,
@@ -79,37 +78,29 @@ async function waitFor<T>(
 }
 ```
 
-See `examples/condition-based-waiting-example.ts` for complete implementation with domain-specific helpers (`waitForEvent`, `waitForEventCount`, `waitForEventMatch`) from actual debugging session.
+See `examples/condition-based-waiting-example.ts` for complete domain-specific helpers (`waitForEvent`, `waitForEventCount`, `waitForEventMatch`) from a debugging session.
 
-## Common Mistakes
+## Common mistakes
 
-**❌ Polling too fast:** `setTimeout(check, 1)` - wastes CPU
-**✅ Fix:** Poll every 10ms
+- **Polling too fast (`setTimeout(check, 1)`).** Wastes CPU cycles; poll at a `10ms` interval instead.
+- **No timeout bound.** Loops forever if condition never holds; always include `timeoutMs` with a clear error message.
+- **Stale cached data.** Reads captured values outside the loop; call getters inside the polling callback for fresh state.
 
-**❌ No timeout:** Loop forever if condition never met
-**✅ Fix:** Always include timeout with clear error
-
-**❌ Stale data:** Cache state before loop
-**✅ Fix:** Call getter inside loop for fresh data
-
-## When Arbitrary Timeout IS Correct
+## When an arbitrary timeout is valid
 
 ```typescript
-// Tool ticks every 100ms - need 2 ticks to verify partial output
-await waitForEvent(manager, 'TOOL_STARTED'); // First: wait for condition
-await new Promise(r => setTimeout(r, 200));   // Then: wait for timed behavior
-// 200ms = 2 ticks at 100ms intervals - documented and justified
+// Tool ticks every 100ms; verify two ticks of partial output
+await waitForEvent(manager, 'TOOL_STARTED'); // Wait for triggering condition first
+await new Promise(r => setTimeout(r, 200));   // Wait for timed interval afterward
 ```
 
-**Requirements:**
-1. First wait for triggering condition
-2. Based on known timing (not guessing)
-3. Comment explaining WHY
+Requirements:
+1. Wait for the triggering condition first.
+2. Base the wait on a known interval rather than a blind guess.
+3. Add a brief comment explaining why the timed interval is necessary.
 
-## Real-World Impact
+## Real-world impact
 
-From debugging session (2025-10-03):
-- Fixed 15 flaky tests across 3 files
-- Pass rate: 60% → 100%
-- Execution time: 40% faster
-- No more race conditions
+Session benchmark (2025-10-03) fixed 15 flaky tests across 3 files:
+- Pass rate increased from 60% to 100%.
+- Execution time dropped by 40% with zero race-condition flakes.

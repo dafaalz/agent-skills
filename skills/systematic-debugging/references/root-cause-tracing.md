@@ -1,12 +1,12 @@
-# Root Cause Tracing
+# Root cause tracing
 
 ## Overview
 
-Bugs often manifest deep in the call stack (git init in wrong directory, file created in wrong location, database opened with wrong path). Your instinct is to fix where the error appears, but that's treating a symptom.
+Bugs often surface deep inside the call stack (`git init` running in the wrong directory, files created in unintended folders, or database handles opened against wrong paths). Fixing at the crash site treats a symptom rather than the trigger.
 
-**Core principle:** Trace backward through the call chain until you find the original trigger, then fix at the source.
+Core principle. Trace backward through the call chain until identifying the originating trigger, then fix at the source.
 
-## When to Use
+## When to use
 
 ```dot
 digraph when_to_use {
@@ -23,52 +23,51 @@ digraph when_to_use {
 }
 ```
 
-**Use when:**
-- Error happens deep in execution (not at entry point)
-- Stack trace shows long call chain
-- Unclear where invalid data originated
-- Need to find which test/code triggers the problem
+Use when errors surface deep in execution, stack traces span long call chains, origin of bad inputs is unclear, or isolated tests pollute shared directories.
 
-## The Tracing Process
+## The tracing process
 
-### 1. Observe the Symptom
-```
+### 1. Observe the symptom
+
+```text
 Error: git init failed in /path/to/project/packages/core
 ```
 
-### 2. Find Immediate Cause
-**What code directly causes this?**
+### 2. Find immediate cause
+
+Identify the exact call triggering the fault:
+
 ```typescript
 await execFileAsync('git', ['init'], { cwd: projectDir });
 ```
 
-### 3. Ask: What Called This?
-```typescript
+### 3. Trace backward through callers
+
+```text
 WorktreeManager.createSessionWorktree(projectDir, sessionId)
-  → called by Session.initializeWorkspace()
-  → called by Session.create()
-  → called by test at Project.create()
+  -> called by Session.initializeWorkspace()
+  -> called by Session.create()
+  -> called by test at Project.create()
 ```
 
-### 4. Keep Tracing Up
-**What value was passed?**
-- `projectDir = ''` (empty string!)
-- Empty string as `cwd` resolves to `process.cwd()`
-- That's the source code directory!
+### 4. Inspect passed values
 
-### 5. Find Original Trigger
-**Where did empty string come from?**
+Empty string `projectDir = ''` passed to `cwd` falls back to `process.cwd()`, resolving to the project repository root.
+
+### 5. Find original trigger
+
+Locate where the invalid value originated:
+
 ```typescript
 const context = setupCoreTest(); // Returns { tempDir: '' }
-Project.create('name', context.tempDir); // Accessed before beforeEach!
+Project.create('name', context.tempDir); // Accessed before beforeEach
 ```
 
-## Adding Stack Traces
+## Adding stack traces
 
-When you can't trace manually, add instrumentation:
+When manual inspection stops short, instrument immediately before the failing operation:
 
 ```typescript
-// Before the problematic operation
 async function gitInit(directory: string) {
   const stack = new Error().stack;
   console.error('DEBUG git init:', {
@@ -82,52 +81,31 @@ async function gitInit(directory: string) {
 }
 ```
 
-**Critical:** Use `console.error()` in tests (not logger - may not show)
+Use `console.error()` in tests rather than application loggers that test runners may suppress. Capture stack traces to isolate the failing test file and line number:
 
-**Run and capture:**
 ```bash
 npm test 2>&1 | grep 'DEBUG git init'
 ```
 
-**Analyze stack traces:**
-- Look for test file names
-- Find the line number triggering the call
-- Identify the pattern (same test? same parameter?)
+## Finding which test causes pollution
 
-## Finding Which Test Causes Pollution
-
-If something appears during tests but you don't know which test:
-
-Use the bisection script `scripts/find-polluter.sh`:
+When tests leave unwanted files or state behind, bisect using `scripts/find-polluter.sh`:
 
 ```bash
 ./scripts/find-polluter.sh '.git' 'src/**/*.test.ts'
 ```
 
-Runs tests one-by-one, stops at first polluter. See script for usage.
+The script executes matching test files one by one and stops at the first file producing `<file_to_check>`.
 
-## Real Example: Empty projectDir
+## Real example (empty `projectDir`)
 
-**Symptom:** `.git` created in `packages/core/` (source code)
+Observed symptom where `.git` appeared inside `packages/core/`:
+1. `git init` ran in `process.cwd()` because `cwd` was empty.
+2. `WorktreeManager` and `Session.create()` forwarded empty `projectDir`.
+3. Top-level test setup read `context.tempDir` before `beforeEach` populated it.
+4. Replacing the field with a throwing getter fixed the root trigger, paired with four defense-in-depth layers (`Project.create()` validation, `WorkspaceManager` guard, `NODE_ENV=test` `tmpdir` guard, and pre-init stack logging) across 1847 passing tests.
 
-**Trace chain:**
-1. `git init` runs in `process.cwd()` ← empty cwd parameter
-2. WorktreeManager called with empty projectDir
-3. Session.create() passed empty string
-4. Test accessed `context.tempDir` before beforeEach
-5. setupCoreTest() returns `{ tempDir: '' }` initially
-
-**Root cause:** Top-level variable initialization accessing empty value
-
-**Fix:** Made tempDir a getter that throws if accessed before beforeEach
-
-**Also added defense-in-depth:**
-- Layer 1: Project.create() validates directory
-- Layer 2: WorkspaceManager validates not empty
-- Layer 3: NODE_ENV guard refuses git init outside tmpdir
-- Layer 4: Stack trace logging before git init
-
-## Key Principle
+## Key principle
 
 ```dot
 digraph principle {
@@ -151,19 +129,4 @@ digraph principle {
 }
 ```
 
-**NEVER fix just where the error appears.** Trace back to find the original trigger.
-
-## Stack Trace Tips
-
-**In tests:** Use `console.error()` not logger - logger may be suppressed
-**Before operation:** Log before the dangerous operation, not after it fails
-**Include context:** Directory, cwd, environment variables, timestamps
-**Capture stack:** `new Error().stack` shows complete call chain
-
-## Real-World Impact
-
-From debugging session (2025-10-03):
-- Found root cause through 5-level trace
-- Fixed at source (getter validation)
-- Added 4 layers of defense
-- 1847 tests passed, zero pollution
+Trace backward to the originating trigger rather than patching only where an exception throws. Log environment variables, `cwd`, and `new Error().stack` via `console.error()` right before hazardous operations rather than after failure.

@@ -1,26 +1,24 @@
-# Defense-in-Depth Validation
+# Defense-in-depth validation
 
 ## Overview
 
-When you fix a bug caused by invalid data, adding validation at one place feels sufficient. But that single check can be bypassed by different code paths, refactoring, or mocks.
+When fixing a bug caused by invalid data, adding validation at one location can still be bypassed by alternate callers, refactoring, or mocks.
 
-**Core principle:** Validate at EVERY layer data passes through. Make the bug structurally impossible.
+Core principle. Validate at every layer data passes through so the defect becomes structurally impossible.
 
-## Why Multiple Layers
+## Why multiple layers matter
 
-Single validation: "We fixed the bug"
-Multiple layers: "We made the bug impossible"
+Single checks catch localized caller errors; layered validation prevents invalid state across callers, domain logic, environment boundaries, and diagnostics:
+- Entry validation rejects bad external inputs early.
+- Business logic checks protect core invariants across call paths.
+- Environment guards block destructive side effects in unsafe contexts.
+- Instrumentation captures state traces when higher guards fail.
 
-Different layers catch different cases:
-- Entry validation catches most bugs
-- Business logic catches edge cases
-- Environment guards prevent context-specific dangers
-- Debug logging helps when other layers fail
+## The four layers
 
-## The Four Layers
+### Layer 1. Entry point validation
 
-### Layer 1: Entry Point Validation
-**Purpose:** Reject obviously invalid input at API boundary
+Reject malformed or missing input immediately at the API boundary (`Purpose.` validate inputs before execution):
 
 ```typescript
 function createProject(name: string, workingDirectory: string) {
@@ -33,28 +31,27 @@ function createProject(name: string, workingDirectory: string) {
   if (!statSync(workingDirectory).isDirectory()) {
     throw new Error(`workingDirectory is not a directory: ${workingDirectory}`);
   }
-  // ... proceed
 }
 ```
 
-### Layer 2: Business Logic Validation
-**Purpose:** Ensure data makes sense for this operation
+### Layer 2. Business logic validation
+
+Confirm downstream collaborators receive valid domain data (`Purpose.` protect internal domain invariants):
 
 ```typescript
 function initializeWorkspace(projectDir: string, sessionId: string) {
   if (!projectDir) {
     throw new Error('projectDir required for workspace initialization');
   }
-  // ... proceed
 }
 ```
 
-### Layer 3: Environment Guards
-**Purpose:** Prevent dangerous operations in specific contexts
+### Layer 3. Environment guards
+
+Prevent hazardous side effects under test or non-production environments (`Purpose.` block destructive execution outside safe sandboxes):
 
 ```typescript
 async function gitInit(directory: string) {
-  // In tests, refuse git init outside temp directories
   if (process.env.NODE_ENV === 'test') {
     const normalized = normalize(resolve(directory));
     const tmpDir = normalize(resolve(tmpdir()));
@@ -65,12 +62,12 @@ async function gitInit(directory: string) {
       );
     }
   }
-  // ... proceed
 }
 ```
 
-### Layer 4: Debug Instrumentation
-**Purpose:** Capture context for forensics
+### Layer 4. Debug instrumentation
+
+Capture caller stack and path context before hazardous execution (`Purpose.` preserve forensic traces):
 
 ```typescript
 async function gitInit(directory: string) {
@@ -78,45 +75,30 @@ async function gitInit(directory: string) {
   logger.debug('About to git init', {
     directory,
     cwd: process.cwd(),
+    nodeEnv: process.env.NODE_ENV,
     stack,
   });
-  // ... proceed
 }
 ```
 
-## Applying the Pattern
+## Applying the pattern
 
-When you find a bug:
+1. **Trace the data flow.** Identify where the bad value originates and where downstream callers consume it.
+2. **Map all checkpoints.** List every boundary the data crosses.
+3. **Add validation at each layer.** Guard entry points, business logic, environments, and diagnostics.
+4. **Test each layer independently.** Bypass Layer 1 in tests to prove Layer 2 and Layer 3 still hold.
 
-1. **Trace the data flow** - Where does bad value originate? Where used?
-2. **Map all checkpoints** - List every point data passes through
-3. **Add validation at each layer** - Entry, business, environment, debug
-4. **Test each layer** - Try to bypass layer 1, verify layer 2 catches it
+## Example from debugging session
 
-## Example from Session
+Observed failure where empty `projectDir` triggered `git init` inside the source workspace:
+1. Test fixture setup initialized `tempDir` as an empty string before `beforeEach`.
+2. `Project.create(name, '')` forwarded the empty string.
+3. `WorkspaceManager.createWorkspace('')` ran `git init` inside `process.cwd()`.
 
-Bug: Empty `projectDir` caused `git init` in source code
+Four validation layers added:
+- **Layer 1.** `Project.create()` rejects empty, missing, or non-directory paths.
+- **Layer 2.** `WorkspaceManager` validates non-empty `projectDir`.
+- **Layer 3.** `WorktreeManager` refuses `git init` outside `tmpdir` when `NODE_ENV` is `test`.
+- **Layer 4.** Stack trace debug logging runs immediately before `git init`.
 
-**Data flow:**
-1. Test setup → empty string
-2. `Project.create(name, '')`
-3. `WorkspaceManager.createWorkspace('')`
-4. `git init` runs in `process.cwd()`
-
-**Four layers added:**
-- Layer 1: `Project.create()` validates not empty/exists/writable
-- Layer 2: `WorkspaceManager` validates projectDir not empty
-- Layer 3: `WorktreeManager` refuses git init outside tmpdir in tests
-- Layer 4: Stack trace logging before git init
-
-**Result:** All 1847 tests passed, bug impossible to reproduce
-
-## Key Insight
-
-All four layers were necessary. During testing, each layer caught bugs the others missed:
-- Different code paths bypassed entry validation
-- Mocks bypassed business logic checks
-- Edge cases on different platforms needed environment guards
-- Debug logging identified structural misuse
-
-**Don't stop at one validation point.** Add checks at every layer.
+Result. All 1847 tests passed and alternate code paths or mocks could no longer trigger source-tree initialization.
