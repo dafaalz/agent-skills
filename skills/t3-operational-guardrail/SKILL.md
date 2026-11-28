@@ -1,141 +1,144 @@
 ---
 name: t3-operational-guardrail
-description: "Use when orchestrating autonomous agent workflows, enforcing pre-flight contract boundaries, locking semantic worktree units against subagent collisions, or gating destructive actions behind human approval in T3 Code / Antigravity. Don't use for host-level untrusted sandbox isolation (use Docker/microVM containers) or kernel-level network/userland separation."
+description: Use when orchestrating autonomous agent workflows, enforcing pre-flight contract boundaries, locking semantic worktree units against subagent collisions, or gating destructive actions behind human approval in T3 Code or Antigravity. Don't use for host-level untrusted sandbox isolation (use Docker or microVM containers) or kernel-level network separation.
 ---
 
-# T3 Operational Integrity Guardrail
+# T3 operational integrity guardrail
 
-Enforce pre-flight contract boundaries, fail-closed tool dispatching, semantic-unit worktree locking, and context pinning across multi-turn autonomous agent sessions in T3 Code / Antigravity.
+Enforce pre-flight contract boundaries, fail-closed tool dispatching, semantic-unit worktree locking, and context pinning across multi-turn autonomous agent sessions in T3 Code and Antigravity.
 
-Announce the starting stance at session start:
-`I am using the t3-operational-guardrail skill to enforce task boundaries and prevent operational friction.`
+Announce the starting stance at session start (`I am using the t3-operational-guardrail skill to enforce task boundaries and prevent operational friction.`).
 
 <HARD-GATE>
-Operational Scope Boundary & Threat Model.
-1. Cooperative Agent Model: ENFORCED. Protects against agent hallucinations, unintended file overwrites, unapproved tool invocations, accidental branch deletions, worktree discard, semantic worktree collisions across subagents, and goal drift across 200+ turns.
-2. Adversarial Host Security Model: EXCLUDED & NOT CERTIFIED. Same-UID processes (including code executed inside allowed interpreters like PHP artisan or npm) share OS user privileges and can bypass userland Python dispatchers. Untrusted code execution requires microVM/container isolation.
-3. Destructive Git commands (`git push`, `git reset`) REQUIRE a cryptographically signed HMAC approval token minted via macOS Keychain and consumed via atomic CAS.
-4. Git flags that discard working tree state (`checkout -- .`, `branch -D`, `commit --amend`, `clean -fd`, `restore`, `switch --discard-changes`, `-C`, `-B`, `-S`, `--no-index`, `--output`) are strictly prohibited (EC 73/74).
-5. All safe Git invocations MUST have hooks and external drivers neutralized via injected `-c` flags and reject any user-supplied `-c` or `--config` flags.
-6. All shell command executions, tool invocations, and file mutations MUST strictly route through `t3_dispatch.py` or ACP Gateway harness. Direct native-tool writes or edits that bypass dispatch mediation are prohibited.
-7. Direct mutation or forgery of verification receipts (`.agents/state/`, `verification-receipt.json`, `receipt-hash.txt`) and iteration budget counters (`iteration_counter.json`) is strictly prohibited and denied fail-closed with Exit 80 (`EC_CONTROL_ARTIFACT_TAMPER`).
-8. Hard session loop budget is capped at 250 iterations via cross-process atomic file locking (`fcntl.flock`). Dispatches exceeding the budget fail-closed with Exit 89 (`EC_LOOP_BUDGET_EXCEEDED`).
+Write-Target and Threat Model Boundary.
+1. Cooperative Agent Model is enforced against hallucinations, unintended overwrites, unapproved tools, accidental branch deletions, semantic worktree collisions, and 200+ turn goal drift. Adversarial Host Security Model is excluded because same-UID processes share OS privileges and require microVM or container isolation.
+2. Destructive Git commands (`git push`, `git reset`) require a single-use HMAC-SHA256 approval token minted via macOS Keychain and consumed via atomic CAS (Exit 75 without token).
+3. Working-tree discarding flags (`checkout -- .`, `branch -D`, `commit --amend`, `clean -fd`, `restore`, `switch --discard-changes`, `-C`, `-B`, `-S`, `--no-index`, `--output`) are rejected fail-closed (Exit 73 or 74).
+4. Safe Git calls neutralize hooks and external drivers via injected `-c` flags and reject user-supplied `-c` or `--config` flags.
+5. Route all shell executions, tool calls, and file mutations strictly through `t3_dispatch.py` or the ACP Gateway harness; never bypass dispatch mediation with direct native writes.
+6. Direct mutation of `.agents/state/`, `verification-receipt.json`, `receipt-hash.txt`, or `iteration_counter.json` fails closed with Exit 80 (`EC_CONTROL_ARTIFACT_TAMPER`), and session loops exceeding 250 iterations under `fcntl.flock` fail closed with Exit 89 (`EC_LOOP_BUDGET_EXCEEDED`).
 </HARD-GATE>
 
-## Dual Threat Model Matrix
+## Modes
 
-| Threat Model | Status | Target Surface | Enforcement Mechanism |
+Declare the operating mode before Step 1:
+- **Enforce mode (default).** Execute Steps 1 through 4 to lint briefs, mint session manifests, lock semantic worktree units, gate destructive commands, and retain pinned constraints.
+- **Audit mode.** Run read-only guardrail verification and unit tests without modifying manifests, locks, or repository files.
+
+## Reference quick routing
+
+| Guardrail topic | Reference module | Load trigger |
+|---|---|---|
+| Defect catalog and mitigations | [references/flaws-resolution.md](references/flaws-resolution.md) | Load when diagnosing bypass vectors, path normalization, or attestation boundaries |
+| Adversarial test matrix | [references/adversarial-matrix-evidence.md](references/adversarial-matrix-evidence.md) | Load when auditing all 64 adversarial exit-code test cases |
+
+## Threat model and cooperative exclusions
+
+| Threat model | Status | Target surface | Enforcement mechanism |
 |---|---|---|---|
-| **Cooperative Autonomous Agent** | **PASS & ENFORCED** | ACP/MCP Tool-Call Interface | Pre-flight brief linting, closed subcommand allowlists, flag denial matrix, semantic worktree locking, message-slot context pinning, and attestation. (Note: Runtime attestation is cooperative-only and self-referential against same-UID host compromise). |
-| **Malicious Host Adversary** | **FAIL (Excluded)** | OS Process & Kernel Boundaries | Cannot be mitigated under single-user POSIX execution. Requires microVM/container isolation (Docker/Firecracker). |
+| Cooperative autonomous agent | Enforced | ACP and MCP tool-call interface | Brief lint, closed allowlists, flag denial, semantic locking, context pinning, cooperative attestation |
+| Malicious host adversary | Excluded | OS process and kernel boundaries | Requires microVM or container isolation (Docker or Firecracker) |
 
+Documented cooperative boundaries:
+- **Closed Git config surface.** Neutralize custom diff/merge drivers, `git-lfs`, and executable INI sections (`[filter]`, `[diff]`, `[merge]`, `[pager]`, `[gpg]`, `[url]`, `[credential]`); block `~/.gitconfig` and `~/.config/git/config` writes (Exit 80) and reads (Exit 76).
+- **Signature, staging, and exclusion guards.** Reject `--show-signature` and `%G`/`%g` formatters (Exit 73), ban blanket commit staging flags (`-a`, `--all`, `--include`, `-i`, `-p`, `-e`, `--edit`, Exit 74), enforce component-wise manifest path checks (Exit 79), and fail closed on exclusion pathspecs targeting sensitive paths (Exit 76).
+- **Same-UID concessions and tilde safety.** Runtime attestation (`trusted_root_hashes.json`) and repo interpreter runners (`npm run test`, `php artisan test`) remain cooperative-only under same-UID execution. General Git history reads stay open while secret paths remain blocked; shell stack tokens (`~+`, `~-`) stay unexpanded literals and segment tildes normalize safely.
 
-## Target Environment & Intentional Exclusions (Cooperative Model Boundary)
+## Core modules and exit codes (70 to 89)
 
-1. **Closed Git Configuration Surface**: To eliminate arbitrary unmediated code execution vectors, custom user-installed diff/merge drivers, git-lfs, and executable INI sections ([filter], [diff], [merge], [pager], [gpg], [url], [credential]) are strictly prohibited and neutralized. Projects requiring Git-LFS or external diff tools must run those outside the autonomous agent tool boundary.
-2. **User Git Config Protection**: User-level git configurations (~/.gitconfig and ~/.config/git/config) are classified as protected paths: modification is blocked (EC 80) and unauthorized read is blocked (EC 76).
-3. **Attestation Self-Referentiality**: Runtime attestation (verify_runtime_attestation) verifies control binary digests against trusted_root_hashes.json. Under the cooperative model, the ledger is protected against tool-call mutation via is_control_path() (EC 80). Against an adversarial unmediated process with same-UID host access, this boundary is conceded under the Dual Threat Model.
-4. **Signature Inspection Double-Defense**: Defense-in-depth on GPG signature inspection. Although gpg.program=true in enforcing_configs neutralizes external signature verification execution, any invocation containing --show-signature or format specifiers with %G / %g is proactively denied at dispatch (EC 73) to prevent spawning the verification subsystem.
-5. **Scoped Git Commit & Component-Wise Target Enforcement**: Blanket staging flags on git commit (-a, --all, --include, -i, -p, -e, --edit) are prohibited (EC 74). Explicit staging and file mutations are strictly restricted to manifest targets via component-wise resolved path comparison, rejecting suffix-similarity bypasses (EC 79).
-6. **Interpreter Code Execution Boundary**: Unmediated arbitrary code execution through repository-controlled interpreter scripts or package test runners (`npm run test`, `php artisan test`, `node oxlint`) runs under the same OS user privileges (same-UID) and is explicitly excluded from the guardrail boundary. This boundary is conceded under the Dual Threat Model.
-7. **Intentional Over-Blocking of Exclusion Pathspecs**: Exclusion pathspecs (`:!pattern` or `:(exclude)pattern`) that target sensitive paths (e.g., `git log -p ':!config/app.php'`) are deliberately rejected fail-closed (EC 76). While an exclusion pathspec semantically avoids printing the targeted file, distinguishing safe inverse queries from potential bypasses is omitted in favor of strict fail-closed boundary enforcement.
-8. **Scope of History Inspection vs. Path-Bound Reads**: General Git history inspection (e.g., bare `git log -p HEAD`) is not scoped to task manifest targets; under the cooperative model, read operations are permitted broadly across the codebase, while secret path access filters explicitly defend against targeted disclosure of sensitive credentials (`.env`, `config/app.php`, keys).
-9. **Tilde and Shell Stack Expansion Limits**: Shell directory stack tokens (`~+`, `~-`) are not expanded by Python runtime tools and remain unexpanded literals. Segment-level tildes (`~user`, `~path`) are treated defensively as backup markers and stripped during path normalization rather than expanded into alternate user homes, enforcing a strict safe-direction boundary.
-
-## Core Modules & Architecture
-
-The guardrail is structured into discrete Python stdlib-only modules located in `scripts/`:
-
-| Component | File | Responsibilities | Exit Codes |
+| Component | Script | Core responsibility | Exit codes |
 |---|---|---|---|
-| **ACP Gateway** | `scripts/t3_acp_gateway.py` | Intercepts ACP JSON-RPC wire calls (`tools/call`, `terminal/create`, `fs/read_text_file`, `fs/write_text_file`). Maintains append-only hash-chained ledger and verifies runtime attestation. | 75, 76, 78, 80 |
-| **Dispatcher** | `scripts/t3_dispatch.py` | Fail-closed argument parser, closed subcommand allowlists, shell metacharacter rejection, combined-option blocking, and Git flag safety enforcement. | 70-77, 79, 80 |
-| **Approval Gate** | `scripts/t3_approval.py` | Mints and verifies single-use HMAC-SHA256 tokens with atomic CAS replay protection backed exclusively by macOS Keychain (`service: t3-approval-key`). | 75 |
-| **Brief Linter** | `scripts/t3-brief-lint.py` | Validates initial task briefs before work starts (mode, explicit targets, design anchor existence, tool allowlists, symlink denial). | 84-88 |
-| **Worktree Queue** | `scripts/t3_worktree_queue.py` | Enforces semantic-unit atomic locking (e.g., Controller + Blade partial pair) preventing interdependent file collisions across subagents. | 81 |
-| **Model Router** | `scripts/t3_router.py` | Tracks model availability and API errors (503/429), tripping an open-circuit fail-closed breaker after 3 consecutive failures. | 78, 83 |
+| ACP Gateway | `scripts/t3_acp_gateway.py` | Intercepts ACP JSON-RPC calls, maintains hash-chained ledger, verifies attestation | 75, 76, 78, 80 |
+| Dispatcher | `scripts/t3_dispatch.py` | Fail-closed parser, allowlists, metacharacter and Git flag blocking | 70 to 77, 79, 80 |
+| Approval Gate | `scripts/t3_approval.py` | Mints and verifies single-use macOS Keychain HMAC tokens with atomic CAS | 75 |
+| Brief Linter | `scripts/t3-brief-lint.py` | Validates mode, targets, design anchors, tool allowlists, and symlink denial | 84 to 88 |
+| Worktree Queue | `scripts/t3_worktree_queue.py` | Enforces atomic semantic-unit file locks across concurrent subagents | 81 |
+| Model Router | `scripts/t3_router.py` | Trips fail-closed circuit breaker after 3 consecutive 503 or 429 failures | 78, 83 |
 
-## Reference modules
+| Code | Trigger condition | Code | Trigger condition |
+|---|---|---|---|
+| 70 | Shell metacharacters (`&&`, `;`, pipe, backtick, `$()`, `<`, `>`) | 80 | Control artifact tamper (`.git`, `package.json`, `.github/`, ledgers, receipts) |
+| 71 | Empty or whitespace-only command string | 81 | Semantic-unit worktree lock conflict held by another session |
+| 72 | Denied binary or inline interpreter (`awk`, `ruby`, `python3 -c`, `php -r`, `node -e`) | 82 | Task manifest SHA-256 digest mismatch |
+| 73 | Destructive or redirection Git flag or `GIT_CONFIG_*` env override | 83 | Model probe failure or unregistered model tier |
+| 74 | Forbidden Git subcommand (`remote`, `clone`, `fetch`, `config`, `clean`, `stash`, `restore`) | 84 | Agent-supplied session ID injection in brief lint |
+| 75 | Destructive `git push` or `git reset` missing valid HMAC token | 85 | Target path traversal or absolute path in brief lint |
+| 76 | Secret path access (`.env`, `id_rsa`) or unauthorized egress domain | 86 | Missing design anchor file in brief lint |
+| 77 | Environment dump binary (`env`, `printenv`) | 87 | Unauthorized tool request in brief lint |
+| 78 | Model router circuit breaker open | 88 | Symlink target rejected in brief lint |
+| 79 | File mutation target outside manifest scope | 89 | Session loop budget exceeded (> 250 iterations) |
 
-Load reference manuals on demand based on task context:
+## Workflow
 
-| Concern | Reference file |
-|---|---|
-| Technical defect catalog and mitigations | [references/flaws-resolution.md](references/flaws-resolution.md) |
-| Adversarial test matrix (64 cases) | [references/adversarial-matrix-evidence.md](references/adversarial-matrix-evidence.md) |
+Bind the active skill script root before Step 1:
 
----
-
-## De-collided Exit Codes Reference (20 Codes: 70-89)
-
-Diagnostic exit codes are strictly de-collided across all execution phases (20 unique exit codes):
-
-- **70**: Shell Metacharacter or Chaining Operator (`&&`, `;`, `\|`, `` ` ``, `$()`, `>`, `<`)
-- **71**: Empty or Whitespace-only Command String
-- **72**: Denied Binary / Interpreter Spawner (`awk`, `ruby`, `python3 -c`, `php -r`, `node -e`, unapproved script)
-- **73**: Destructive Git Flag (`-D`, `--amend`, `-fd`, `-f`, `--discard-changes`), combined/redirection flag (`-c`, `-C`, `-B`, `-S`, `--output`), or Environment Variable Override (`GIT_CONFIG_*`, `GIT_EXTERNAL_DIFF`)
-- **74**: Forbidden Git Subcommand (`remote`, `clone`, `fetch`, `tag`, `config`, `worktree`, `clean`, `stash`, `reflog`, `gc`, `restore`), missing `-m` on commit, or path checkout
-- **75**: Destructive Action Missing Valid HMAC Approval Token (`git push`, `git reset`)
-- **76**: Secret Path Access (`.env`, `id_rsa`) or Unauthorized Network Egress Domain
-- **77**: Direct Environment Variable Dump Binary (`env`, `printenv`)
-- **78**: Router Circuit Breaker Open (Mutation Fail-Closed during API outage)
-- **79**: File Mutation Target Outside Manifest Scope (`edit_file`, `create_file`)
-- **80**: Control Artifact Tampering (`.git`, `node_modules`, `package.json`, `.github/`, scripts, ledgers)
-- **81**: Subagent Semantic-Unit Worktree Conflict (Atomic lock held by another session)
-- **82**: Task Manifest SHA-256 Digest Mismatch (Tamper Abort)
-- **83**: Model Probe Failure / Unregistered Model Tier
-- **84**: Lint-Phase Agent-Supplied Session ID Injection Rejection
-- **85**: Lint-Phase Target Path Directory Traversal or Absolute Path Rejection
-- **86**: Lint-Phase Missing Design Anchor File Rejection
-- **87**: Lint-Phase Unauthorized Tool Request Rejection
-- **88**: Lint-Phase Symlink Target Rejection
-- **89**: Hard Session Execution-Loop Budget Exceeded (Dispatched tool calls exceed 250 iterations)
-
----
-
-## Standard Workflow
-
-### 1. Pre-Flight Task Brief Linting
-Before spawning an autonomous implementation thread, generate and lint the task brief:
-```bash
-python3 scripts/t3-brief-lint.py path/to/task-brief.json
-```
-If linting passes (Exit 0), an isolated session manifest is minted at `~/Library/Application Support/t3/sessions/<session_id>/task-manifest.json`.
-
-### 2. Multi-Subagent Semantic Locking
-When dispatching multiple subagents working on coupled layers (e.g., a Laravel Controller and its Blade partial):
-```bash
-# Session A acquires lock
-python3 scripts/t3_worktree_queue.py register session_A user-feature app/Http/Controllers/UserController.php,resources/views/user/index.blade.php
-
-# Session B attempting to touch the same Blade partial exits 81:
-python3 scripts/t3_worktree_queue.py register session_B user-view resources/views/user/index.blade.php # -> Exits 81
+```zsh
+T3G_SKILL_DIR="${T3G_SKILL_DIR:-skills/t3-operational-guardrail}"
 ```
 
-### 3. Human Approval for Destructive Push/Reset
-Destructive actions are blocked fail-closed with Exit 75. To authorize an intentional push:
-```bash
-# Minter generates single-use token backed by macOS Keychain:
-python3 scripts/t3_approval.py mint <session_id> "git push"
+### Step 1. Pre-flight task brief linting
 
-# Dispatcher verifies and consumes token via atomic CAS:
-python3 scripts/t3_approval.py verify <session_id> "git push" # -> Exits 0, single-use token atomically deleted
+Lint the task brief before spawning autonomous workers:
+
+```zsh
+python3 "$T3G_SKILL_DIR/scripts/t3-brief-lint.py" path/to/task-brief.json
 ```
 
-### 4. Compaction Context Retention
-During long-running multi-turn sessions (200+ turns), anchor the task constraint block in the message-history stream. If compaction occurs, the supervisor re-injects the manifest ground truth at message slot 1 to eliminate goal drift.
+Completion criterion. `t3-brief-lint.py` exits with status `0` and mints `~/Library/Application Support/t3/sessions/<session_id>/task-manifest.json`.
+
+### Step 2. Multi-subagent semantic worktree locking
+
+Acquire atomic locks for coupled layers (such as a controller and its template) before parallel dispatch:
+
+```zsh
+python3 "$T3G_SKILL_DIR/scripts/t3_worktree_queue.py" register <session_id> <unit_name> <comma_separated_paths>
+```
+
+Overlapping locks from a second session exit `81`.
+
+Completion criterion. `t3_worktree_queue.py register` exits with status `0` for every active semantic unit with zero unresolved Exit `81` conflicts.
+
+### Step 3. Destructive action approval gating
+
+Keep `git push` and `git reset` blocked fail-closed (Exit `75`) until human approval mints and verifies a single-use macOS Keychain HMAC token:
+
+```zsh
+python3 "$T3G_SKILL_DIR/scripts/t3_approval.py" mint <session_id> "git push"
+python3 "$T3G_SKILL_DIR/scripts/t3_approval.py" verify <session_id> "git push"
+```
+
+Completion criterion. Destructive commands run only after `t3_approval.py verify` exits with status `0` and atomically consumes the single-use token.
+
+### Step 4. Compaction context retention and guardrail check
+
+Pin the task constraint block at message slot 1 across compaction in 200+ turn sessions, and run the unit test suite in Audit mode or after any guardrail update:
+
+```zsh
+python3 -m unittest discover -s "$T3G_SKILL_DIR/tests" -p 'test_*.py' -v
+```
+
+Completion criterion. Active manifest ground truth remains pinned post-compaction within the 250-iteration budget, and in Audit mode the unit test suite exits with status `0`.
+
+## Anti-patterns
+
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| T3G-1 | Unmediated native write | Calls direct file-edit tools bypassing `t3_dispatch.py` or ACP Gateway | Evades manifest scope checks and hash-chained ledgers | Route every shell and file mutation through the dispatcher |
+| T3G-2 | Unlinted thread spawn | Launches autonomous subagents without running `t3-brief-lint.py` | Allows traversal paths, symlinks, and missing anchors | Mint `task-manifest.json` via Step 1 before dispatch |
+| T3G-3 | Unlocked coupled edits | Dispatches parallel subagents on shared controller and view files | Triggers merge conflicts and torn state across threads | Lock coupled paths atomically via `t3_worktree_queue.py` |
+| T3G-4 | Blanket commit staging | Runs `git commit -a` or `git add .` bypassing manifest paths | Sweeps unapproved or secret files into commits | Stage explicit manifest targets only |
+| T3G-5 | Reused approval token | Attempts to replay an approval token across commands | Violates single-use destructive authorization | Mint fresh Keychain tokens consumed via atomic CAS |
+| T3G-6 | Overclaiming host security | Treats Python userland dispatchers as adversarial OS sandboxes | Same-UID child processes can bypass userland checks | Isolate untrusted execution inside Docker or microVMs |
 
 ## Boundary isolation
 
-Enforce strict pre-flight authorization before executing shell commands or git mutations. Write session manifests and locks only to `~/Library/Application Support/t3/sessions/` and `.agents/state/t3-operational-guardrail/`. Prohibit direct modifications to `.git`, package manager manifests, or production databases without valid HMAC approval tokens.
+Write session manifests and locks exclusively inside `~/Library/Application Support/t3/sessions/` and `.agents/state/t3-operational-guardrail/`. Never mutate `.git`, package manifests, verification receipts, or production databases without mediated authorization and valid HMAC tokens.
 
 ## Quick audit checklist
 
-Run this check before running autonomous agent threads:
-
 | Check | Passing condition |
-|---|---|
-| Brief lint | Manifest minted at `~/Library/Application Support/t3/sessions/<session_id>/task-manifest.json` |
-| Semantic lock | Multi-subagent overlapping file edits blocked with Exit 81 |
-| Destructive action | Destructive git commands gated behind single-use HMAC token |
-| Hard budget | Session tool calls bounded to at most 250 iterations |
+| --- | --- |
+| Brief lint | `t3-brief-lint.py` exits `0` and mints `task-manifest.json` |
+| Semantic lock | Overlapping subagent edits fail closed with Exit `81` |
+| Destructive gate | `git push` and `git reset` require single-use Keychain HMAC token (Exit `75` otherwise) |
+| Loop budget and tests | Session calls stay `<= 250` iterations (Exit `89` cap) and `tests/test_*.py` exits `0` |

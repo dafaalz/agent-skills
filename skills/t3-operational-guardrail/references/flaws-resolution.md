@@ -4,7 +4,7 @@ Dokumen ini memetakan seluruh cacat fatal (F) dan cacat struktural (S) yang diid
 
 ---
 
-## 1. Cacat Fatal (F1 - F5) & Realitas Batas Keamanan
+## 1. Cacat Fatal (F1-F5) & Realitas Batas Keamanan
 
 ### F-1: Realitas Batas Token Gate & Proses Arbitrer di Bawah UID yang Sama
 - **Diagnosis**: Jika proses arbitrer di bawah UID yang sama (`groundfox`) dapat memanggil framework Security macOS secara langsung, token gate dapat dipintas oleh proses di luar kontrol jika kode berbahaya berjalan di level host.
@@ -53,7 +53,7 @@ Dokumen ini memetakan seluruh cacat fatal (F) dan cacat struktural (S) yang diid
 
 ---
 
-## 2. Resolusi Struktural (S1 - S14)
+## 2. Resolusi Struktural (S1-S14)
 
 ### S-1: Presedensi Konfigurasi Git & Scrubbing Variabel Lingkungan
 - Tolak seluruh flag `-c`, `--config`, `--config-env`, `--exec-path` buatan pengguna (EC 73).
