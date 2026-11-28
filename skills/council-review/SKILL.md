@@ -1,109 +1,87 @@
 ---
 name: council-review
-description: "Use when orchestrating an adversarial review council of independent specialized reviewer threads to stress-test designs, interactions, and accessibility. Don't use for single-thread code reviews (use code-review), single-perspective UI heuristic checks (use ui-ux-review), or greenfield design ideation (use brainstorming)."
+description: Use when orchestrating an adversarial review council of independent specialized reviewer threads to stress-test designs, interactions, and accessibility. Don't use for single-thread code reviews (use code-review), single-perspective UI heuristic checks (use ui-ux-review), or greenfield design ideation (use brainstorming).
 ---
 
 # Council review
 
-Orchestrate an adversarial council of three independent reviewer threads to stress-test a running web application.
-
-The council assigns three specialized seats:
-1. Visual and design system audit (contrast, layout resilience, token hierarchy, theme modes).
-2. Interaction and motion physics audit (spring curves, touch targets, state latency, layout shifts).
-3. Accessibility and WCAG audit (keyboard navigation, focus traps, semantic ARIA trees).
-
-All three reviewer threads run with the exact provider and model of the calling conversation. Reviewers inspect running interfaces independently and score using an uncapped reductive scale starting from 10.00 without a floor at zero. Passing requires all three seats to score strictly above 9.00.
+Orchestrate three isolated reviewer threads (visual design system, interaction and motion physics, and WCAG accessibility) against a running web application, scoring reductively from `10.00` with no zero floor until every seat clears `9.00`.
 
 <HARD-GATE>
-Write-Target Boundary. In Audit mode, do not write files outside `.agents/state/council-review/`. In Remediation mode, modify only files needed to resolve verified defects reported by council auditors. Do not edit package manifests or database schemas unless an auditor finding explicitly identifies them.
+Write-Target Boundary. Declare `CNL_RUN_ID` before Step 1 and store all council artifacts under `$CNL_RUN_DIR` (defaulting to `.agents/state/council-review/$CNL_RUN_ID`). In Audit mode, never modify tracked repository files. In Remediation mode, edit only files directly cited by verified council findings; never alter package manifests or database schemas unless explicitly cited. Reviewer threads must never inspect sibling threads or edit repository files.
 </HARD-GATE>
 
 ## Modes
 
-Declare the execution mode before Step 1:
-- Audit mode (default). Discover caller environment, spawn three independent reviewer threads, collect findings, and compile the verdict report without altering application source files.
-- Remediation mode. Apply fixes for reported flaws, run verification test commands, and dispatch re-evaluation requests until all three reviewer seats score above 9.00.
+Declare the operating mode before Step 1:
+- **Audit mode (default).** Run Steps 1 through 3 read-only to discover caller runtime, dispatch three isolated reviewer threads, and emit `$CNL_RUN_DIR/council-verdict.md`.
+- **Remediation mode.** Run Steps 1 through 4 to fix reported defects, verify builds and tests, and re-evaluate failing seats up to 3 remediation rounds until every seat exceeds `9.00`.
+
+## Reference quick routing
+
+| Council concern | Reference module | Load trigger |
+|---|---|---|
+| Thread dispatch and state schema | [references/orchestration-protocol.md](references/orchestration-protocol.md) | Always load in Step 1 and Step 2 for `t3-code` capability discovery and thread dispatch |
+| Seat and re-evaluation prompts | [references/council-prompts.md](references/council-prompts.md) | Load in Step 2 for initial seat prompts and Step 4 for failing-seat re-evaluation |
+| Reductive scoring rubric | [references/scoring-rubric.md](references/scoring-rubric.md) | Load in Step 3 to validate starting `10.00` score and deduction tiers |
 
 ## Workflow
 
-Follow the four steps in sequence.
+Bind run-scoped state paths once before Step 1 and reuse `CNL_RUN_ID` across all steps:
+
+```zsh
+CNL_RUN_ID="${CNL_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+CNL_RUN_DIR="${CNL_RUN_DIR:-.agents/state/council-review/$CNL_RUN_ID}"
+mkdir -p "$CNL_RUN_DIR"
+```
 
 ### Step 1. Discover caller environment and target
 
-Query `orchestrator_capabilities` from `t3-code` following `references/orchestration-protocol.md`.
+Query `orchestrator_capabilities` from `t3-code` per `references/orchestration-protocol.md`, extract `inheritedProviderInstanceId`, `inheritedModel`, and `inheritedOptions`, identify the active preview URL and source directories, and write `$CNL_RUN_DIR/discovery.json`.
 
-Extract these values:
-1. `inheritedProviderInstanceId`
-2. `inheritedModel`
-3. `inheritedOptions`
-
-Identify the active preview URL and source directories under inspection. Write the discovery state to disk.
-
-Completion criterion. `.agents/state/council-review/discovery.json` exists on disk with `inheritedProviderInstanceId`, `inheritedModel`, and `target_url`.
+Completion criterion. `$CNL_RUN_DIR/discovery.json` exists on disk with `inheritedProviderInstanceId`, `inheritedModel`, `inheritedOptions`, and `target_url`.
 
 ### Step 2. Dispatch three independent reviewer threads
 
-Read prompts from `references/council-prompts.md`.
+Format three prompts from `references/council-prompts.md` (Seat 1 visual and design tokens, Seat 2 interaction and motion physics, Seat 3 WCAG 2.1 and 2.2 AA accessibility) with the target URL and source paths. Spawn all three threads in one `create_threads` call using discovered `providerInstanceId`, `model`, and `options` without sharing sibling thread context, and save the three thread IDs to `$CNL_RUN_DIR/council-session.json`.
 
-Format three audit prompts with the active URL and source paths:
-1. Seat 1 for visual polish and design system consistency.
-2. Seat 2 for interaction ergonomics and motion physics.
-3. Seat 3 for WCAG 2.1 and 2.2 AA accessibility compliance.
-
-Spawn all three threads in one call to `create_threads` following `references/orchestration-protocol.md`. Set `target` on each thread to the discovered `providerInstanceId`, `model`, and `options`. Reviewers must never read sibling threads.
-
-Completion criterion. `.agents/state/council-review/council-session.json` exists on disk containing exactly three active reviewer thread IDs.
+Completion criterion. `$CNL_RUN_DIR/council-session.json` exists on disk with exactly three isolated reviewer thread IDs.
 
 ### Step 3. Collect audits and synthesize verdict
 
-Wait for each reviewer thread run to finish with `t3_thread_wait`, then read its evaluation with `t3_thread_read`.
+Wait for every thread via `t3_thread_wait`, read results via `t3_thread_read`, and validate against `references/scoring-rubric.md` (starting score `10.00`, deductions mapped to `Fatal Flaw`, `Structural Flaw`, `Serious Flaw`, or `Cosmetic Flaw`, and exact `file.ext:line` plus DOM or visual evidence). Compute `min(Score_Visual, Score_Motion, Score_A11y)` and write `$CNL_RUN_DIR/council-verdict.md`. Halt here in Audit mode.
 
-Validate that every reviewer followed the reductive scoring formula in `references/scoring-rubric.md`:
-1. Starting score is strictly 10.00.
-2. Deductions map to Fatal Flaw, Structural Flaw, Serious Flaw, or Cosmetic Flaw.
-3. Every deduction includes file path, line number, and visual or DOM evidence.
+Completion criterion. `$CNL_RUN_DIR/council-verdict.md` exists on disk with validated scores, itemized deductions for all three seats, and the compound minimum score.
 
-Compile the findings and compute the compound minimum score.
+### Step 4. Remediate defects and re-evaluate (`Remediation` mode only)
 
-Completion criterion. `.agents/state/council-review/council-verdict.md` exists on disk recording scores and itemized deductions for all three seats.
+If `min(Score_Visual, Score_Motion, Score_A11y) > 9.00`, write `$CNL_RUN_DIR/audit-signoff.json` and finish. Otherwise enter the bounded remediation loop (maximum 3 rounds):
 
-### Step 4. Remediate defects and re-evaluate
+1. Apply targeted code fixes strictly for cited files and run project tests plus preview build verification.
+2. Send the re-evaluation prompt from `references/council-prompts.md` to failing threads via `t3_thread_send`, wait via `t3_thread_wait`, and read updated scores via `t3_thread_read`.
+3. If any seat remains at or below `9.00` after Round 3, halt and write remaining blockers to `$CNL_RUN_DIR/escalation.md` for user direction.
 
-Check if the council score clears the passing invariant:
-
-$$\min(\text{Score}_{\text{Visual}}, \text{Score}_{\text{Motion}}, \text{Score}_{\text{A11y}}) > 9.00$$
-
-When all three seats exceed 9.00, record completion. When any seat scores 9.00 or lower, enter the remediation loop:
-1. Apply targeted code changes addressing reported file paths.
-2. Run test suites and verify local preview builds.
-3. Send the re-evaluation prompt from `references/council-prompts.md` to failing threads via `t3_thread_send`.
-4. Read updated scores with `t3_thread_read`.
-
-Repeat until all three seats score strictly above 9.00.
-
-Completion criterion. `.agents/state/council-review/audit-signoff.json` exists on disk with all three seat scores strictly greater than 9.00.
-
-## Boundary isolation
-
-Execute council reviews with strict read-only thread separation. Write state exclusively to `.agents/state/council-review/`. Reviewer threads must never inspect sibling thread transcripts or mutate application repository files. All remediation occurs through independent patch proposals verified against the council sign-off threshold.
+Completion criterion. `$CNL_RUN_DIR/audit-signoff.json` exists with all three seat scores strictly greater than `9.00` (or `$CNL_RUN_DIR/escalation.md` records unresolved defects after Round 3).
 
 ## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|---|
-| CR-1 | Provider drift | Hardcodes default provider instead of querying orchestrator | Reviewer threads execute on mismatched or unsupported models | Read inherited provider and model from orchestrator capabilities |
-| CR-2 | Cross-thread contamination | Instructs reviewers to inspect sibling thread findings | Independent adversarial judgment is replaced by herd bias | Enforce strict isolation with forbidden cross-thread reading directive |
-| CR-3 | Inflationary scoring | Starts score from 0 and adds points for good features | Critical flaws are masked by unrelated aesthetic praise | Enforce strict reductive scoring starting at 10.0 with mathematical deductions |
-| CR-4 | Premature exit | Terminates audit loop when average score passes | Unresolved fatal flaws in a single seat reach production | Require minimum score across all three seats strictly above 9.0 |
+| --- | --- | --- | --- | --- |
+| CNC-1 | Provider drift | Hardcodes a provider or model instead of querying caller capabilities | Runs reviewers on mismatched or unsupported models | Inherit provider, model, and options from `orchestrator_capabilities` |
+| CNC-2 | Cross-thread contamination | Allows reviewer seats to read sibling thread outputs | Replaces independent adversarial review with herd bias | Enforce isolated zero-sibling-read prompts per seat |
+| CNC-3 | Inflationary scoring | Starts from `0` and adds points for working features | Masks fatal defects behind unrelated aesthetic praise | Enforce uncapped reductive scoring strictly from `10.00` |
+| CNC-4 | Premature average exit | Declares pass when the mean of three seats exceeds `9.00` | Ships fatal defects hidden in one failing seat | Gate completion strictly on `min(scores) > 9.00` |
+| CNC-5 | Unbounded remediation loop | Retries failing seats indefinitely without a round ceiling | Burns token budget on unresolved architectural conflicts | Cap remediation at 3 rounds and write `$CNL_RUN_DIR/escalation.md` |
+
+## Boundary isolation
+
+Keep reviewer threads strictly read-only and isolated from each other. Confine council state to `$CNL_RUN_DIR` and restrict Remediation edits strictly to cited UI defects verified by tests and preview builds.
 
 ## Quick audit checklist
 
-Run this check before completing a council review:
-
 | Check | Passing condition |
-|---|---|
-| Environment discovery | Discovered caller provider and model recorded in discovery JSON |
-| Thread isolation | Three separate threads created with zero shared state |
-| Scoring mechanics | Reductive calculation strictly from 10.00 with itemized flaws |
-| Passing threshold | All three seats score strictly greater than 9.00 |
-| Verification artifact | Final sign-off JSON written with scores and thread links |
+| --- | --- |
+| Environment discovery | `$CNL_RUN_DIR/discovery.json` captures inherited provider, model, options, and URL |
+| Thread isolation | Three independent threads created in one call with zero cross-thread reads |
+| Reductive rubric | Every seat starts at `10.00` with cited `file.ext:line` deductions |
+| Passing gate | `min(scores) > 9.00` in `$CNL_RUN_DIR/audit-signoff.json` or escalated after Round 3 |

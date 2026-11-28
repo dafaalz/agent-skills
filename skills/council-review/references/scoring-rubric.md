@@ -19,7 +19,9 @@ Scoring starts strictly at 10.00 and deducts points for each verified flaw.
 The score has no artificial floor or lower bound clamp.
 If cumulative deductions exceed 10.00 points, the score drops into negative territory without limit:
 
-$$\text{Final Score} = 10.00 - \sum \text{Deductions}$$
+```text
+Final Score = 10.00 - sum(Deductions)
+```
 
 Auditors must present a line-item deduction table accounting for every subtracted fraction:
 

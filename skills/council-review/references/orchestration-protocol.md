@@ -11,7 +11,7 @@ Extract three fields from the response:
 2. `inheritedModel` (for example, `gemini-4-hydrogen`)
 3. `inheritedOptions` (active model options list or map)
 
-Record these values to `.agents/state/council-review/discovery.json`.
+Record these values to `$CNL_RUN_DIR/discovery.json` (under `.agents/state/council-review/$CNL_RUN_ID/`).
 
 ## Batch thread creation
 
@@ -58,7 +58,7 @@ Set `target` on each thread to the extracted `providerInstanceId`, `model`, and 
 }
 ```
 
-Save returned thread identifiers and thread links into `.agents/state/council-review/council-session.json`.
+Save returned thread identifiers and thread links into `$CNL_RUN_DIR/council-session.json`.
 
 ## Result collection and re-evaluation
 
