@@ -1,183 +1,142 @@
 ---
 name: i18n
-description: "Use when implementing internationalization, localization, locale negotiation, date/number formatting, ICU messages, RTL/BiDi layouts, or text expansion resilience. Don't use for CSS styling (use frontend-design), UX copy review (use ui-ux-review), animation choreography (use ui-motion), React component profiling (use react), or multi-task execution plans (use agent-planning)."
+description: Use when implementing internationalization, localization, locale negotiation, date or number formatting, ICU messages, RTL and BiDi layouts, or text expansion resilience. Don't use for CSS styling (use frontend-design), UX copy review (use ui-ux-review), animation choreography (use ui-motion), React profiling (use react), or multi-task execution plans (use agent-planning).
 ---
 
 # Internationalization (i18n)
 
-Make a codebase correct outside a single locale. This skill audits and implements internationalization across nine domains documented in reference modules under `references/`.
+Audit and implement locale-safe internationalization across language negotiation, formatting, ICU plurals, BiDi layout, collation, Unicode text processing, catalogs, and QA gates.
 
 <HARD-GATE>
-Write-Target Boundary. Apply internationalization changes strictly to user-facing copy, translation catalogs, formatting helpers, and layout styles.
-Do not modify database column names, internal event payloads, API route identifiers, system configuration keys, test assertions, or shell scripts.
+Write-Target Boundary. Declare `I18N_RUN_ID` before Step 1 and store audit artifacts under `$I18N_RUN_DIR` (defaulting to `.agents/state/i18n/$I18N_RUN_ID`). In Audit mode, never modify tracked repository files. In Implementation mode, edit only user-facing copy, translation catalogs, formatting helpers, and layout styles. Never rename database columns, internal event payloads, API route identifiers, config keys, or shell scripts.
 </HARD-GATE>
 
 ## Modes
 
-Declare the active operating mode before executing any steps:
-- Implementation mode (default): Ingest scope, load domain references, audit patterns, and implement localization changes. Run Steps 1 through 5 sequentially.
-- Audit mode (`/i18n audit only`): Scan codebase for unlocalized copy, date formatters, and physical CSS rules. Run Steps 1 through 3 only, emit `.agents/state/i18n/audit-report.md`, and halt without modifying files.
+Declare the operating mode before Step 1:
+- **Implementation mode (default).** Execute Steps 1 through 4 sequentially to scope, audit, localize, and verify the codebase.
+- **Audit mode (`/i18n audit only`).** Execute Steps 1 and 2 read-only, emit `$I18N_RUN_DIR/audit-report.md`, and halt without editing repository files.
 
 ## Scope contract
 
-The user may narrow the work by naming aspects, languages, or both. Parse the request before modifying files:
+Parse explicit language or domain narrowing before touching files:
 
 | Request | Languages in scope | Domains in scope |
 |---|---|---|
-| Bare `/i18n` | Detect from project, ask if ambiguous | All nine |
-| `/i18n languages en, es` | `en`, `es` only | All nine |
-| `/i18n dates only` | Current set | `intl-date-and-time-format.md` only |
-| `/i18n add Arabic` | Existing plus `ar` | All nine, RTL and BiDi prioritized |
-| `/i18n audit only` | Detect from project | All nine, audit report without edits |
+| Bare `/i18n` | Detect from project; ask if ambiguous | All ten modules |
+| `/i18n languages en, es` | `en`, `es` only | All ten modules |
+| `/i18n dates only` | Current project set | `intl-date-and-time-format.md` only |
+| `/i18n add Arabic` | Existing plus `ar` | All ten modules, RTL and BiDi prioritized |
+| `/i18n audit only` | Detect from project | All ten modules, read-only audit report |
 
-Rules for narrowed requests:
-1. A narrowed language set narrows configuration, not code correctness. If only `en` and `es` are requested, use logical CSS properties, locale-aware formatting APIs, and ICU messages so future locales require only configuration changes.
-2. A narrowed domain set does not excuse breaking sibling domains. Note out-of-scope defects in findings without fixing them unless user expands scope.
-3. When target language set is ambiguous, ask user before implementing.
+Enforce three scoping rules:
+1. Narrowing languages restricts configuration only; still write logical CSS, explicit-locale formatters, and ICU messages so future locales require config only.
+2. Narrowing domains never excuses breaking sibling domains; log out-of-scope defects in `$I18N_RUN_DIR/audit-report.md` without modifying them.
+3. Ask the user to confirm target languages when repository inspection leaves them ambiguous.
 
 ## Reference quick routing
 
-| Domain | Reference module | Scope |
+Load only the modules matching the resolved scope in Step 1:
+
+| Domain | Reference module | Load trigger |
 |---|---|---|
-| Text expansion | [references/text-expansion-resilience.md](references/text-expansion-resilience.md) | Dynamic text expansion resilience & overflow handling |
-| Language & negotiation | [references/intl-language.md](references/intl-language.md) | Language tags, BCP 47 vocabulary, & negotiation |
-| Dates & times | [references/intl-date-and-time-format.md](references/intl-date-and-time-format.md) | Timestamps, calendar systems, & time zone formatting |
-| Numbers & currencies | [references/intl-number-and-currency.md](references/intl-number-and-currency.md) | Currencies, units, percentages, & notation scales |
-| Bidirectional & RTL | [references/intl-bidi.md](references/intl-bidi.md) | RTL mirroring, BiDi algorithms, & logical properties |
-| Pluralization & ICU | [references/intl-pluralization.md](references/intl-pluralization.md) | Plural rules, gender inflection, & ICU syntax |
-| Collation & sorting | [references/intl-collation-and-sorting.md](references/intl-collation-and-sorting.md) | Locale-sensitive string comparison & sorting |
-| Unicode text processing | [references/intl-text-processing.md](references/intl-text-processing.md) | Segmenter boundaries, grapheme clusters, & case folding |
-| Content & catalogs | [references/intl-content-and-assets.md](references/intl-content-and-assets.md) | Translation catalog layout, formats, & asset localization |
-| Testing & QA | [references/intl-testing-and-qa.md](references/intl-testing-and-qa.md) | Pseudolocalization, visual verification, & test gates |
+| Language and negotiation | [references/intl-language.md](references/intl-language.md) | Load for BCP 47 tags, locale negotiation, fallback chains, and `lang` attributes |
+| Dates and times | [references/intl-date-and-time-format.md](references/intl-date-and-time-format.md) | Load when timestamps, calendars, or time zones are stored, parsed, or rendered |
+| Numbers and currencies | [references/intl-number-and-currency.md](references/intl-number-and-currency.md) | Load when currency, units, percentages, or numeric inputs are formatted or parsed |
+| Bidirectional and RTL | [references/intl-bidi.md](references/intl-bidi.md) | Load when RTL locales are in scope or physical CSS directions exist |
+| Text expansion resilience | [references/text-expansion-resilience.md](references/text-expansion-resilience.md) | Load when auditing or hardening containers against 30% to 50% translation expansion |
+| Pluralization and ICU | [references/intl-pluralization.md](references/intl-pluralization.md) | Load when strings interpolate counts, gender, or ordinals |
+| Collation and sorting | [references/intl-collation-and-sorting.md](references/intl-collation-and-sorting.md) | Load when user-facing lists are sorted, searched, or deduplicated |
+| Unicode text processing | [references/intl-text-processing.md](references/intl-text-processing.md) | Load when strings are truncated, sliced, normalized, or case-folded |
+| Content and catalogs | [references/intl-content-and-assets.md](references/intl-content-and-assets.md) | Load when designing message catalogs, key schemas, or localized assets |
+| Testing and QA | [references/intl-testing-and-qa.md](references/intl-testing-and-qa.md) | Load for pseudolocalization, lint rules, and visual regression gates |
 
 ## Workflow
 
+Bind run-scoped state paths once before Step 1 and reuse `I18N_RUN_ID` across all steps:
+
+```zsh
+I18N_RUN_ID="${I18N_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+I18N_RUN_DIR="${I18N_RUN_DIR:-.agents/state/i18n/$I18N_RUN_ID}"
+mkdir -p "$I18N_RUN_DIR"
+```
+
 ### Step 1. Stack and inventory reconnaissance
 
-Audit the repository to detect existing i18n tooling before adding dependencies:
+Detect existing i18n tooling and catalogs before adding dependencies:
 
-```bash
+```zsh
 head -n 60 package.json pyproject.toml composer.json Gemfile go.mod 2>/dev/null
-grep -rIl --exclude-dir={node_modules,.git,dist,build,vendor} -E "i18next|react-intl|vue-i18n|next-intl|formatjs|gettext|babel|lingui|MessageFormat" . | head -n 30
-find . -path ./node_modules -prune -o \( -name "*.po" -o -name "*.xliff" -o -name "*.arb" -o -name "*.ftl" -o -name "messages*.json" -o -name "locales" -o -name "i18n" \) -print 2>/dev/null | head -n 30
+grep -rIl --exclude-dir={node_modules,.git,dist,build,vendor} -E 'i18next|react-intl|vue-i18n|next-intl|formatjs|gettext|babel|lingui|MessageFormat' . | head -n 30
+find . -path ./node_modules -prune -o \( -name '*.po' -o -name '*.xliff' -o -name '*.arb' -o -name '*.ftl' -o -name 'messages*.json' -o -name 'locales' -o -name 'i18n' \) -print 2>/dev/null | head -n 30
 ```
 
-Record runtime capabilities, existing catalog locations, translation formats, and user locale persistence sources. Extend existing libraries instead of introducing competing frameworks.
+Extend detected libraries instead of adding competing stacks. Write `detected_libraries`, `catalog_paths`, `in_scope_languages`, `in_scope_domains`, and `mode` to `$I18N_RUN_DIR/scope.json`.
 
-Completion criterion. `.agents/state/i18n/scope.json` exists on disk with `detected_libraries`, `catalog_paths`, `in_scope_languages`, and `mode`.
+Completion criterion. `$I18N_RUN_DIR/scope.json` exists on disk with `detected_libraries`, `catalog_paths`, `in_scope_languages`, `in_scope_domains`, and `mode`.
 
-### Step 2. Progressive disclosure and domain module loading
+### Step 2. Domain audit and severity classification
 
-Consult only reference modules relevant to scoped domains:
+Load only the reference modules matching `in_scope_domains` from `## Reference quick routing`, then scan for hardcoded locale defects using BSD-compatible probes:
 
-| Domain | Reference module | Load condition |
-|---|---|---|
-| Language tags and locale negotiation | [references/intl-language.md](references/intl-language.md) | Always loaded. Defines tag vocabulary and negotiation. |
-| Dates, times, time zones, calendars | [references/intl-date-and-time-format.md](references/intl-date-and-time-format.md) | Timestamps rendered, parsed, or stored. |
-| Numbers, currencies, units | [references/intl-number-and-currency.md](references/intl-number-and-currency.md) | Money, counts, percentages, or measurements displayed. |
-| Bidirectional text and RTL layout | [references/intl-bidi.md](references/intl-bidi.md) | RTL language in scope or physical CSS directions found. |
-| Pluralization, gender, ICU messages | [references/intl-pluralization.md](references/intl-pluralization.md) | Strings interpolate counts or variables. |
-| Collation, sorting, comparison | [references/intl-collation-and-sorting.md](references/intl-collation-and-sorting.md) | Lists sorted, searched, or deduplicated. |
-| Unicode text processing | [references/intl-text-processing.md](references/intl-text-processing.md) | Strings truncated, sliced, or case-folded. |
-| Content, catalogs, assets | [references/intl-content-and-assets.md](references/intl-content-and-assets.md) | Always loaded. Governs catalog layouts and expansion. |
-| Localization testing and QA | [references/intl-testing-and-qa.md](references/intl-testing-and-qa.md) | Always loaded. Verifies pseudolocales and gates. |
-
-Completion criterion. Session context contains all relevant domain reference files based on user scope.
-
-### Step 3. Audit and severity classification
-
-Scan for locale-hardcoded patterns and catalog findings:
-
-```bash
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "toLocaleDateString\(\)|toLocaleString\(\)|new Date\(.*\)\.getDate\(\)" . | head -n 100
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "\.toUpperCase\(\)|\.toLowerCase\(\)" . | head -n 100
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "=== *1|=== *0|count *[<>=]+ *1|\$\{count\}" . | head -n 100
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "margin-left|margin-right|padding-left|padding-right|text-align:\s*(left|right)|left:|right:" . | head -n 100
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "\.sort\(\)|ORDER BY" . | head -n 100
+```zsh
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E 'toLocaleDateString\(\)|toLocaleString\(\)|new Date\(.*\)\.getDate\(\)' . | head -n 100
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E '\.toUpperCase\(\)|\.toLowerCase\(\)' . | head -n 100
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E '=== *1|=== *0|count *[<>=]+ *1|\$\{count\}' . | head -n 100
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E 'margin-left|margin-right|padding-left|padding-right|text-align:[[:space:]]*(left|right)|left:|right:' . | head -n 100
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E '\.sort\(\)|ORDER BY' . | head -n 100
 ```
 
-Classify each finding by impact:
+Classify findings as `Critical` (data corruption such as UTC wall-clock drift, `parseFloat` on localized numbers, or mid-grapheme slicing), `High` (broken grammar, `count === 1`, code-unit sorting, server-TZ dates), `Medium` (physical CSS, stitched sentences, fixed date formats), or `Low` (missing `lang` attributes or pseudolocale CI). Write `file.ext:line`, severity, rule ID, and remediation to `$I18N_RUN_DIR/audit-report.md`. Halt here in Audit mode.
 
-| Severity | Definition | Examples |
-|---|---|---|
-| Critical | Corrupts data or alters calculation values | Storing local wall-clock time as UTC instant, parsing localized currency with `parseFloat`, slicing strings across grapheme boundaries |
-| High | Visibly broken UI or grammar for target locale | Hardcoded `count === 1` plural checks, code-unit string sorting, unlocalized dates rendered in server timezone |
-| Medium | Prevents subsequent locale onboarding | Physical CSS margins and padding, concatenated sentence fragments, fixed date format strings |
-| Low | Completeness and polish gaps | Missing inline `lang` tags, absent pseudolocale testing builds in CI |
+Completion criterion. `$I18N_RUN_DIR/audit-report.md` exists on disk with `file.ext:line` citations and severity classifications; in Audit mode `git diff --name-only` reports zero modified repository files.
 
-Completion criterion. `.agents/state/i18n/audit-report.md` exists on disk with file locations, line numbers, defect categories, and planned remediation.
+### Step 3. Ordered implementation (`Implementation` mode only)
 
-When operating in Audit mode, output findings table and halt. Do not proceed to Step 4.
+Apply changes strictly in sequence across scoped domains:
 
-### Step 4. Ordered implementation
+1. Locale negotiation, storage, and boundary resolution.
+2. Catalog layout, key naming, and named interpolation parameters.
+3. String extraction replacing hardcoded UI copy.
+4. Explicit-locale date, time zone, currency, and unit formatters.
+5. ICU plural and gender messages using CLDR categories.
+6. CSS logical properties (`margin-inline-start`, `padding-inline-end`) and root `dir` attributes.
+7. Locale-aware `Intl.Collator` sorting and `Intl.Segmenter` grapheme operations.
+8. Pseudolocale test fixtures and CI lint checks.
 
-Execute changes in strict architectural sequence:
-1. Locale model. Define how locales are negotiated, stored, and resolved across boundaries.
-2. Catalog structure. Establish message files, keying conventions, and interpolation tokens.
-3. String extraction. Replace hardcoded copy with catalog keys and named parameters.
-4. Formatting. Replace ad-hoc date and number formatters with standard platform APIs or library formatters.
-5. Plurals and grammar. Convert count-dependent logic to ICU plural messages with CLDR categories.
-6. Layout and BiDi. Switch physical CSS properties to logical equivalents, and set `dir` attributes on root containers.
-7. Collation. Replace code-unit comparisons with locale-aware collator calls.
-8. Testing infrastructure. Add pseudolocale pipelines, lint rules, and matrix test fixtures.
+Completion criterion. Scoped defects in `$I18N_RUN_DIR/audit-report.md` are remediated in order and documented in `$I18N_RUN_DIR/implementation-log.md`.
 
-Completion criterion. Code modifications apply in sequence matching repository conventions without unused abstractions.
+### Step 4. Verification (`Implementation` mode only)
 
-### Step 5. Verification
+Resolve project build and test commands from lockfiles (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, `package-lock.json`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `composer.lock`), save them to `$I18N_RUN_DIR/verification-commands.txt`, execute them, and record raw output in `$I18N_RUN_DIR/verification.txt`. Confirm audited views render all in-scope locales without default-key fallbacks, zero un-scoped `toLocaleDateString()` or `count === 1` checks remain in scoped paths, and pseudolocale checks pass without overflow.
 
-Verify work against concrete criteria:
-1. Run project build and automated test commands. Detect package manager and test runner from lockfiles:
-
-| Lockfile | Build command | Test command |
-|---|---|---|
-| `pnpm-lock.yaml` | `pnpm run build` | `pnpm test` |
-| `yarn.lock` | `yarn build` | `yarn test` |
-| `bun.lockb` | `bun run build` | `bun test` |
-| `package-lock.json` | `npm run build` | `npm test` |
-| `poetry.lock` | (n/a) | `poetry run pytest` |
-| `uv.lock` | (n/a) | `uv run pytest` |
-| `Pipfile.lock` | (n/a) | `pipenv run pytest` |
-| `composer.lock` | `composer build` (or project script) | `vendor/bin/phpunit` |
-
-Record the resolved command in `.agents/state/i18n/verification-commands.txt` before running.
-2. Audited views render all in-scope locales without falling back to default language keys.
-3. User-facing paths contain zero raw `toLocaleDateString()` or `new Date().toString()` calls without explicit locale options.
-4. Numeric conditionals like `count === 1` are replaced with ICU plural syntax.
-5. String comparisons use `Intl.Collator` or case folding rather than raw `toLowerCase()`.
-6. Layouts employ CSS logical properties (`margin-inline-start`, `padding-inline-end`).
-7. Pseudolocale tests show zero unextracted raw strings and zero truncated containers.
-
-Completion criterion. Project build and test commands exit with code 0 and raw output is recorded in `.agents/state/i18n/verification.txt` with zero unresolved audit items.
+Completion criterion. Resolved build and test commands exit with status `0` and `$I18N_RUN_DIR/verification.txt` records passing output with zero unresolved scoped findings.
 
 ## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|---|
-| I18N-1 | Duplicate stack | Adds a new i18n library without checking repo | Colliding i18n architectures and duplicate keys | Audit dependencies first; extend existing tools |
-| I18N-2 | Hardcoded plural | Writes `count === 1 ? 'item' : 'items'` | Fails in languages with multiple plural forms | Use ICU `plural` with standard CLDR categories |
-| I18N-3 | Naive number parse | Uses `parseFloat(localizedNumber)` | German `1.234,56` parses as `1.234` | Use locale-aware numeric parsing or raw numeric storage |
-| I18N-4 | Unspecified locale | Calls formatters without passing resolved locale | Falls back to server OS locale in production | Pass explicit resolved locale to formatter |
-| I18N-5 | Floating instant | Stores local wall-clock time as a UTC instant | Daylight saving shifts alter timestamps by an hour | Store UTC instant with separate IANA timezone ID |
-| I18N-6 | Physical styles | Uses `margin-left` or `right: 0` for layouts | Layout fails to mirror in RTL locales | Use `margin-inline-start` and logical properties |
-| I18N-7 | Code-unit sort | Uses default `.sort()` on user-facing lists | Sorts accented and non-ASCII characters incorrectly | Use `Intl.Collator(locale).compare` |
-| I18N-8 | Sentence stitching | Concatenates phrases with `+` into sentences | Breaks under varying grammatical word orders | Use single message templates with named placeholders |
-| I18N-9 | Grapheme slicing | Uses `.substring()` across Unicode text | Corrupts surrogate pairs, emoji, and Indic scripts | Use `Intl.Segmenter` with grapheme granularity |
+| --- | --- | --- | --- | --- |
+| I18N-1 | Duplicate stack | Installs a second i18n library without auditing dependencies | Creates colliding catalogs and runtime bloat | Audit dependencies in Step 1 and extend existing libraries |
+| I18N-2 | Hardcoded plural | Uses `count === 1 ? 'item' : 'items'` conditionals | Breaks languages with zero, few, or many CLDR categories | Use ICU `plural` messages with CLDR categories |
+| I18N-3 | Naive number parse | Parses localized currency or decimals with `parseFloat` | Misreads `1.234,56` as `1.234` in comma-decimal locales | Use locale-aware parsers or store canonical numeric values |
+| I18N-4 | Unspecified locale | Calls formatters without passing an explicit resolved locale | Inherits server OS locale unpredictably in production | Pass explicit resolved BCP 47 locale and IANA time zone |
+| I18N-5 | Floating instant | Stores local wall-clock appointments as raw UTC instants | Shifts scheduled wall-clock times across DST rule changes | Store UTC instants with separate IANA time zone identifiers |
+| I18N-6 | Physical CSS directions | Uses `margin-left`, `padding-right`, or `text-align: left` | Fails to mirror layouts in RTL languages | Use logical CSS (`margin-inline-start`, `padding-inline-end`, `start`) |
+| I18N-7 | Code-unit sort | Calls bare `.sort()` on user-facing strings | Orders accented and non-ASCII strings by UTF-16 code units | Sort with `Intl.Collator(locale).compare` |
+| I18N-8 | Sentence stitching | Concatenates translated fragments via `+` or template strings | Breaks grammatical word order across languages | Author full sentence templates with named placeholders |
+| I18N-9 | Grapheme slicing | Truncates Unicode text via `.substring()` or `.slice()` | Splits surrogate pairs, ZWJ emoji, and Indic clusters | Segment text with `Intl.Segmenter` at grapheme granularity |
 
 ## Boundary isolation
 
-Apply internationalization changes strictly to user-facing strings, formatting calls, and layout directives:
-- Keep database column names, internal event payloads, API route identifiers, and configuration keys in their original canonical English or system format.
-- Protect code syntax, CLI commands, and test assertion primitives from translation or localized casing alterations.
+Confine edits strictly to user-facing copy, translation catalogs, formatting helpers, and layout styles. Never translate or alter database column names, internal event payloads, API route paths, config keys, CLI flags, or test assertion primitives.
 
 ## Quick audit checklist
 
-Review this table before completing internationalization changes:
-
 | Check | Passing condition |
-|---|---|
-| String extraction | User-facing copy loaded from catalogs, zero hardcoded UI strings |
-| Locale formatting | Date and number formatters pass explicit locale and time zone |
-| Plurals | Pluralization logic uses ICU syntax with CLDR categories |
-| Bidirectional layout | Layout uses CSS logical properties and root dir attributes |
-| Anti-patterns | Anti-pattern table adheres to 5-column schema with stable IDs |
-| Boundary isolation | System keys, column names, and APIs remain in canonical format |
+| --- | --- |
+| Scope and stack | `$I18N_RUN_DIR/scope.json` recorded existing tooling; zero duplicate libraries added |
+| String extraction | User-facing copy loaded from catalogs with named placeholders and zero stitching |
+| Formatting and plurals | Formatters pass explicit BCP 47 locale and IANA TZ; plurals use ICU CLDR syntax |
+| Layout and Unicode | CSS logical properties, `dir`/`lang` attributes, `Intl.Collator`, and `Intl.Segmenter` enforced |
+| Expansion and QA | Pseudolocale tests verify zero truncated containers and zero unextracted strings |
+| Verification exit | Build and test suite exit `0` with raw output saved to `$I18N_RUN_DIR/verification.txt` |

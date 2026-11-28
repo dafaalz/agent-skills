@@ -1,102 +1,63 @@
-### Text Overflow & Wrapping
+# Text overflow and expansion resilience
 
-**Long text handling**:
+CSS wrapping, flex/grid shrink bounds, and 30% to 40% container expansion rules across scripts.
+
+## Text overflow and wrapping
+
 ```css
 /* Single line with ellipsis */
-.truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Multi-line with clamp */
-.line-clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
+/* Multi-line clamp (allow growth for legal copy and errors) */
+.line-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Allow wrapping */
-.wrap {
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-  hyphens: auto;
-}
+.wrap { word-wrap: break-word; overflow-wrap: break-word; hyphens: auto; }
 ```
 
-**Flex/Grid overflow**:
+Flex and grid children require explicit zero minimum bounds so translated labels do not push layouts off-screen:
+
 ```css
-/* Prevent flex items from overflowing */
-.flex-item {
-  min-width: 0; /* Allow shrinking below content size */
-  overflow: hidden;
-}
-
-/* Prevent grid items from overflowing */
-.grid-item {
-  min-width: 0;
-  min-height: 0;
-}
+.flex-item { min-width: 0; overflow: hidden; }
+.grid-item { min-width: 0; min-height: 0; }
 ```
 
-**Responsive text sizing**:
-- Use `clamp()` for fluid typography
-- Set minimum readable sizes (16px body on mobile, the same floor the typography guidance sets; 14px only for genuinely secondary text. iOS Safari force-zooms focused inputs under 16px, which breaks form layouts)
-- Test text scaling (zoom to 200%)
-- Ensure containers expand with text
+Responsive sizing rules:
+- Use `clamp()` for fluid typography and verify scaling up to 200% zoom.
+- Maintain at least 16px body text on mobile so iOS Safari does not auto-zoom focused inputs (14px only for genuinely secondary labels).
+- Let buttons, badges, and table cells grow with content rather than fixing pixel widths.
 
-### Internationalization (i18n)
+## Internationalization (i18n) expansion and formatting
 
-**Text expansion**:
-- Add 30-40% space budget for translations
-- Use flexbox/grid that adapts to content
-- Test with longest language (usually German)
-- Avoid fixed widths on text containers
+Reserve 30% to 40% expansion margin for German and Finnish builds and avoid fixed container widths:
 
 ```jsx
-// ❌ Bad: Assumes short English text
+// Bad: Assumes short English text
 <button className="w-24">Submit</button>
 
-// ✅ Good: Adapts to content
+// Good: Adapts to content
 <button className="px-4 py-2">Submit</button>
 ```
 
-**RTL (Right-to-Left) support**:
-```css
-/* Use logical properties */
-margin-inline-start: 1rem; /* Not margin-left */
-padding-inline: 1rem; /* Not padding-left/right */
-border-inline-end: 1px solid; /* Not border-right */
+Use CSS logical properties and UTF-8 across CJK, Cyrillic, Arabic, and multi-byte emoji inputs:
 
-/* Or use dir attribute */
+```css
+margin-inline-start: 1rem;
+padding-inline: 1rem;
+border-inline-end: 1px solid;
 [dir="rtl"] .arrow { transform: scaleX(-1); }
 ```
 
-**Character set support**:
-- Use UTF-8 encoding everywhere
-- Test with Chinese/Japanese/Korean (CJK) characters
-- Test with emoji (they can be 2-4 bytes)
-- Handle different scripts (Latin, Cyrillic, Arabic, etc.)
+Always pair explicit `Intl` formatters and ICU message catalogs instead of English string interpolation:
 
-**Date/Time formatting**:
 ```javascript
-// ✅ Use Intl API for proper formatting
-new Intl.DateTimeFormat('en-US').format(date); // 1/15/2024
-new Intl.DateTimeFormat('de-DE').format(date); // 15.1.2024
+new Intl.DateTimeFormat('en-US').format(date);
+new Intl.DateTimeFormat('de-DE').format(date);
+new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(1234.56);
 
-new Intl.NumberFormat('en-US', { 
-  style: 'currency', 
-  currency: 'USD' 
-}).format(1234.56); // $1,234.56
-```
-
-**Pluralization**:
-```javascript
-// ❌ Bad: Assumes English pluralization
+// Bad: Assumes English pluralization
 `${count} item${count !== 1 ? 's' : ''}`
 
-// ✅ Good: Use proper i18n library
-t('items', { count }) // Handles complex plural rules
+// Good: Uses ICU plural catalog
+t('items', { count })
 ```
-
