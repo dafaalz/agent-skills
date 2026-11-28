@@ -1,138 +1,120 @@
 ---
 name: schema-migration
-description: Use when authoring, reviewing, testing, or executing database schema migrations, column renames, type conversions, table splits, or backfills. Don't use for raw application query optimization (use systematic-debugging or inspect query plans directly), static mock data seeding (use testing-patterns), or schema-less document modeling (use codebase-design).
+description: Use when authoring, reviewing, testing, or executing database schema migrations, column renames, type conversions, table splits, or batched backfills. Don't use for application query debugging (use systematic-debugging), static test fixtures (use testing-patterns), or document modeling (use codebase-design).
 ---
 
 # Schema migration
 
-Design, test, and execute zero-downtime relational database schema migrations. Enforce the four-gate zero-downtime contract across destructive DDL audits, dual-compatibility expand-contract phases, batched backfills, and reversibility rehearsals.
+Design, rehearse, and execute zero-downtime relational schema migrations across destructive DDL audits, dual-compatibility expand-contract phases, batched backfills, and up-down-up reversibility verification.
 
 <HARD-GATE>
-Write-Target Boundary. Write only to migration directories (`database/migrations/`, `prisma/migrations/`, `src/db/migrations/`) and `.agents/state/schema-migration/`. Do not execute migration or backfill commands against non-local databases without explicit user approval recorded in `.agents/state/schema-migration/apply-approval.md` naming the target host and database. Refuse any command whose resolved connection string is not `localhost`, `127.0.0.1`, or a container-local host.
+Write-Target Boundary. Declare `MIG_RUN_ID` before Step 1 and store run artifacts under `$MIG_RUN_DIR` (defaulting to `.agents/state/schema-migration/$MIG_RUN_ID`). Write migration code only inside repository migration directories (`database/migrations/`, `prisma/migrations/`, `src/db/migrations/`). Refuse any migration or backfill command targeting a host other than `localhost`, `127.0.0.1`, or a container-local host unless explicit per-run user approval naming target host and database is recorded in `$MIG_RUN_DIR/apply-approval.md`.
 </HARD-GATE>
 
 ## Modes
 
-Select the execution mode before starting Step 1:
-- Plan and Author mode (default). Inspect database engine and schema, author decoupled expand and contract migration files, configure lock timeouts, and write backfill scripts.
-- Audit and Rehearsal mode. Review proposed migration files against lock hazards, simulate migrations on shadow databases, measure lock acquisition durations, and verify reversible rollbacks.
+Declare the operating mode before Step 1:
+- **Plan and Author mode (default).** Execute Steps 1 through 4 to inspect schema volume, plan expand-contract phases, author lock-bounded migrations plus batched backfills, and rehearse up-down-up locally.
+- **Audit and Rehearsal mode.** Inspect proposed migration files read-only for lock hazards, simulate them on a local shadow database, and record verification results under `$MIG_RUN_DIR`.
+
+## Reference quick routing
+
+| Migration concern | Reference module | Load trigger |
+|---|---|---|
+| Multi-phase lifecycle | [references/expand-contract.md](references/expand-contract.md) | Load in Step 2 to split renames, type changes, and contractions across releases |
+| Locks and online DDL | [references/lock-timeouts-and-ddl.md](references/lock-timeouts-and-ddl.md) | Load in Step 3 for per-engine timeout syntax, concurrent indexes, and `NOT VALID` FKs |
+| Batched backfills | [references/batched-backfills.md](references/batched-backfills.md) | Load in Step 3 when backfilling historic rows by primary-key chunks with throttling |
 
 ## The four-gate zero-downtime contract
 
-Every schema evolution must satisfy four verification gates:
-1. Destructive DDL gate. Zero unbounded table rewrites, zero exclusive locks without timeouts, and zero direct `NOT NULL` constraints on existing tables.
-2. Dual-compatibility gate. Old application code versions and new application code versions can read and write simultaneously during the transition phase.
-3. Batched backfill gate. Historic records migrated in chunked batches by primary key with sleep throttling and checkpoint tracking.
-4. Up-down-up reversibility gate. Migration applies cleanly forward, rolls back cleanly backward, and reapplies forward in test environments with zero orphaned artifacts.
-
-## Reference modules
-
-Load reference files on demand based on migration scope:
-
-| Concern | Reference file |
-|---|---|
-| Multi-phase lifecycle | [references/expand-contract.md](references/expand-contract.md) |
-| Locks and online DDL | [references/lock-timeouts-and-ddl.md](references/lock-timeouts-and-ddl.md) |
-| Batched backfills | [references/batched-backfills.md](references/batched-backfills.md) |
+1. **Destructive DDL gate.** Zero unbounded table rewrites, zero exclusive locks without timeouts, and zero direct `NOT NULL` additions on populated tables.
+2. **Dual-compatibility gate.** Old and new application versions read and write simultaneously throughout transition phases.
+3. **Batched backfill gate.** Historic rows update in primary-key chunks with sleep throttling and resume checkpoints.
+4. **Up-down-up reversibility gate.** Forward apply, rollback, and forward re-apply succeed cleanly in local rehearsal with zero orphaned objects.
 
 ## Workflow
 
-Follow these four steps in sequence.
+Bind run-scoped state paths once before Step 1 and reuse `MIG_RUN_ID` across all steps:
+
+```zsh
+MIG_RUN_ID="${MIG_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+MIG_RUN_DIR="${MIG_RUN_DIR:-.agents/state/schema-migration/$MIG_RUN_ID}"
+mkdir -p "$MIG_RUN_DIR"
+```
 
 ### Step 1. Engine and schema reconnaissance
 
-Inspect target database engine, version, active table volume, and existing migration state:
-- Identify database platform and engine version (such as PostgreSQL 14+, MySQL 8.0+, SQLite).
-- Check current migration toolchain (such as Knex, Prisma, Flyway, Liquibase, Django, Laravel, or raw SQL).
-- Inspect table row counts and index footprint using the query for the engine detected above:
-  * PostgreSQL:
-    ```sql
-    SELECT relname, n_live_tup FROM pg_stat_user_tables WHERE relname = 'target_table';
-    ```
-  * MySQL 8.0+:
-    ```sql
-    SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.TABLES
-    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_table';
-    ```
-  * SQLite:
-    ```sql
-    SELECT COUNT(*) FROM target_table;
-    ```
-  * Record the observed count and the query used in `.agents/state/schema-migration/recon.json` under `row_count_query` and `row_count`.
-- Classify proposed change into additive, backfill, cutover, or destructive contraction.
+Detect database engine, version, migration toolchain, index footprint, and table volume using the matching engine query:
 
-Completion criterion. `.agents/state/schema-migration/recon.json` exists on disk with `engine`, `engine_version`, `row_count`, `index_count`, `migration_toolchain`, and `change_class`.
+| Engine | Row-count reconnaissance query |
+| --- | --- |
+| PostgreSQL 14+ | `SELECT relname, n_live_tup FROM pg_stat_user_tables WHERE relname = 'target_table';` |
+| MySQL 8.0+ | `SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_table';` |
+| SQLite | `SELECT COUNT(*) FROM target_table;` |
+
+Classify the change (`additive`, `backfill`, `cutover`, or `contraction`) and write `engine`, `engine_version`, `row_count_query`, `row_count`, `index_count`, `migration_toolchain`, and `change_class` to `$MIG_RUN_DIR/recon.json`.
+
+Completion criterion. `$MIG_RUN_DIR/recon.json` exists on disk with `engine`, `engine_version`, `row_count_query`, `row_count`, `index_count`, `migration_toolchain`, and `change_class`.
 
 ### Step 2. Expand and contract phase planning
 
-Map requested structural changes to the five-phase expand-contract pattern:
-- Consult `references/expand-contract.md` to split changes across separate deployments.
-- For column renames or type conversions, design new column alongside old column; never alter existing columns in place.
-- Plan dual-writing in application service layer or database triggers.
-- Plan asynchronous worker backfill for existing rows.
-- Define application read cutover toggle.
-- Schedule final contraction migration dropping deprecated structures for a separate subsequent release.
+Map structural changes onto decoupled deployments per `references/expand-contract.md`. Add new columns alongside legacy columns rather than altering live columns in place; plan dual-writes, asynchronous backfills, read cutover toggles, and a separate future contraction release. Write `$MIG_RUN_DIR/phase-plan.md` containing headings `## Expand`, `## Dual-write`, `## Backfill`, `## Cutover`, and `## Contract`, each bound to a release tag or migration path.
 
-Completion criterion. `.agents/state/schema-migration/phase-plan.md` exists on disk with five headings: `## Expand`, `## Dual-write`, `## Backfill`, `## Cutover`, `## Contract`, each mapped to a specific release tag or file path.
+Completion criterion. `$MIG_RUN_DIR/phase-plan.md` exists on disk with all five required phase headings mapped to release tags or file paths.
 
 ### Step 3. Author migration scripts and lock controls
 
-Write deterministic migration scripts with mandatory lock safeguards:
-- Set session-level lock timeouts before running DDL commands. Use the syntax for the engine detected in Step 1:
-  * PostgreSQL: `SET lock_timeout = '2s'; SET statement_timeout = '10s';`
-  * MySQL 8.0+: `SET SESSION lock_wait_timeout = 2; SET SESSION innodb_lock_wait_timeout = 2;`
-  * SQLite: no session lock timeout applies. Use `PRAGMA busy_timeout = 2000;` and note that SQLite serializes writers; treat DDL as exclusive and schedule offline.
-  * Consult `references/lock-timeouts-and-ddl.md` for the full per-engine matrix.
-- Add indexes concurrently without blocking writes (`CREATE INDEX CONCURRENTLY` in PostgreSQL, `ALGORITHM=INPLACE, LOCK=NONE` in MySQL).
-- Add foreign keys as `NOT VALID` first, then run asynchronous validation in a separate step.
-- Write batched backfill scripts using chunked primary keys (`id > last_seen_id LIMIT 1000`) and throttling. Consult `references/batched-backfills.md`.
-- Provide paired down-migration script restoring previous schema state.
+Write paired up/down migration files with mandatory per-engine lock guards (`references/lock-timeouts-and-ddl.md`):
 
-Completion criterion. Migration files exist on disk with paired `_up.sql` and `_down.sql` (or framework equivalents). `grep -n "lock_timeout\|lock_wait_timeout\|busy_timeout" <up-migration-file>` returns at least one match for the engine detected in Step 1.
+| Engine | Mandatory session timeout guard | Online index / FK pattern |
+| --- | --- | --- |
+| PostgreSQL 14+ | `SET lock_timeout = '2s'; SET statement_timeout = '10s';` | `CREATE INDEX CONCURRENTLY`; FK `NOT VALID` then `VALIDATE CONSTRAINT` |
+| MySQL 8.0+ | `SET SESSION lock_wait_timeout = 2; SET SESSION innodb_lock_wait_timeout = 2;` | `ALGORITHM=INPLACE, LOCK=NONE` |
+| SQLite | `PRAGMA busy_timeout = 2000;` | Serialized writer; treat DDL as exclusive and schedule offline |
 
-### Step 4. Rehearsal and reversibility verification
+Write batched backfills chunked by indexed primary key (`id > last_seen_id LIMIT 1000`) per `references/batched-backfills.md`.
 
-Rehearse migration on local test database or shadow container before staging deployment:
-1. Baseline verification. Run existing test suite against current schema.
-2. Forward migration test. Resolve the migration command for the toolchain detected in Step 1. Do not use `||` fallback chains; a non-zero exit from the resolved command is a hard failure. Run only the command for the detected toolchain:
-   * Prisma: `npx prisma migrate deploy`
-   * Knex: `npx knex migrate:latest`
-   * Flyway: `flyway migrate`
-   * Liquibase: `liquibase update`
-   * Django: `python manage.py migrate`
-   * Laravel: `php artisan migrate --force`
-   * Raw SQL: `psql -v ON_ERROR_STOP=1 -f <file>` or the engine equivalent with stop-on-error enabled
+Completion criterion. Paired up and down migration files exist on disk, and `grep -nE 'lock_timeout|lock_wait_timeout|busy_timeout' <up-migration-file>` exits with status `0`.
 
-   Run the resolved command exactly once. If it exits non-zero, record the exact command and exit code in `.agents/state/schema-migration/rehearsal-failure.json` and stop. Do not attempt the next toolchain command.
-3. Reversibility test. Execute rollback script (`down`) and confirm database returns to baseline state without residual constraints or invalid indexes.
-4. Reapplication test. Re-apply forward migration script (`up`) to confirm idempotent execution.
-5. Lock duration check. Confirm DDL execution completes within configured lock timeout budget.
+### Step 4. Local up-down-up rehearsal
 
-Completion criterion. Migration executes forward, rolls back backward, and reapplies forward in test database with zero failures and zero unhandled lock timeouts.
+Execute baseline tests, forward migration, rollback (`down`), and forward re-application (`up`) against a local test or shadow database using the single command matching `migration_toolchain` from `$MIG_RUN_DIR/recon.json` without `||` fallback chains:
 
-## Common migration hazards
+| Toolchain | Forward migration command |
+| --- | --- |
+| Prisma | `npx prisma migrate deploy` |
+| Knex | `npx knex migrate:latest` |
+| Flyway | `flyway migrate` |
+| Liquibase | `liquibase update` |
+| Django | `python manage.py migrate` |
+| Laravel | `php artisan migrate --force` |
+| Raw SQL | `psql -v ON_ERROR_STOP=1 -f <file>` (or engine stop-on-error equivalent) |
 
-| Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|
-| Unindexed foreign key | Foreign key column without an index on the referencing side | Parent row deletion acquires a table-wide lock cascade | Create the index concurrently before adding the foreign key |
-| Adding column with non-constant default | `ALTER TABLE ... ADD COLUMN ... DEFAULT now()` on old engines | Full table rewrite under an exclusive lock blocks all writes | Add the column nullable, backfill in batches, then apply the default |
-| In-place type change | `ALTER COLUMN ... TYPE ...` on a live table | Long exclusive table lock and full table rewrite | Create new column, dual-write, backfill, cut over, drop old |
-| Missing lock timeout | DDL executed without a session lock timeout | DDL queues behind reads and blocks all subsequent queries | Set the per-engine lock timeout from Step 3 before running DDL |
-| Atomic column rename | `ALTER TABLE ... RENAME COLUMN` in a single release | Breaks active application instances expecting the old name | Split across expand-contract releases; run in Step 2 plan |
+On any non-zero exit, write the exact command and exit code to `$MIG_RUN_DIR/rehearsal-failure.json` and halt immediately without trying another toolchain. On success, record up-down-up results and lock durations in `$MIG_RUN_DIR/rehearsal-pass.json`.
+
+Completion criterion. Forward apply, rollback, and forward re-apply all exit with status `0` within configured lock timeouts and `$MIG_RUN_DIR/rehearsal-pass.json` exists on disk.
+
+## Anti-patterns
+
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| MIG-1 | Unindexed foreign key | Adds a foreign key without indexing the referencing column | Parent deletes trigger table-wide lock cascades | Create the referencing index concurrently before adding the FK |
+| MIG-2 | Non-constant column default | Runs `ADD COLUMN ... DEFAULT now()` on legacy engines | Triggers exclusive table rewrite blocking all writes | Add column nullable, backfill in batches, then attach default |
+| MIG-3 | In-place column type change | Runs `ALTER COLUMN ... TYPE ...` on a populated live table | Acquires long exclusive locks and rewrites the table | Add new column, dual-write, backfill, cut over, drop old |
+| MIG-4 | Missing session lock timeout | Executes DDL without setting a session lock timeout | DDL queues behind reads and blocks all subsequent queries | Declare per-engine timeout (`lock_timeout` / `lock_wait_timeout`) first |
+| MIG-5 | Single-release column rename | Runs `RENAME COLUMN` inside one deployment | Breaks running app instances querying the legacy column name | Split across Step 2 expand-contract deployments |
+| MIG-6 | Unapproved remote apply | Executes migrations against staging or production without sign-off | Risks irreversible production schema corruption | Confine rehearsal locally or require `$MIG_RUN_DIR/apply-approval.md` |
 
 ## Boundary isolation
 
-Design and audit database migrations, DDL statements, and backfill scripts only. Do not rewrite frontend UI components, modify application business logic, or generate artificial seed data during migration authoring.
+Author and audit relational DDL, migration files, and backfill scripts exclusively. Never alter frontend components, unrelated application logic, or static test seed fixtures during migration work.
 
 ## Quick audit checklist
 
-Run this check before approving any database migration:
-
 | Check | Passing condition |
-|---|---|
-| Lock timeout | Session `lock_timeout` declared before DDL statements |
-| Online indexing | Indexes created concurrently without blocking concurrent writes |
-| Expand-contract | Destructive changes split across distinct expand and contract steps |
+| --- | --- |
+| Host boundary | Rehearsal ran strictly against local host or container; remote runs have `$MIG_RUN_DIR/apply-approval.md` |
+| Lock safeguards | `grep -nE 'lock_timeout|lock_wait_timeout|busy_timeout'` passes on up-migration |
+| Online DDL and phases | Concurrent indexes, `NOT VALID` FKs, and 5-heading `$MIG_RUN_DIR/phase-plan.md` present |
 | Batched backfill | Historic updates chunked by indexed primary key with throttling |
-| Reversibility | Script verified forward, backward, and forward in test container |
-| Down script | Complete, matching rollback logic provided for every migration step |
+| Up-down-up proof | `$MIG_RUN_DIR/rehearsal-pass.json` confirms forward, rollback, and re-apply exit `0` |
