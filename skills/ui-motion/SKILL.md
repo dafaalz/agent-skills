@@ -8,14 +8,14 @@ description: Use when designing, implementing, or auditing CSS transitions, @sta
 Design, implement, and audit compositor-accelerated interface and editorial motion with deterministic timing, interruptible physics, and reduced-motion state preservation.
 
 <HARD-GATE>
-Write-Target Boundary. Declare `UIM_RUN_ID` (alphanumeric and dashes) before Step 1. Store all run artifacts under `.agents/state/ui-motion/${UIM_RUN_ID}/` via atomic temp-file rename (`gate.json`, `audit-findings.md`). In Author mode, write only to component stylesheets, motion tokens, animation hooks, and motion JSX attributes (`data-motion*`, `data-revealed`, `data-direction`, `style`, `ref`, pointer/transition handlers, `isNew`, `aria-label`, `aria-hidden`) in user-targeted files, plus `.agents/state/ui-motion/${UIM_RUN_ID}/gate.json`. In Audit mode, write only to `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/superpowers/plans/ui-motion-${UIM_RUN_ID}-plan.md`, never touching application source files. Before overwriting pre-existing `prefers-reduced-motion` blocks, write `"reduced_motion_confirm": "pending"` to `gate.json` and halt for user approval.
+Write-Target Boundary. Declare `UIM_RUN_ID` (alphanumeric and dashes) before Step 1. Store all run artifacts under `.agents/state/ui-motion/${UIM_RUN_ID}/` via atomic temp-file rename (`gate.json`, `audit-findings.md`). In Author mode, write only to component stylesheets, motion tokens, animation hooks, and motion JSX attributes (`data-motion*`, `data-revealed`, `data-direction`, `style`, `ref`, pointer/transition handlers, `isNew`, `aria-label`, `aria-hidden`) in user-targeted files, plus `.agents/state/ui-motion/${UIM_RUN_ID}/gate.json`. In Audit mode, write only to `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/plans/ui-motion-${UIM_RUN_ID}-plan.md`, never touching application source files. Before overwriting pre-existing `prefers-reduced-motion` blocks, write `"reduced_motion_confirm": "pending"` to `gate.json` and halt for user approval.
 </HARD-GATE>
 
 ## Modes
 
 Declare the active operating mode before executing Step 1:
 - `author` (default). Execute Steps 1 through 6 sequentially (skipping Steps 2 through 4 when Step 1 marks `"eligible": false`) to produce motion styles, hooks, and attribute bindings.
-- `audit`. Execute Steps 1 through 6 in non-mutating inspection mode, record findings in `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/superpowers/plans/ui-motion-${UIM_RUN_ID}-plan.md`, and halt without writing `gate.json` or mutating source files.
+- `audit`. Execute Steps 1 through 6 in non-mutating inspection mode, record findings in `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/plans/ui-motion-${UIM_RUN_ID}-plan.md`, and halt without writing `gate.json` or mutating source files.
 
 ## Reference routing (strict 1-file load budget, max 180 lines per module)
 
@@ -50,7 +50,7 @@ Declare the active operating mode before executing Step 1:
 <!-- rule-id: UIM-INV-10 -->
 - **INV-10 Zero-reflow counters and scroll lock.** Apply `font-variant-numeric: tabular-nums` to animated numbers and `scrollbar-gutter: stable` on `:root`.
 <!-- rule-id: UIM-INV-11 -->
-- **INV-11 Anchored form-shell stillness.** Never apply `active:scale-*` or geometric transforms to form control shells that anchor overlays (select, combobox, datepicker triggers). Restrict dropdown feedback to interior chevron `transition-transform` (`motion-reduce:transition-none`) and non-layout `border-color` or `background-color` transitions.
+- **INV-11 Anchored form-shell stillness.** Never apply `active:scale-*` or geometric transforms to form control shells that anchor overlays (select, combobox, datepicker triggers) or track boundaries (switch, slider). Restrict tactile press feedback to interior elements (chevron rotation, switch thumb horizontal stretching with directional origin) and non-layout `border-color`, `background-color`, or `box-shadow` transitions (`motion-reduce:transition-none`).
 
 ## The build sequence
 
@@ -70,7 +70,7 @@ Classify interaction frequency and sanctioned purpose (`feedback`, `spatial-cons
 
 When disqualified, record `"eligible": false`, `"max_duration_ms": 0`, and `"primitive": "none"`, emit `0ms` static markup with synchronous focus handling, skip Steps 2 through 4, and proceed directly to Step 5.
 
-Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author "${UIM_RUN_ID}"` exits with status 0 for disqualified utility gates or `grep -En 'frequency_tier' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
+Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}"` exits with status 0 for disqualified utility gates or `grep -En 'frequency_tier' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
 
 ### Step 2. Tool selection
 
@@ -95,7 +95,7 @@ Completion criterion. `python3 -c 'import json,pathlib; d=json.loads(pathlib.Pat
 - **Origin, spotlight isolation, and hover gating.** Anchor popovers with `transform-origin: var(--transform-origin, center)`. Measure magnetic pull (`<= 8px` clamp) on a stationary outer wrapper (`ResizeObserver` + passive `scroll`, zero reads in `pointermove`). Register spotlight `--sx`/`--sy` via `@property` with `inherits: false` and translate a `2 * radius` radial layer. Wrap `:hover` in `@media (hover: hover) and (pointer: fine)` and apply `:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.97); }` with `touch-action: manipulation`.
 - **Exit watchdog and View Transitions.** Gate DOM unmount on `transitionend` (`e.target === e.currentTarget`), `transitioncancel`, and a `duration + 34ms` watchdog. Set `::view-transition { pointer-events: none; }`, lock `width: 100%; height: 100%; object-fit: cover;` on `::view-transition-old(*), ::view-transition-new(*)`, catch `transition.ready.catch(() => {})`, call `skipTransition()` on overlap, and clear `view-transition-name` in `finally`.
 
-Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'Compositor|will-change|layout' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
+Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'Compositor|will-change|layout' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
 
 ### Step 4. Easing curves, stagger ceilings, and ProMotion synchronization
 
@@ -123,7 +123,7 @@ Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author 
 - Filter gesture velocity over a `40ms` ring buffer, zero after `45ms` idle, clamp to `[-3500, 3500]` px/s, project snap detents via `projected = offset + velocity * 0.12`, damp boundary overscroll with `dim * (1 - 1 / ((Math.abs(overscroll) * 0.55) / dim + 1))`, and release capture on `pointerup`, `pointercancel`, and `lostpointercapture`.
 - For spring/physics `rAF` loops, clamp `dt = Math.min((now - prev) / 1000, 0.032)`, integrate via semi-implicit Euler in fixed `1 / 240` second accumulator steps, and cancel `rAF` once settled.
 
-Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'easing|spring|stagger' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
+Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'easing|spring|stagger' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
 
 ### Step 5. Accessibility, split-text parity, and SSR hydration
 
@@ -166,14 +166,14 @@ Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author 
 - Scope `transform: none !important` strictly inside `[data-motion-editorial]` so structural centering transforms remain intact.
 - Call `.focus({ preventScroll: true })` synchronously inside the user-activation event on open (with `inert` on background content), and restore focus to the invoking trigger on close.
 
-Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'prefers-reduced-motion|vestibular|focus' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
+Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `grep -En 'prefers-reduced-motion|vestibular|focus' .agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` exits with status 0 in Audit mode.
 
 ### Step 6. Final verification and mode exit
 
 - In Author mode, run Step 1 and Step 5 checks unconditionally, plus Steps 2 through 4 checks when `"eligible": true` in `gate.json`.
-- In Audit mode, confirm `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/superpowers/plans/ui-motion-${UIM_RUN_ID}-plan.md` exist with non-zero byte size and halt without mutating source files.
+- In Audit mode, confirm `.agents/state/ui-motion/${UIM_RUN_ID}/audit-findings.md` and `docs/plans/ui-motion-${UIM_RUN_ID}-plan.md` exist with non-zero byte size and halt without mutating source files.
 
-Completion criterion. `python3 skills/ui-motion/scripts/verify_motion.py author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `python3 skills/ui-motion/scripts/verify_motion.py audit "${UIM_RUN_ID}" docs/superpowers/plans/ui-motion-${UIM_RUN_ID}-plan.md` exits with status 0 in Audit mode.
+Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}" <target-files>` exits with status 0 in Author mode, or `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" audit "${UIM_RUN_ID}" docs/plans/ui-motion-${UIM_RUN_ID}-plan.md` exits with status 0 in Audit mode.
 
 ## Boundary isolation
 
@@ -224,4 +224,4 @@ All edits obey the `<HARD-GATE>` Write-Target Boundary at the top of this file. 
 | Landing and FLIP craft | LCP `<h1>` visible at frame zero, sub-linear stagger cap, sampled inverse FLIP scale, cached wrapper rect |
 | Reduced motion | `animation-timeline: auto !important`, zeroed delay and duration, scoped `[data-motion-editorial]` reset |
 | Physics stability | Clamped `dt <= 0.032s`, `1 / 240` second accumulator steps, `pointercancel` cleanup, `0.12s` projection |
-| Verification exit | `skills/ui-motion/scripts/verify_motion.py` exits 0 on designated run artifacts |
+| Verification exit | `"${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py"` exits 0 on designated run artifacts |

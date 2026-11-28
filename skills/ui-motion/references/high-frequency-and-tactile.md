@@ -59,6 +59,27 @@ export function DropdownTrigger({ isOpen, label }: { isOpen: boolean; label: str
 }
 ```
 
+### 3.1. Tactile toggle switch and slider thumb dynamics
+
+While outer form control shells and switch tracks must remain geometrically stationary (`active:scale-*` banned per `INV-11`), interior thumb indicators must provide dynamic tactile press and hold feedback rather than remaining static rigid circles:
+
+1. **Active hold capsule stretching.** When pressed and held (`group-active/switch:`), stretch the thumb horizontally (`scale-x-[1.22]`) and compress slightly vertically (`scale-y-[0.94]`).
+2. **Directional transform anchoring.** Anchor unchecked thumbs to `origin-left` (`rtl:origin-right`) so they expand forward into the track without clipping the outer boundary. Anchor checked thumbs to `origin-right` (`rtl:origin-left`) so they expand backward into the track.
+3. **Mechanical spring overshoot.** Use snappy spring curves (`cubic-bezier(0.34, 1.4, 0.64, 1)`) with `200ms` duration instead of flat exponential eases, producing an authentic settling overshoot of approximately 10% when released.
+4. **Fluid track blooming.** Pair thumb travel with a `200ms` track background color transition (`cubic-bezier(0.16, 1, 0.3, 1)`) and subtle press depth (`group-active/switch:data-[state=checked]:bg-primary/95`).
+5. **Vestibular safety.** Neutralize all transform deformation under reduced motion (`motion-reduce:transition-none motion-reduce:transform-none`).
+
+```tsx
+// Compliant tactile switch with interior thumb morphing
+export const switchVariants = cva(
+  "group/switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-[background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=checked]:bg-primary data-[state=unchecked]:bg-input group-active/switch:data-[state=checked]:bg-primary/95 motion-reduce:transition-none"
+);
+
+export const switchThumbVariants = cva(
+  "pointer-events-none block size-5 rounded-full bg-background shadow-xs transition-[transform,scale,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] data-[state=unchecked]:translate-x-0 data-[state=unchecked]:origin-left rtl:data-[state=unchecked]:origin-right data-[state=checked]:origin-right rtl:data-[state=checked]:origin-left data-[state=checked]:translate-x-5 rtl:data-[state=checked]:-translate-x-5 group-active/switch:scale-x-[1.22] group-active/switch:scale-y-[0.94] group-active/switch:shadow-sm motion-reduce:transition-none motion-reduce:transform-none"
+);
+```
+
 ## 4. Pointer ergonomics, hover gating, and haptics
 
 - **Hover isolation.** Wrap all `:hover` transforms in `@media (hover: hover) and (pointer: fine)` to prevent stuck hover states on touch taps.

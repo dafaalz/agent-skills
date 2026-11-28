@@ -268,6 +268,30 @@ export function SelectTrigger() {
             f"neg_inv11 failed to catch INV-11: {errs6}"
         )
 
+        # 7. Default audit plan path resolution via CLI entrypoint
+        import contextlib
+        import io
+        import os
+
+        prev_cwd = pathlib.Path.cwd()
+        try:
+            os.chdir(t_dir)
+            def_run = "self-test-default"
+            def_state = t_dir / ".agents" / "state" / "ui-motion" / def_run
+            def_state.mkdir(parents=True)
+            (def_state / "audit-findings.md").write_text(
+                "# Audit findings\n- frequency_tier: frequent-micro\n- primitive: css-transition\n- prefers-reduced-motion: verified\n",
+                encoding="utf-8",
+            )
+            with contextlib.redirect_stderr(io.StringIO()):
+                assert main(["verify_motion.py", "audit", def_run]) == 1, "missing docs/plans artifact should fail"
+            def_plan = t_dir / "docs" / "plans" / f"ui-motion-{def_run}-plan.md"
+            def_plan.parent.mkdir(parents=True)
+            def_plan.write_text("# Plan\nAction.\n", encoding="utf-8")
+            assert main(["verify_motion.py", "audit", def_run]) == 0, "valid default docs/plans artifact should pass"
+        finally:
+            os.chdir(prev_cwd)
+
     print("SELF_TEST_PASS=1")
     return 0
 
@@ -287,7 +311,7 @@ def main(argv: list[str]) -> int:
         targets = [pathlib.Path(x) for x in argv[3:]]
         errs = check_author(run_dir, targets)
     else:
-        plan_path = pathlib.Path(argv[3]) if len(argv) > 3 else pathlib.Path(f"docs/superpowers/plans/ui-motion-{run_id}-plan.md")
+        plan_path = pathlib.Path(argv[3]) if len(argv) > 3 else pathlib.Path(f"docs/plans/ui-motion-{run_id}-plan.md")
         errs = check_audit(run_dir, plan_path)
 
     for e in errs:
