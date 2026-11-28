@@ -12,7 +12,7 @@ Write-Target Boundary. Read verification command output and git state only. Writ
 
 When reporting file content in the response, run `shasum -a 256 <path>` first, include the hash and the path adjacent to the pasted content, and paste the file content verbatim from `cat <path>`. Regenerated, paraphrased, or summarized file content without the hash and without the literal `cat` output is treated as unverified. The user or a reviewer can rerun `shasum -a 256 <path>` to confirm the paste matches the disk.
 
-Do not modify any file under `skills/review-a-skill/scripts/`, `skills/*/tests/`, or any file whose path matches `*/lint*.py`, `*/validate*.sh`, or `*/test_runner*.py` in the same commit, pull request, or agent turn as a skill patch. Validator changes require: (a) a commit whose subject ends with `[validator]`, (b) three self-test fixtures in `skills/review-a-skill/scripts/fixtures/lint/<pattern>-{positive,negative,edge}.<ext>`, (c) `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` passing, (d) `shasum -a 256` of the previous and new linter recorded in the commit message. If any of (a)-(d) is missing, the commit is treated as a validator-and-skill co-mutation and rejected.
+Do not modify any file under `skills/review-a-skill/scripts/`, `skills/*/tests/`, or any file whose path matches `*/lint*.py`, `*/validate*.sh`, or `*/test_runner*.py` in the same commit, pull request, or agent turn as a skill patch. Validator changes require four conditions, (a) a commit whose subject ends with `[validator]`, (b) three self-test fixtures in `skills/review-a-skill/scripts/fixtures/lint/<pattern>-{positive,negative,edge}.<ext>`, (c) `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` passing, and (d) `shasum -a 256` of the previous and new linter recorded in the commit message. If any of (a)-(d) is missing, the commit is treated as a validator-and-skill co-mutation and rejected.
 
 Validator independence requires the pre-commit hook to be wired into git. Before any skill patch, confirm:
 `git config --get core.hooksPath | grep -q 'skills/review-a-skill/scripts'`
@@ -24,6 +24,13 @@ If unconfigured, run `git config core.hooksPath "$(pwd)/skills/review-a-skill/sc
 Select a verification mode before Step 1:
 - Scoped turn verification (default). Run Steps 1 through 6 to verify the specific command output and echo receipt for the current task before responding to the user.
 - Pre-release gate. Run Steps 1 through 10 in full, including adversarial falsification, git safety, scoped linting, and performance gates before committing or submitting a pull request.
+
+## Reference quick routing
+
+| Target scope | Resource file | Load trigger |
+| --- | --- | --- |
+| Trusted receipt executor | `scripts/run_receipt.py` | Execute in Steps 5 and 6 to bind command exit codes and hashes to disk |
+| Lighthouse performance budget | [references/lighthouse-ci.md](references/lighthouse-ci.md) | Load in Step 10 when Lighthouse CI or automated web vitals gates are configured |
 
 ## Boundary isolation
 
@@ -59,15 +66,16 @@ Completion criterion. `git status --short` confirms all touched files are intent
 
 ### Step 5. Execution-bound receipt recording
 
-Execute verification commands strictly through the trusted executor wrapper to bind receipts directly to subprocess execution:
+Execute verification commands strictly through the trusted executor wrapper to bind receipts directly to subprocess execution (when verifying all repository skills via `lint_skill.py --all --json`, refresh `line-counts.txt` first):
 
 ```bash
+wc -l skills/*/SKILL.md > .agents/state/verification-before-completion/line-counts.txt
 python3 skills/verification-before-completion/scripts/run_receipt.py \
   --command "$CMD" \
   --claim "$CLAIM"
 ```
 
-The executor executes the command, captures raw stdout and stderr to disk, computes cryptographic digests (`stdout_sha256`, `stderr_sha256`), captures git commit and tree SHAs, records ISO8601 timestamps, rejects dummy commands (such as `true` or `:`), and writes `.agents/state/verification-before-completion/verification-receipt.json` and `receipt-hash.txt`.
+The executor runs the command, captures raw stdout and stderr to disk, computes cryptographic digests (`stdout_sha256`, `stderr_sha256`), captures git commit and tree SHAs, records ISO8601 timestamps, rejects dummy commands (`true`, `:`, `exit 0`), and writes `.agents/state/verification-before-completion/verification-receipt.json` and `receipt-hash.txt`.
 
 Completion criterion. `.agents/state/verification-before-completion/verification-receipt.json` exists on disk with fields `claim`, `command`, `argv`, `cwd`, `git_commit`, `git_tree`, `start_time_iso8601`, `end_time_iso8601`, `exit_code` (0), `stdout_sha256`, `stderr_sha256`, `test_count_passed` (integer), and `test_count_failed` (0), with authoritative sha256 recorded in `.agents/state/verification-before-completion/receipt-hash.txt`.
 
@@ -107,17 +115,17 @@ Completion criterion. `.agents/state/verification-before-completion/git-state.tx
 ### Step 9. Scoped linter gate
 
 Run configured linters strictly against modified files identified via `git diff --name-only`:
-1. Check project manifests (`composer.json`, `package.json`) for configured linters (`pint`, `phpstan`, `eslint`, `biome`, `prettier`).
-2. Run linters against touched files only. If no linter is configured, record status as `none configured`.
+1. Check project manifests and toolchains (`package.json`, `composer.json`, `pyproject.toml`, repository `skills/review-a-skill/scripts/`) for active linters (`eslint`, `biome`, `prettier`, `pint`, `phpstan`, `ruff`, `lint_skill.py`, `lint_code.py`).
+2. Run linters against touched files only. If no linter is configured for those file types, record status as `none configured`.
 3. Write results to `.agents/state/verification-before-completion/linter.json`.
 
 Completion criterion. `.agents/state/verification-before-completion/linter.json` exists on disk with records for all modified files showing exit code 0 or status `none configured`.
 
 ### Step 10. Automated performance gate
 
-Applies conditionally when the repository configures Lighthouse CI or automated benchmarks. Consult `references/lighthouse-ci.md` for execution setup. If unconfigured, record `perf_gate: skipped` in the receipt.
+Applies conditionally when the repository configures Lighthouse CI or automated benchmarks. Consult `references/lighthouse-ci.md` for execution setup and record `perf_gate` (`passed` or `skipped`) plus exit code to `.agents/state/verification-before-completion/perf-gate.json`.
 
-Completion criterion. `.agents/state/verification-before-completion/verification-receipt.json` records `perf_gate: passed` with exit code 0 or `perf_gate: skipped`.
+Completion criterion. `.agents/state/verification-before-completion/perf-gate.json` records `perf_gate: passed` with exit code 0 or `perf_gate: skipped`.
 
 ## Common failures
 
