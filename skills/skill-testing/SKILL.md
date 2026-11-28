@@ -29,12 +29,12 @@ Resolve the target domain adapter in Step 1 before generating scenarios:
 ## Execution invariants
 
 1. **Run-scoped state isolation.** Generate `<run_id>` as `YYYYMMDD-HHMMSS-<4hex>` and store all state under `.agents/state/skill-testing/runs/<run_id>/`. Never write to unversioned singleton state paths.
-2. **Write-capable subagent dispatch.** Dispatch subagents using a write-enabled worker role (`default` or `coder`, never read-only `research`) and require returning the full artifact in response text as a fallback if disk write fails.
+2. **Write-capable subagent dispatch.** Dispatch subagents using a write-enabled worker role (such as `self` or an implementation worker, never read-only `research`) and require returning the full artifact in response text as a fallback if disk write fails.
 3. **Wave-throttled bounded concurrency.** Execute the six subagents in two waves of three (`WAVE_SIZE=3`, or `WAVE_SIZE=2` on Tier 1 keys) with `1500ms` inter-wave jitter, `thinking_budget` capped at `8192` tokens, and `MAX_RETRIES=2` with exponential backoff (`2s`, `4s`). Proceed on partial quorum if at least 2 of 3 scenario pairs pass pre-flight verification.
 4. **Tiered empirical grounding.** Validate Candidate B modifications against at least three verified external URLs via `search_web` for public standards, or three concrete repository/golden-artifact citations (`path:line` or benchmark trace) for internal harness skills.
 5. **Character-identical scenario prompts.** Candidate A and Candidate B receive identical master scenario prompts without candidate-specific hints.
 6. **Cryptographic slot blinding.** Map Candidate A and Candidate B randomly to `slot_x` and `slot_y` per scenario in `blind-key.json`. Conceal true candidate identities until evaluation verdicts are recorded.
-7. **Target context budget.** Keep target `SKILL.md` strictly under 250 lines (`wc -l < 250`), disclosing extended procedures into `references/`.
+7. **Target context budget.** Keep target `SKILL.md` at most 250 lines (`<= 250`), disclosing extended procedures into `references/`.
 8. **Snapshot and regression defense.** Save `SKILL.md.bak` before patching, verify frontmatter YAML and line count post-patch, and replay the highest-risk historical scenario from `.agents/state/skill-testing/golden-regressions/`.
 
 ## The build sequence
@@ -73,9 +73,9 @@ Completion criterion. `scratch/arena-<run_id>/verification.json` records `PASS` 
 2. In `advisor-assisted` mode, execute the position-swapped LLM-as-a-Judge pass (`(X, Y)` and `(Y, X)`) per `references/evaluation-and-grafting.md` before revealing human or advisor verdicts.
 3. Unblind `blind-key.json` only after verdicts are locked; map wins and regressions across scenarios.
 4. Extract operative differential clauses, validate against grounding citations, and verify zero em dashes, zero en dashes, and colons only before lists or code blocks.
-5. Snapshot target `SKILL.md` to `.agents/state/skill-testing/runs/<run_id>/SKILL.md.bak`, present the surgical diff for user confirmation, apply upon approval, verify `wc -l < 250` and valid YAML frontmatter, and append winning prompts to `.agents/state/skill-testing/golden-regressions/`.
+5. Snapshot target `SKILL.md` to `.agents/state/skill-testing/runs/<run_id>/SKILL.md.bak`, present the surgical diff for user confirmation, apply upon approval, verify line count at most 250 (`<= 250`) and valid YAML frontmatter, and append winning prompts to `.agents/state/skill-testing/golden-regressions/`.
 
-Completion criterion. `.agents/state/skill-testing/runs/<run_id>/evaluation-result.json` records unblinded verdicts, line-budget check (`< 250`), and final user decision (`iterate` or `committed`).
+Completion criterion. `.agents/state/skill-testing/runs/<run_id>/evaluation-result.json` records unblinded verdicts, line-budget check (`<= 250`), and final user decision (`iterate` or `committed`).
 
 ## Boundary isolation
 
@@ -93,12 +93,12 @@ Execute skill testing within isolated run workspaces. Write benchmark outputs an
 | ST-6 | Unpinned `@latest` CDNs | Links mutable package tags in UI sandboxes | Breaks longitudinal reproducibility | Pin exact immutable CDN versions |
 | ST-7 | Unverified patch commit | Writes diffs without backup or regression check | Accumulates silent routing regressions | Snapshot `.bak`, check `wc -l`, update regression suite |
 
-## Quick verification checklist
+## Quick audit checklist
 
 | Check | Passing condition |
 |---|---|
 | Frontmatter routing | Name matches directory with explicit positive and negative triggers |
-| Context budget | `SKILL.md` strictly under 250 lines (`wc -l < 250`) |
+| Context budget | `SKILL.md` at most 250 lines (`<= 250`) |
 | Run state isolation | All state files scoped under `.agents/state/skill-testing/runs/<run_id>/` |
 | Worker write capability | Subagents run with write permissions and response-text extraction fallback |
 | Wave concurrency | Dispatched in waves of 3 with `thinking_budget <= 8192` and `MAX_RETRIES=2` |
@@ -107,4 +107,4 @@ Execute skill testing within isolated run workspaces. Write benchmark outputs an
 | Position-swap judge | Automated advisor judge runs both `(X, Y)` and `(Y, X)` orderings |
 | Grounding citations | At least 3 external URLs or internal `file:line` traces recorded |
 | Punctuation hygiene | Zero em dashes, zero en dashes, colons only before lists or code blocks |
-| Post-patch safety | `SKILL.md.bak` saved and target `wc -l < 250` verified after commit |
+| Post-patch safety | `SKILL.md.bak` saved and target line count `<= 250` verified after commit |

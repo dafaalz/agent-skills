@@ -1,54 +1,87 @@
-# Evaluation and rule grafting
+# Blinded evaluation, adversarial advisor judge, and rule grafting
 
-Protocol for presenting arena artifacts, ingesting human evaluations, isolating differential rules, and applying safe patches.
+Protocol for slot-blinded comparison, position-swapped LLM-as-a-Judge scoring, differential rule extraction, and regression-safe patching.
 
-## 1. Comparison presentation table
+## 1. Cryptographic slot blinding
 
-Present all completed artifacts in a clean markdown table using clickable `file://` URLs:
+Before displaying artifacts or invoking an LLM judge, randomize which candidate occupies `slot_x` and `slot_y` per scenario and store the mapping in `.agents/state/skill-testing/runs/<run_id>/blind-key.json`:
 
-```markdown
-| Scenario | Candidate A (Baseline) | Candidate B (Candidate) | Selected Winner |
-|---|---|---|---|
-| S1. Functional Utility | [s1_candidate_a.html](file:///path/to/s1_candidate_a.html) | [s1_candidate_b.html](file:///path/to/s1_candidate_b.html) | [ ] |
-| S2. Tactile Physics    | [s2_candidate_a.html](file:///path/to/s2_candidate_a.html) | [s2_candidate_b.html](file:///path/to/s2_candidate_b.html) | [ ] |
-| S3. Narrative Craft    | [s3_candidate_a.html](file:///path/to/s3_candidate_a.html) | [s3_candidate_b.html](file:///path/to/s3_candidate_b.html) | [ ] |
+```zsh
+python3 - ".agents/state/skill-testing/runs/${RUN_ID}/blind-key.json" <<'PY'
+import json, pathlib, secrets, sys
+
+key_path = pathlib.Path(sys.argv[1])
+mapping = {}
+for s in ("s1", "s2", "s3"):
+    flip = secrets.randbelow(2) == 0
+    mapping[s] = {
+        "slot_x": "candidate_a" if flip else "candidate_b",
+        "slot_y": "candidate_b" if flip else "candidate_a",
+    }
+key_path.write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
+PY
+
 ```
 
-Instruct the evaluator to open each file pair locally, inspect behavior and performance, and provide a decision line for each scenario.
+Never reveal `blind-key.json` contents to the human evaluator or LLM judge until all three scenario verdicts are recorded.
 
-## 2. Ingesting human feedback and win patterns
+## 2. Blinded comparison presentation table
 
-Parse evaluator responses to map win conditions and detect rule regressions:
+Present completed artifacts using anonymized slot labels and clickable `file://` links:
 
-1. **Unanimous Candidate B victory (3-0).**
-   All proposed modifications passed without regression. Proceed directly to patch synthesis.
-2. **Split decision (e.g. B wins S2 and S3, but A wins S1).**
-   Detect the exact cause of regression. If Candidate B degraded S1 because long durations or decorative effects leaked into functional workflows, scope the rule as an explicit contextual exemption rather than a global override.
-3. **Unanimous Candidate A victory (3-0).**
-   Candidate B failed across all stress axes. Reject the proposed modification entirely, state the mechanical reason, and solicit a new hypothesis before running additional rounds.
+```markdown
+| Scenario | Slot X | Slot Y | Advisor Verdict | Human Verdict |
+|---|---|---|---|---|
+| S1. Utility and Integrity | [s1_slot_x.html](file:///abs/path/s1_slot_x.html) | [s1_slot_y.html](file:///abs/path/s1_slot_y.html) | Pending | [ ] |
+| S2. Dynamic State and Physics | [s2_slot_x.html](file:///abs/path/s2_slot_x.html) | [s2_slot_y.html](file:///abs/path/s2_slot_y.html) | Pending | [ ] |
+| S3. Narrative and Edge Cases | [s3_slot_x.html](file:///abs/path/s3_slot_x.html) | [s3_slot_y.html](file:///abs/path/s3_slot_y.html) | Pending | [ ] |
 
-## 3. Differential rule extraction and patch synthesis
+```
 
-Never rewrite an entire skill file after a benchmark run. Extract only the differential rules that generated the superior output:
+## 3. Closed-loop Web Advisor integration
 
-- **External search grounding.** Before drafting patch diffs, execute targeted queries using `search_web` to discover how official documentation or established industry standards solve the specific defects reported by the evaluator. Validate candidate rules against at least three verified external source URLs (such as official framework documentation, W3C/MDN specifications, or recognized industry creators).
-- **Context budget defense.** Keep the target `SKILL.md` strictly under 250 lines. Push long code recipes, configuration tables, or framework guides into dedicated reference files under `references/` using progressive disclosure. Never inline bulky reference documentation into the root skill file.
-- **Punctuation and style hygiene.** Verify that proposed rule additions contain zero em dashes, zero en dashes, and colons appearing only before explicit lists or code blocks.
-- **Isolate operative clauses.** Identify the exact sentences or token values responsible for the behavioral shift (such as allowing `clip-path: inset()` or capping blur at 20px for large display typography).
-- **Match existing conventions.** Format extracted rules using the target skill existing tone, indentation, and structure.
-- **Generate surgical diffs.** Present proposed modifications as a clear diff block for user confirmation before modifying files on disk:
+When operating in `advisor-assisted` mode, invoke an external frontier reasoning model (distinct from the generator model family when available to avoid self-preference bias) in two isolated stages:
+
+1. **Pre-arena hypothesis audit (Step 1B).** Pass Candidate A, Candidate B's proposed diff, and the deconstructed golden reference mechanics to the Web Advisor prompt. Require the advisor to identify rules that overfit Scenario 3 while degrading Scenario 1 latency or simplicity before launching arena subagents.
+2. **Position-swapped pairwise judge (Step 4).** For each scenario passing pre-flight checks, run two independent grading passes with swapped presentation order:
+* Pass 1 presents `Slot X` as `Artifact First` and `Slot Y` as `Artifact Second`.
+* Pass 2 presents `Slot Y` as `Artifact First` and `Slot X` as `Artifact Second`.
+* Score strictly against the scenario's binary invariants and golden reference mechanics.
+* If Pass 1 selects `Slot X` and Pass 2 selects `Slot X` (reported as `Artifact Second`), record a confirmed `Slot X` win.
+* If Pass 1 and Pass 2 disagree, record `POSITION_TIE` and escalate the scenario to human tie-break evaluation.
+
+
+
+## 4. Unblinding and win-pattern classification
+
+After verdicts are locked, read `blind-key.json` to map `slot_x` and `slot_y` wins back to `candidate_a` and `candidate_b`:
+
+1. **Candidate B sweep (3-0 or 2-0 with 1 quorum skip).** Candidate B outperformed Baseline without regressions. Proceed to differential rule extraction.
+2. **Split decision (e.g., Candidate B wins S2 and S3, Candidate A wins S1).** Isolate the exact rule in Candidate B that caused S1 regression (such as global animation durations or verbose prose) and scope it with an explicit contextual boundary.
+3. **Candidate A sweep or majority tie.** Reject Candidate B's diff, log the failure mode in `evaluation-result.json`, and solicit a revised hypothesis.
+
+## 5. Differential rule extraction and surgical patching
+
+Extract only the operative clauses responsible for observed wins:
+
+* **Grounding verification.** Confirm each new rule maps to at least one citation in `scope.json` (verified external `search_web` URL or concrete `file:line` benchmark trace).
+* **Punctuation hygiene.** Reject any candidate clause containing em dashes (`U+2014`), en dashes (`U+2013`), or colons placed outside explicit list or code-block introductions.
+* **Backup snapshot.** Copy the target `SKILL.md` to `.agents/state/skill-testing/runs/<run_id>/SKILL.md.bak` before applying edits.
+* **Surgical diff presentation.** Emit a unified diff block for explicit human approval:
 
 ```diff
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -95,3 +95,3 @@
--- Animate transform and opacity exclusively.
-+- Animate transform and opacity exclusively. Allow clip-path: inset() on creative curtain reveals.
+-Animate transform and opacity exclusively.
++Animate transform and opacity exclusively. Allow clip-path inset() on hero curtain reveals.
+
 ```
 
-## 4. Iteration and termination options
+## 6. Post-patch verification and golden regression suite
 
-Conclude each evaluation round by presenting two explicit choices:
+Immediately after applying an approved diff to the target skill:
 
-1. **Option 1. Execute another test round.** Formulate a refined Candidate C hypothesis and generate fresh scenarios.
-2. **Option 2. Commit patch and terminate.** Write the verified modifications permanently to the target skill file and close the arena run.
+1. Verify target `SKILL.md` line count is at most 250 lines (`wc -l < target/SKILL.md | tr -d ' '`) and YAML frontmatter parses cleanly. If lines exceed 250, restore `SKILL.md.bak` and extract overflow sections into `references/`.
+2. Append the winning scenario master prompts and passing invariants to `.agents/state/skill-testing/golden-regressions/<skill-name>.json`.
+3. On subsequent rounds for the same skill, include the top failing historical scenario from `golden-regressions/<skill-name>.json` as Scenario 1 to prevent regression drift.
