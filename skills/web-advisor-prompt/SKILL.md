@@ -1,24 +1,26 @@
 ---
 name: web-advisor-prompt
-description: Use when packaging sliced repository context into injection-hardened XML prompts for external frontier reasoning models, or when auditing external advisor responses against local files and macOS BSD rules. Don't use for local subagent dispatch (use executing-plans), multi-task plan verification (use agent-planning), internal code review (use code-review), or skill audits (use review-a-skill).
+description: Use when packaging sliced repository context into adversarial or synthesis XML prompts, running fresh-context local reviews (T3 Code new thread or isolated subagent), or auditing reviewer outputs against local files and macOS BSD rules. Don't use for PR Standards/Spec reviews (use code-review), batch plan execution (use executing-plans), multi-task plan audits (use agent-planning), or skill audits (use review-a-skill).
 ---
 
 # Web advisor prompt
 
-Package sliced repository context into cache-aligned, injection-hardened XML prompts via deterministic Python scripts, and audit external advisor critiques against local repository files before editing source code.
+Package sliced repository context into cache-aligned, injection-hardened XML prompts via deterministic Python scripts, run isolated local or external frontier critiques, and audit reviewer outputs against local files before editing source code.
 
 <HARD-GATE>
-1. Write-Target Boundary. Write prompt payloads and state artifacts strictly under `scratch/advisor_prompts/` and `.agents/state/web-advisor-prompt/`. Never write payloads or unverified advisor patches into application source directories.
+1. Write-Target Boundary. Write prompt payloads and state artifacts strictly under `scratch/advisor_prompts/` and `.agents/state/web-advisor-prompt/`. Never write payloads or unverified patches into application source directories.
 2. Script-First Execution. Delegate file slicing, 1-indexed line numbering, CDATA escaping, credential redaction, XML parsing, and response auditing to `scripts/package_prompt.py` and `scripts/audit_response.py`. Never hand-roll inline `awk`, `sed`, or `grep` pipelines in chat turns.
-3. Zero-Leak Credential Gate. Run `scripts/package_prompt.py` so raw repository secrets are redacted outside LLM context and verified with `MATCHES=0` in `.agents/state/web-advisor-prompt/redaction-audit.txt` before clipboard emission.
+3. Zero-Leak Credential Gate. Run `scripts/package_prompt.py` so raw repository secrets are redacted outside LLM context and verified with `MATCHES=0` in `.agents/state/web-advisor-prompt/redaction-audit.txt` before emitting XML to clipboard or a fresh reviewer.
 4. Prompt Budget Ceiling. Keep the assembled `<advisor_payload>` strictly at or below 1500 total lines by passing targeted `path:start-end` slices across the decision boundary.
+5. Fresh-Context Reviewer Isolation. In Local mode, never execute the adversarial pass inside the author conversation; launch a zero-history T3 Code thread or fresh subagent carrying only the redacted XML payload.
 </HARD-GATE>
 
 ## Modes
 
 Declare one operating mode before executing Step 1:
-- **Package mode (default).** Build, validate, hygiene-lint, and copy an outbound XML payload using profile `adversarial` (flaw-first stress test) or `synthesis` (multi-variant decision matrix). Execute Step 1 and Step 2.
-- **Ingest mode.** Audit an external advisor response against local file line bounds, macOS BSD shell rules, and code completeness invariants before applying changes. Execute Step 1, Step 3, and Step 4.
+- **Package mode (default).** Build, validate, hygiene-lint, and copy an outbound `<advisor_payload>` XML to clipboard for an external frontier web model. Execute Steps 1 and 2.
+- **Local mode.** Build `<advisor_payload>` with `--no-clipboard`, dispatch it to a zero-history isolated reviewer (T3 Code new thread or other-harness fresh subagent per `references/xml-templates-and-benchmarks.md`), save the raw reply to `scratch/advisor_prompts/<target_slug>.response.md`, and run Steps 3 and 4 (`--response`). Escalate to external Package mode only for major architectural milestones or deadlocked local reviews.
+- **Ingest mode.** Audit a saved or clipboard advisor response against local file line bounds, macOS BSD shell rules, and code completeness invariants before applying changes. Execute Step 1, Step 3, and Step 4.
 
 ## Reference modules
 
@@ -38,42 +40,41 @@ Execute the steps required by the active mode in strict order.
 Verify both local helper scripts and initialize `.agents/state/web-advisor-prompt/scope.json` before packaging or ingesting:
 1. Run `python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test` and `python3 skills/web-advisor-prompt/scripts/audit_response.py --self-test`. Halt immediately if either exits non-zero.
 2. Create `.agents/state/web-advisor-prompt/` and `scratch/advisor_prompts/` if absent.
-3. Write `.agents/state/web-advisor-prompt/scope.json` containing keys `target_slug` (lowercase alphanumeric and underscores matching `^[a-z0-9_]+$`), `mode` (`package` or `ingest`), `profile` (`adversarial` or `synthesis`), `model` (`claude`, `openai`, `gemini`, or `generic`), and `context_files` (array of `path` or `path:start-end` slices).
+3. Write `.agents/state/web-advisor-prompt/scope.json` containing keys `target_slug` (lowercase alphanumeric and underscores matching `^[a-z0-9_]+$`), `mode` (`package`, `local`, or `ingest`), `profile` (`adversarial` or `synthesis`), `model` (`claude`, `openai`, `gemini`, or `generic`), and `context_files` (array of `path` or `path:start-end` slices).
 
 Completion criterion. Both script `--self-test` commands exit with status 0 and `python3 -m json.tool .agents/state/web-advisor-prompt/scope.json >/dev/null` exits with status 0.
 
-### Step 2. Deterministic XML packaging and clipboard emission (package mode)
+### Step 2. Deterministic XML packaging and reviewer dispatch (package and local modes)
 
-Stage a neutral problem statement and run the packager script to generate `scratch/advisor_prompts/<target_slug>.xml`:
+Stage a neutral problem statement, run the packager script to generate `scratch/advisor_prompts/<target_slug>.xml`, and dispatch in Local mode when selected:
 1. Write the architectural dilemma to `scratch/advisor_prompts/<target_slug>.proposal.md` using neutral constraints without telegraphing a preferred answer.
-2. Execute the packager in one call:
+2. Execute the packager in one call (add `--no-clipboard` in Local mode, headless SSH, or CI without macOS pasteboard access):
    ```bash
    python3 skills/web-advisor-prompt/scripts/package_prompt.py \
      --scope .agents/state/web-advisor-prompt/scope.json \
      --proposal-file scratch/advisor_prompts/<target_slug>.proposal.md
    ```
+3. If the script exits non-zero because line count exceeds 1500, narrow `context_files` slices in `scope.json` and rerun.
+4. In **Local mode**, dispatch the exact XML contents of `scratch/advisor_prompts/<target_slug>.xml` (plus zero author conversation history) following `references/xml-templates-and-benchmarks.md` (`create_threads` -> `t3_thread_wait` -> `t3_thread_read` in T3 Code; isolated fresh subagent in other harnesses), then save the raw reviewer reply verbatim to `scratch/advisor_prompts/<target_slug>.response.md` and proceed immediately to Step 3.
 
-3. Pass `--no-clipboard` only in headless SSH or CI environments without macOS WindowServer pasteboard access.
-4. If the script exits non-zero because line count exceeds 1500, narrow `context_files` slices in `scope.json` and rerun.
+Completion criterion. `package_prompt.py` exits with status 0, `redaction-audit.txt` contains `MATCHES=0`, `emission.txt` contains `XML_VALID=1`, `HYGIENE_EXIT=0`, `LINE_COUNT_LE_1500=1`, and in Local mode `scratch/advisor_prompts/<target_slug>.response.md` exists on disk.
 
-Completion criterion. `package_prompt.py` exits with status 0, `.agents/state/web-advisor-prompt/redaction-audit.txt` contains `MATCHES=0`, and `.agents/state/web-advisor-prompt/emission.txt` contains `XML_VALID=1`, `HYGIENE_EXIT=0`, and `LINE_COUNT_LE_1500=1`.
+### Step 3. Ground-truth response ingestion and audit (local and ingest modes)
 
-### Step 3. Ground-truth response ingestion and audit (ingest mode)
+Capture the external or local reviewer output and verify every citation, shell command, and code block before editing repository files:
 
-Capture the external advisor output and verify every citation, shell command, and code block before editing repository files:
-
-1. Execute the auditor directly from the macOS clipboard in one call:
+1. Execute the auditor directly from clipboard (Ingest mode) or saved file (Local mode and file-based Ingest):
    ```bash
    python3 skills/web-advisor-prompt/scripts/audit_response.py \
      --scope .agents/state/web-advisor-prompt/scope.json \
      --from-clipboard
    ```
-   Alternatively, pass `--response scratch/advisor_prompts/<target_slug>.response.md` when auditing from a saved file.
+   Pass `--response scratch/advisor_prompts/<target_slug>.response.md` in Local mode or when auditing from a saved file.
 2. Inspect `.agents/state/web-advisor-prompt/ingestion-audit.json`. Every finding is classified as `VERIFIED`, `HALLUCINATED_LINE`, `PLATFORM_INVALID`, or `INCOMPLETE_STUB`.
 
 Completion criterion. `.agents/state/web-advisor-prompt/ingestion-audit.json` and `.agents/state/web-advisor-prompt/verified-findings.json` exist on disk and `python3 -m json.tool .agents/state/web-advisor-prompt/verified-findings.json >/dev/null` exits with status 0.
 
-### Step 4. Verified surgical patch gating (ingest mode)
+### Step 4. Verified surgical patch gating (local and ingest modes)
 
 Apply repository edits strictly from verified findings:
 
@@ -106,7 +107,7 @@ Confine prompt assembly, redaction logs, and ingestion reports strictly to `scra
 
 ## Quick audit checklist
 
-Run this check before pasting an outbound payload or applying an advisor patch:
+Run this check before pasting an outbound payload, dispatching a local reviewer, or applying a verified patch:
 
 | Check | Passing condition |
 | --- | --- |
@@ -114,5 +115,6 @@ Run this check before pasting an outbound payload or applying an advisor patch:
 | Single-root XML | `XML_VALID=1` recorded in `.agents/state/web-advisor-prompt/emission.txt` |
 | Credential redaction | `MATCHES=0` recorded in `.agents/state/web-advisor-prompt/redaction-audit.txt` |
 | Prompt budget and hygiene | `LINE_COUNT_LE_1500=1` and `HYGIENE_EXIT=0` in `emission.txt` |
+| Reviewer context isolation | In Local mode, fresh T3 thread or zero-history subagent ran with `--no-clipboard` XML and saved raw output to `.response.md` |
 | Ground-truth patch gate | All edited files exist in `verified-findings.json` with zero non-`VERIFIED` items applied |
 

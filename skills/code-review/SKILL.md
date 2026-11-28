@@ -76,7 +76,7 @@ Completion criterion. Specification text and repository standards files are loca
 
 ### Step 3. Two-axis parallel reviewer dispatch
 
-Dispatch the Standards and Spec reviewer sub-agents in parallel using templates in `references/code-reviewer-prompt.md`. Pass each sub-agent the following invariant envelope without paraphrasing or summarizing:
+Dispatch the Standards and Spec reviewer subagents in zero-history isolated contexts (in T3 Code via fresh `create_threads` -> `t3_thread_wait` -> `t3_thread_read`; in other harnesses via fresh subagents with zero forked author context) using templates in `references/code-reviewer-prompt.md`. Pass each reviewer the following invariant envelope without paraphrasing or summarizing:
 
 ```yaml
 # STANDARDS ENVELOPE (DO NOT MODIFY)
@@ -180,6 +180,7 @@ Execute mandatory failure-mode checks before finalizing review:
 - **Error-path and destructive guard trace (`CR-9`, `CR-11`).** Verify every delete, overwrite, or drop aborts on upstream write failure instead of hiding errors behind blanket suppression, and confirm batch loops propagate non-zero exit status on partial failure.
 - **Read-only and dry-run isolation (`CR-10`).** Confirm every mutating call (append, copy, write, API call, delete) sits inside the execution guard when dry-run or preview mode is active.
 - **Input and host-dialect boundary (`CR-12`).** Test paths with spaces, empty inputs, and host shell/userland compatibility (BSD macOS vs GNU Linux).
+- **Concurrency, OOM/`noexcept`, zero-size, and citation checks (`CR-13`).** Check shared `/tmp` paths for race conditions (`mktemp`), verify `noexcept` functions do not call allocating containers or drop OOM/partial-failure errors, test `malloc(0)`/`sz=0` boundaries, test negative inputs and all conditional branches on verification gates, and verify every cited `file:line` exists on disk (or run `web-advisor-prompt/scripts/audit_response.py` on saved critiques).
 - **Self-audit on proposed fixes.** Run the same falsification checks against your own revised code before emitting it, and default to auditing your own latest revision when asked to find bugs after proposing a fix.
 
 Completion criterion. High-stakes review items evaluated with explicit disproof hypotheses and verified downstream blast radius.
@@ -202,3 +203,4 @@ Review this table before completing the code review:
 | CR-10 | Dry-run side-effect leak | Gates only the final delete while leaving file appends, copies, or API writes outside the dry-run check | Mutates disk or remote state during read-only previews and duplicates archived data | Guard every mutating operation behind the dry-run branch so read-only mode writes zero state |
 | CR-11 | False-success exit status | Logs loop errors and continues without setting a failure flag, returning `0` or `True` at completion | Tricks cron, CI pipelines, and callers into treating partial failures as clean runs | Track failures across iterations and exit non-zero or return an explicit failure status |
 | CR-12 | Unsafe input and dialect parsing | Uses unquoted variables, `for f in $(find ...)`, or GNU-only flags (`grep -P`, `sed -i`) on BSD hosts | Splits paths containing spaces, corrupts targets, or crashes immediately on macOS userland | Quote variables, stream null-delimited paths (`-print0`), and match target OS userland flags |
+| CR-13 | Concurrency, OOM, and zero-size blindness | Ignores `/tmp` races, `noexcept` functions wrapping heap allocations, `malloc(0)`/`sz=0` paths, skipped gate branches, or unverified `file:line` citations | Parallel gate corruption, `std::terminate` on OOM, zero-payload header overwrites, and hallucinated line numbers | Use `mktemp`, align exception/OOM paths, test `sz=0` and synthetic fail/branch gate cases, and verify every `file:line` on disk |

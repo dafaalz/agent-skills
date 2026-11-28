@@ -28,3 +28,11 @@ Enforce three query rules on paginated endpoints:
 - **Bounded contexts.** Split entities serving separate business workflows (such as checkout payment `Order` versus warehouse fulfillment `Order`) along explicit seams rather than overloading one model.
 - **ADR versus Component Spec alignment.** Use the three objective triggers in `SKILL.md` (persistent schema or migration changes; public API, CLI, cross-service, or auth changes; external dependencies or core concurrency changes) as the primary gate for writing an ADR, corroborated when the choice is hard to reverse, non-obvious without historical context, or carries irreversible trade-offs.
 - **Exclusion gate.** Write a transient Component Spec instead of an ADR for routine framework conventions, straightforward bug fixes, or changes governed strictly by existing linters and language idioms.
+
+## 4. Systems, concurrency, and failure-mode gates
+
+Evaluate every backend, runtime, and CLI design option against four explicit failure modes before confirmation:
+- **Concurrency and temp-path isolation.** Reject hardcoded `/tmp` paths or shared unsynchronized logs across parallel invocations; require `mktemp` or run-scoped paths and lock/queue boundaries.
+- **Partial failure, OOM, and exception boundaries.** Trace error propagation across callers, confirm `noexcept` functions do not trigger uncaught allocations (`std::vector`, `std::string`) causing `std::terminate`, and require rollbacks or explicit failure flags on batch loops.
+- **Zero-size and boundary inputs.** Explicitly design and test `malloc(0)`, `sz=0`, empty slices, and sentinel overflow cases so callers never receive adjacent metadata or uninitialized pointers.
+- **Fail-closed verification gates.** Reject `|| true` wrappers around primary commands in verification scripts and require both passing runs and synthetic fail/branch exercises in the Verification plan.

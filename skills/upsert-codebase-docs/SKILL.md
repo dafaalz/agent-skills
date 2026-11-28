@@ -18,8 +18,8 @@ Before modifying an existing `AGENTS.md`, write a timestamped backup to `.agents
 
 Declare the active operating mode before executing any steps:
 - Mode 1: Greenfield bootstrap (applies when target documentation files do not exist). Run Steps 1 through 6 sequentially.
-- Mode 2: Incremental drift synchronization (applies when target documentation files exist). Run Steps 1 through 6 sequentially with backup creation and preservation of custom developer rules.
-- Mode 3: Dry-run drift audit. Run Steps 1, 2, and 6 only. Emit `.agents/state/upsert-codebase-docs/drift-report.md` without modifying documentation files on disk.
+- Mode 2: Incremental drift synchronization (applies when target documentation files exist). Run Steps 1 through 6 sequentially with Step 2 contradiction audit, backup creation, preservation of custom developer rules, and Step 6 `diff -u` audit.
+- Mode 3: Dry-run drift audit. Run Steps 1, 2, and 6 only. Emit `.agents/state/upsert-codebase-docs/contradiction-audit.md` and `.agents/state/upsert-codebase-docs/drift-report.md` without modifying documentation files on disk.
 
 ## Principles and constraints
 
@@ -46,24 +46,25 @@ Inspect the target repository to determine structure and technology stack before
 
 Completion criterion. `.agents/state/upsert-codebase-docs/topology.json` exists on disk with detected topology, runtime versions, and identified manifests.
 
-### Step 2. Operational mode selection and ambiguity resolution
+### Step 2. Operational mode selection and contradiction audit
 
-Determine whether to run greenfield generation, incremental drift synchronization, or dry-run audit:
+Determine whether to run greenfield generation, incremental drift synchronization, or dry-run audit, and verify inherited claims against live code:
 1. Inspect target directories for existing documentation files to confirm active mode.
-2. If Mode 2 is selected, check for drift indicators: new migrations, modified routes, added dependencies, or verification staleness exceeding 4 weeks. Consult `references/drift-heuristics.md`.
-3. If Mode 3 is selected, compile drift findings into `.agents/state/upsert-codebase-docs/drift-report.md` and halt.
-4. Resolve profile ambiguities through clarifying questions with concrete options.
+2. When existing `AGENTS.md` or `CODEBASE.md` files exist (Mode 2 or Mode 3), execute a **contradiction audit** before summarizing or drafting. Extract every behavioral claim (threading or scheduler architecture, memory or buffer model, env flag behavior, and verification commands) and check actual symbols in `src/`, `tools/`, and `tests/` via direct file reads and `grep`. Record each item as `CONFIRMED` or `CONTRADICTED` with `file.ext:line` proof in `.agents/state/upsert-codebase-docs/contradiction-audit.md` per `references/drift-heuristics.md`. Never copy old architectural claims unverified.
+3. If Mode 2 is selected, check for drift indicators including new migrations, modified routes, added dependencies, or verification staleness exceeding 4 weeks per `references/drift-heuristics.md`.
+4. If Mode 3 is selected, compile drift and contradiction findings into `.agents/state/upsert-codebase-docs/drift-report.md` and halt.
+5. Resolve profile ambiguities through clarifying questions with concrete options.
 
-Completion criterion. Target mode confirmed and logged in `.agents/state/upsert-codebase-docs/mode-plan.json` with exact target file paths.
+Completion criterion. Target mode is logged in `.agents/state/upsert-codebase-docs/mode-plan.json`, and in Mode 2 or Mode 3 `.agents/state/upsert-codebase-docs/contradiction-audit.md` records disk-verified `CONFIRMED` or `CONTRADICTED` statuses for every inherited claim.
 
 ### Step 3. User alignment and backup gate
 
-Present discovery summary to the user, take backups of existing files, and secure confirmation before modifying files on disk:
-1. When existing files are present, write timestamped backups to `.agents/state/upsert-codebase-docs/backups/`.
-2. Present discovery brief: detected stack, target files, proposed commands, and core architectural patterns.
+Present discovery summary to the user, take backups of all pre-existing target docs, and secure confirmation before modifying files on disk:
+1. When existing `AGENTS.md`, `CODEBASE.md`, or `GLOSSARY.md` files exist, write timestamped backups (`<file>.<timestamp>.bak`) to `.agents/state/upsert-codebase-docs/backups/`.
+2. Present discovery brief covering detected stack, contradiction audit mismatches, target files, proposed commands, and core architectural patterns.
 3. Pause for explicit user confirmation before writing changes to disk.
 
-Completion criterion. User confirms discovery brief, and backup files exist in `.agents/state/upsert-codebase-docs/backups/` for all pre-existing documentation targets.
+Completion criterion. User confirms discovery brief, and backup files exist in `.agents/state/upsert-codebase-docs/backups/` for every pre-existing documentation target.
 
 ### Step 4. Drafting AGENTS.md
 
@@ -86,18 +87,19 @@ Assemble technical architectural reference in `CODEBASE.md` strictly within the 
 
 Completion criterion. `CODEBASE.md` written to disk with updated staleness date, delimited blocks, and total line count within 250 lines.
 
-### Step 6. Verification and unslop audit
+### Step 6. Verification, diff audit, and gate testing
 
-Audit generated files against technical standards before concluding task:
+Audit generated files against technical standards, backup diffs, and negative test cases before concluding:
 1. Run deterministic line count validation:
    ```bash
    wc -l AGENTS.md CODEBASE.md
    ```
    Confirm `AGENTS.md` is 150 or fewer lines, and `CODEBASE.md` is 250 or fewer lines.
-2. Run formatting and style audit: zero em dashes, zero en dashes, colons only before lists or code blocks, and zero banned vocabulary words.
-3. Verify all documented file paths, scripts, and commands exist and execute on disk.
+2. Run formatting and style audit covering zero em dashes, zero en dashes, colons only before lists or code blocks, and zero banned vocabulary words.
+3. In Mode 2, generate `diff -u` against each Step 3 `.bak` file (`diff -u <backup> <live> > .agents/state/upsert-codebase-docs/<file>.diff; rc=$?; test "$rc" -le 1`) and verify line-budget compression did not silently drop custom rules, relocation lists, or mode caveats.
+4. Verify all documented paths, scripts, and gate commands exist on disk. Whenever documentation introduces or modifies a verification gate script or multi-branch shell check, test both a passing run and a synthetic failing input (`exit != 0` with zero `|| true` swallowing main exits) and execute every conditional branch at least once (using synthetic logs if live runs skip a branch).
 
-Completion criterion. Both files satisfy line budgets, `wc -l` output recorded in `.agents/state/upsert-codebase-docs/verification.txt`, and all paths verified on disk.
+Completion criterion. Line budgets exit `0`, `.agents/state/upsert-codebase-docs/verification.txt` records `wc -l`, Mode 2 `diff -u` inspection confirms zero unintended rule loss, and every documented gate script passes both passing and synthetic fail/branch checks.
 
 ## Anti-patterns
 
@@ -109,6 +111,8 @@ Completion criterion. Both files satisfy line budgets, `wc -l` output recorded i
 | UCD-4 | README cloning | Duplicates human marketing copy into AGENTS.md | Dilutes machine-executable signal with promotional fluff | Keep AGENTS.md focused strictly on commands and rules |
 | UCD-5 | Silent overwrite | Replaces AGENTS.md without taking a backup or diff | Erases hard-won custom developer rules and invariants | Create timestamped backup and obtain user confirmation |
 | UCD-6 | Codebase mutation | Modifies application source code during doc updates | Leaks documentation updates into functional systems | Restrict file modifications strictly to doc paths |
+| UCD-7 | Stale claim propagation | Summarizes or copies behavioral claims from old docs without checking source symbols | Repeats false architecture myths (such as non-existent zero-thread or ring-buffer models) across sessions | Run the Step 2 contradiction audit against live symbols in `src/` before drafting |
+| UCD-8 | Compression rule loss | Trims `AGENTS.md` or `.agents/references/` to meet line ceilings without diffing against backups | Silently drops load-bearing invariants or relocation tables | Run `diff -u` against Step 3 `.bak` files in Step 6 and restore dropped rules via `.agents/references/` |
 
 ## Boundary isolation
 
@@ -118,8 +122,11 @@ Confine updates strictly to documentation files (`AGENTS.md`, `CODEBASE.md`, `GL
 
 | Check | Passing condition |
 |---|---|
+| Contradiction audit | Every behavioral claim from old docs checked against live source symbols in `contradiction-audit.md` |
 | User alignment gate | Findings and target files presented to user and approved before editing files |
 | Backup protection | Timestamped backups created in `.agents/state/` before modifying existing files |
+| Post-edit diff guard | `diff -u` against Step 3 `.bak` confirms zero custom rules or caveats dropped |
+| Gate negative and branch tests | Documented verification commands reject synthetic failures (zero `\|\| true` masking) and cover all branches |
 | Line budget | `AGENTS.md` <= 150 lines, `CODEBASE.md` <= 250 lines verified with `wc -l` |
 | Progressive disclosure | Subsystems exceeding 30 lines placed in `.agents/references/` |
 | Domain terminology | Core entities mapped to `GLOSSARY.md` to prevent synonym cycling |

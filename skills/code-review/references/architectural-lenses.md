@@ -12,19 +12,20 @@ Evaluate changes against established architectural invariants:
 4. **Law of Demeter and tight coupling.** Avoid method chaining that traverses multiple object boundaries. Components should talk only to immediate collaborators.
 5. **DRY vs premature coupling.** Distinguish incidental similarity from true domain duplication. Do not unify two distinct business concepts into one shared utility merely because their current field shapes match.
 
-## 2. Nine categories of logic defects
+## 2. Ten categories of logic defects
 
 Inspect code changes for non-syntax logic risks:
 
 1. **Null and undefined traversal.** Optional chaining used defensively without handling the downstream `undefined` branch.
-2. **Async interleaving and race conditions.** Concurrent requests mutating shared variables or unresolved promises overwriting newer data.
+2. **Async interleaving, concurrency, and temp-file races.** Concurrent requests mutating shared variables, unsynchronized thread queues, or fixed paths under `/tmp` colliding across parallel runs instead of using `mktemp`.
 3. **Resource lifecycle leaks.** Unclosed file handles, unreleased database connections, orphan timers, and missing cleanup hooks in component lifecycles.
-4. **Boundary and off-by-one errors.** Inclusive versus exclusive ranges, empty slice handling, zero-length collections, and pagination boundary math.
+4. **Zero-size boundaries and off-by-one errors.** Inclusive versus exclusive ranges, `malloc(0)` or `sz=0` calls returning adjacent metadata pointers, empty slices, and pagination boundary math.
 5. **State drift.** Client state deviating from database truth due to unhandled optimistic update rollbacks or missing cache invalidations.
-6. **Swallowed errors and hollow fallbacks.** Catch blocks returning fallback defaults silently without logging or rethrowing critical failures.
+6. **Swallowed errors and gate masking.** Catch blocks or `|| true` pipelines hiding main-process crashes (`SIGSEGV`, exit non-zero), skipped conditional gate branches, or hollow fallbacks without logging and failure flags.
 7. **Input argument mutation.** Mutating parameters in-place rather than returning immutable copies, causing subtle side effects in upstream callers.
 8. **Unsafe type escapes.** Type assertions like `as any` or forced casts masking runtime type mismatches.
 9. **Non-deterministic dependencies.** Code relying on system timezone, floating point equality, or unordered map iterations where stable ordering is required.
+10. **Allocation, OOM, and exception boundary mismatches.** Functions marked `noexcept` calling allocating containers (`std::vector`, `std::string`) or throwing helpers, and partial failures left uncommitted or unpropagated.
 
 ## 3. Fowler code smell baseline
 

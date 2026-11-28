@@ -73,8 +73,8 @@ Completion criterion. `$BRA_RUN_DIR/context.md` exists on disk with `file.ext:li
 
 Formulate 2 to 3 distinct approaches (including retaining current behavior, with the recommended option first):
 
-* Evaluate each option across blast radius on running code, caller breaking changes, testability, implementation complexity, and future extensibility.
-* Check data scaling, state lifecycle, and domain seams against `references/architecture-and-domain.md`.
+* Evaluate each option across blast radius on running code, caller breaking changes, concurrency and `/tmp` races, `noexcept`/OOM partial failure handling, `malloc(0)`/`sz=0` zero-size edges, testability, implementation complexity, and future extensibility.
+* Check data scaling, state lifecycle, domain seams, and systems failure-mode gates against `references/architecture-and-domain.md`.
 * Write the comparison to `$BRA_RUN_DIR/approach.md` and obtain explicit user confirmation before drafting specs.
 
 Completion criterion. `$BRA_RUN_DIR/approach.md` exists on disk and records the user-confirmed option slug.
@@ -140,9 +140,9 @@ verification_entrypoints: ["<test-command>"]
 
 Completion criterion. The classified spec at `$BRA_SPEC_PATH` exists on disk with `lifecycle_state: draft` and all seven required sections populated.
 
-### Step 2. Self-review the spec
+### Step 2. Adversarial spec review in isolated context
 
-Audit `$BRA_SPEC_PATH` directly or via a subagent (`references/spec-document-reviewer-prompt.md`) against four checks (zero `TODO`, `TBD`, or `FIXME` tokens; consistent entity names, routes, and types; single-plan scope fit; unambiguous requirements). Fix all defects before user review and record the self-review outcome in `$BRA_RUN_DIR/approach.md`.
+Dispatch `references/spec-document-reviewer-prompt.md` against `$BRA_SPEC_PATH` in a zero-history isolated context (in T3 Code via `create_threads` -> `t3_thread_wait` -> `t3_thread_read`; in other harnesses via a fresh subagent with zero inherited author transcript) checking completeness, disk-verified `file.ext:line` citations, concurrency/`/tmp` races, `noexcept`/OOM partial failures, `sz=0` boundaries, entity consistency, and single-plan scope fit. For high-stakes specs, pipe the saved review reply through `web-advisor-prompt/scripts/audit_response.py --response <file>`. Fix all blocking defects before user review and record the outcome in `$BRA_RUN_DIR/approach.md`.
 
 Completion criterion. `! grep -En '\b(TODO|TBD|FIXME)\b' "$BRA_SPEC_PATH"` exits with status `0` and `$BRA_RUN_DIR/approach.md` records spec self-review as passed.
 

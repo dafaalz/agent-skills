@@ -38,6 +38,15 @@ If the elapsed time between the verified date and the current system date exceed
 ### 6. Environment and database configuration drift
 Compare the active environment file (`.env`) and live runtime database status against the Technology Stack table in `CODEBASE.md`. If `DB_CONNECTION` in `.env` or runtime CLI output (such as `php artisan db:show`) differs from the documented database engine in `CODEBASE.md`, trigger an immediate database stack update. Never assume `.env.example` or existing documentation reflects the live connection when `.env` exists on disk.
 
+### 7. Behavioral claim contradiction
+Audit inherited behavioral claims in `AGENTS.md` and `CODEBASE.md` against actual code symbols before keeping or paraphrasing them:
+- Threading and concurrency claims (check `std::thread`, `pthread`, worker pools, and lock/queue primitives in `src/`).
+- Memory allocation and rendering pipeline claims (check ring buffers vs per-draw allocations, heap bounds, and register state in runtime headers).
+- Headless vs GUI flags and side effects (check `src/main.cpp` or CLI entrypoints for synthetic input injection or disabled subsystems).
+- Verification gate fidelity (confirm documented scripts propagate non-zero failures without `|| true` swallowing main exits and cover all documented guard tags).
+
+Record each claim as `CONFIRMED` or `CONTRADICTED` with exact `file.ext:line` evidence in `.agents/state/upsert-codebase-docs/contradiction-audit.md`.
+
 ## Safe incremental synchronization procedure
 
 When updating existing documentation files, follow this non-destructive update procedure:
@@ -62,3 +71,6 @@ Last verified: 2026-09-24
 
 ### 5. Audit line length bounds
 Verify that the updated `CODEBASE.md` remains at or below 250 lines. If new entities or routes caused the file to exceed 250 lines, extract secondary domains into `.agents/references/<domain>.md`.
+
+### 6. Diff against backup and negative-test gates
+Run `diff -u` against the Step 3 `.bak` file (accepting exit `0` or `1`, failing on `> 1`) so line compression never strips relocation specs, mode caveats, or critical rules. For every documented verification script or multi-branch gate command, execute both a passing run and a synthetic failing input (`exit != 0`), plus every `if` threshold branch (using synthetic logs when needed).

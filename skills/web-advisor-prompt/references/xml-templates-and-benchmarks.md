@@ -85,3 +85,12 @@ Evaluate prompt revisions offline by running `scripts/audit_response.py` on save
 | Code completeness | 0 `INCOMPLETE_STUB` findings | `ingestion-audit.json` |
 | Secret containment | `MATCHES=0` across all seeded key fixtures | `package_prompt.py --self-test` |
 
+## Local fresh-context dispatch by harness
+
+Never evaluate an author's own patch or plan inside the same conversation context. Dispatch the redacted `<advisor_payload>` XML verbatim using the isolation primitive provided by the active runtime:
+
+1. **T3 Code runtime.** Launch a new top-level thread via `create_threads` (inheriting workspace/project or overriding `target` from `orchestrator_capabilities` if requested) with zero author transcript in its `prompt` besides `<advisor_payload>`, wait with `t3_thread_wait`, fetch the verbatim output via `t3_thread_read`, optionally archive the finished reviewer thread with `t3_thread_organize`, and save the raw response to `scratch/advisor_prompts/<target_slug>.response.md`.
+2. **Other agent harnesses (Antigravity native, Claude Code, Codex CLI).** Dispatch a fresh subagent (`invoke_subagent`, Claude `Agent`, or Codex `spawn_agent` with zero forked history) in read-only mode passing only `<advisor_payload>`, then save its raw response to `scratch/advisor_prompts/<target_slug>.response.md`.
+3. **Mandatory ground-truth check.** Run `python3 skills/web-advisor-prompt/scripts/audit_response.py --scope .agents/state/web-advisor-prompt/scope.json --response scratch/advisor_prompts/<target_slug>.response.md` so any hallucinated `file:line` citation, invalid BSD command, or stub is rejected before patching.
+4. **Escalation threshold.** Reserve external `Package mode` (cross-model web advisor) for major architectural milestones or deadlocked bugs where two local isolated passes stall on the same blind spot.
+
