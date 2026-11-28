@@ -1,169 +1,136 @@
 ---
 name: s13n
-description: Use when standardizing inconsistent code patterns across a repository, resolving architectural divergence, or installing linter guards. Don't use for deep module redesign (use codebase-design) or single-file refactoring (apply the edit directly without invoking this skill; see AGENTS.md for edit conventions).
+description: Use when standardizing inconsistent code patterns across a repository, resolving architectural divergence, or installing linter guards. Don't use for deep module redesign (use codebase-design) or single-file edits (apply edits directly following AGENTS.md).
 allowed-tools: Read Write Edit Glob Grep Bash
 ---
 
 # Standardization (s13n)
 
-Normalize diverging patterns across a repository into a single canonical architecture protected by automated linter guards.
+Normalize diverging code patterns across a repository into one canonical convention protected by automated linter guards.
 
 <HARD-GATE>
-Write-Target Boundary. In Audit mode, do not modify any file outside `.agents/state/s13n/`. In Normalize mode, modify only source files under the resolved repository root and only after Phase 3 completion criterion passes. Never modify `vendor/`, `node_modules/`, `dist/`, `build/`, lockfiles, or generated files. Any write outside these bounds requires explicit user approval recorded in `.agents/state/s13n/write-approval.md`.
+Write-Target Boundary. Declare `S13N_RUN_ID` before Step 1 and store run artifacts under `$S13N_RUN_DIR` (defaulting to `.agents/state/s13n/$S13N_RUN_ID`). In Audit mode, never modify tracked repository files. In Normalize mode, modify only source files under the resolved repository root after Step 3 passes. Never touch `vendor/`, `node_modules/`, `dist/`, `build/`, lockfiles, or generated files without explicit user approval recorded in `$S13N_RUN_DIR/write-approval.md`.
 </HARD-GATE>
 
 ## Modes
 
-Select an execution mode before Step 1:
-- Audit mode (default). Inventory codebase patterns, identify architectural divergence, and generate a standardization plan without modifying files.
-- Normalize mode. Apply approved pattern refactors and install linter guardrails.
+Declare the operating mode before Step 1:
+- **Audit mode (default).** Execute Steps 1 through 3 read-only to inventory conventions, detect divergences, and produce a canonical resolution plan without editing files.
+- **Normalize mode.** Execute Steps 1 through 5 to apply mechanical formatters, update all semantic call sites, install linter guards, and verify clean builds.
 
 ## Governing principle
 
-Verify repository evidence or secure user authorization before selecting a canonical variant; never adopt a pattern solely on file frequency. The majority pattern is evidence, not authority. A minority pattern may represent an active architectural migration. Normalizing to the majority without checking destroys intentional migrations.
+Never adopt a convention solely because it appears in more files. Frequency is evidence, not authority; a minority pattern often represents an active migration. Check git history and repository documentation before declaring a canonical variant.
 
 ## Precedence hierarchy
 
-Resolve convention questions against this hierarchy, evaluated highest to lowest:
+Resolve convention conflicts strictly from highest rank to lowest:
 
 | Rank | Source | Authority | Action |
-| --- | --- | --- | --- |
-| 1 | Enforced tooling configuration (`.editorconfig`, `eslint.config.js`, `ruff.toml`) | Absolute | Apply configured rules directly as executable truth |
-| 2 | Repository convention documents (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`) | Authoritative | Apply documented standard when tooling does not yet enforce the pattern |
-| 3 | Dominant unambiguous pattern in code (such as 47 out of 48 files) | Tentative | Recommend majority but check git history for intentional migrations |
-| 4 | User confirmation | Authoritative | Ask via structured choice when patterns conflict |
-| 5 | Per-language standards in `references/std-*.md` | Advisory | Baseline default when the repository lacks conventions |
+|---|---|---|---|
+| 1 | Enforced tooling config (`.editorconfig`, `eslint.config.*`, `ruff.toml`, `.golangci.yml`) | Absolute | Apply executable tool rules directly |
+| 2 | Repo convention docs (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`) | Authoritative | Apply documented standard where tooling does not enforce it yet |
+| 3 | Dominant unambiguous code pattern (such as 47 of 48 files) | Tentative | Recommend majority only after checking git history for active migrations |
+| 4 | Explicit user confirmation | Authoritative | Ask via bounded structured choice when patterns conflict |
+| 5 | Language baselines in `assets/standards/std-*.md` | Advisory | Fallback baseline only when the repository lacks local conventions |
 
-## Reference modules
+## Reference quick routing
 
-Load relevant reference files on demand based on repository language and scope:
+Load reference manuals on demand. Sixteen per-language advisory baselines (`std-ts.md`, `std-js.md`, `std-python.md`, `std-go.md`, `std-php.md`, `std-rust.md`, `std-ruby.md`, `std-java.md`, `std-csharp.md`, `std-sql.md`, `std-shell.md`, `std-html.md`, `std-css.md`, `std-yaml-json.md`, `std-docs.md`, `std-git.md`) live offline under `assets/standards/` and load only at Precedence Rank 5:
 
-| Concern | Reference File |
-| --- | --- |
-| Divergence taxonomy and probes | [references/divergence-taxonomy.md](references/divergence-taxonomy.md) |
-| Architecture and file layout | [references/std-structure.md](references/std-structure.md) |
-| TypeScript and JavaScript | [references/std-ts.md](references/std-ts.md), [references/std-js.md](references/std-js.md) |
-| Python | [references/std-python.md](references/std-python.md) |
-| Go | [references/std-go.md](references/std-go.md) |
-| PHP | [references/std-php.md](references/std-php.md) |
-| Rust and Ruby | [references/std-rust.md](references/std-rust.md), [references/std-ruby.md](references/std-ruby.md) |
-| Java and C# | [references/std-java.md](references/std-java.md), [references/std-csharp.md](references/std-csharp.md) |
-| SQL, Shell, HTML, CSS | [references/std-sql.md](references/std-sql.md), [references/std-shell.md](references/std-shell.md), [references/std-html.md](references/std-html.md), [references/std-css.md](references/std-css.md) |
-| Configuration, Docs, Git | [references/std-yaml-json.md](references/std-yaml-json.md), [references/std-docs.md](references/std-docs.md), [references/std-git.md](references/std-git.md) |
+| Concern | Reference module | Load trigger |
+|---|---|---|
+| Divergence taxonomy and probes | [references/divergence-taxonomy.md](references/divergence-taxonomy.md) | Load in Step 2 to classify import, async, error, and config divergences |
+| Architecture and file layout | [references/std-structure.md](references/std-structure.md) | Load when normalizing directory layout, module boundaries, or barrel structure |
 
 ## Workflow
 
-### Phase 1. Reconnaissance
+Bind run-scoped state paths once before Step 1 and reuse `S13N_RUN_ID` across all steps:
 
-Inspect existing repository conventions and tool configurations before modifying code:
+```zsh
+S13N_RUN_ID="${S13N_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+S13N_RUN_DIR="${S13N_RUN_DIR:-.agents/state/s13n/$S13N_RUN_ID}"
+mkdir -p "$S13N_RUN_DIR"
+```
 
-```bash
+### Step 1. Reconnaissance
+
+Inspect convention docs, formatter configs, and language distribution before touching files:
+
+```zsh
 ls -la AGENTS.md CLAUDE.md CODEBASE.md CONTRIBUTING.md .editorconfig 2>/dev/null
 ls -la .eslintrc* eslint.config* .prettierrc* ruff.toml pyproject.toml .golangci.yml 2>/dev/null
-```
-
-Determine primary languages and file distributions:
-
-```bash
 find . -type f -not -path './.git/*' -not -path '*/node_modules/*' -not -path '*/vendor/*' \
-  | sed 's/.*\.//' | sort | uniq -c | sort -rn | head -15
+  | awk -F/ '{f=$NF; if (f ~ /\./ && f !~ /^\./) {sub(/^.*\./, "", f); print f} else print "(no-ext)"}' \
+  | sort | uniq -c | sort -rn | head -n 15
 ```
 
-If the repository is mid-migration (indicated by `TODO(migrate)` comments or dual implementations), clarify migration intent before touching files.
+Flag active mid-migration markers (`TODO(migrate)`, dual implementations) before proposing normalization.
 
-Completion criterion. The inventory is recorded in `.agents/state/s13n/inventory.md` listing convention files, active formatters, and language distribution counts.
+Completion criterion. `$S13N_RUN_DIR/inventory.md` exists on disk listing convention docs, active formatters, language extension counts, and detected migration markers.
 
-### Phase 2. Detect divergences
+### Step 2. Detect divergences
 
-Probe codebase concerns systematically. Consult [references/divergence-taxonomy.md](references/divergence-taxonomy.md) for full taxonomy:
+Probe codebase patterns using `references/divergence-taxonomy.md`:
 
-```bash
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "require\(|from ['\"]|import .* from" . | head -30
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "\.then\(|await |async function" . | head -30
-grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "throw new|raise |return Err|panic\(" . | head -30
+```zsh
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E "require\(|from ['\"]|import .* from" . | head -n 30
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E '\.then\(|await |async function' . | head -n 30
+grep -rn --exclude-dir={node_modules,.git,dist,build,vendor} -E 'throw new|raise |return Err|panic\(' . | head -n 30
 ```
 
-Record each divergence with exact file counts and sample locations. Check git history for recent changes in minority variants to distinguish intentional modernizations from accidental deviations.
+Record file counts, sample `file.ext:line` snippets, and `git log -n 5` dates on minority variants to distinguish intentional modernizations from drift.
 
-Completion criterion. The divergence catalog is recorded in `.agents/state/s13n/divergences.md` documenting file counts and sample snippets for every identified variant.
+Completion criterion. `$S13N_RUN_DIR/divergences.md` exists on disk with file counts, sample locations, and recent commit dates for every detected variant.
 
-### Phase 3. Resolve canonical variants
+### Step 3. Resolve canonical variants
 
-Resolve canonical patterns using the Precedence Hierarchy. When rank 1 and rank 2 answer the question, proceed directly to normalization.
+Apply the Precedence hierarchy. Proceed immediately when Rank 1 or Rank 2 settles the convention. When patterns conflict without Rank 1 or 2 authority, present at most 4 major divergences per round with variant counts, sample snippets, counter-signals, and a concrete recommendation. In Audit mode, halt here after writing the plan.
 
-When code patterns conflict and rank 1 or 2 does not specify a rule, present options to the user:
-- State the concern concisely in one line.
-- Present each variant with its file count and sample snippet.
-- State the recommended variant with clear rationale.
-- Identify counter-signals such as newer modules or recent commit ranges.
-- Cap questions to at most four major divergences per round.
+Completion criterion. `$S13N_RUN_DIR/canonical.md` exists on disk recording each canonical choice, its Precedence rank, and backing file or user confirmation; in Audit mode `git diff --name-only` reports zero modified files.
 
-Completion criterion. A confirmed canonical variant is recorded in `.agents/state/s13n/canonical.md` with rank from the Precedence hierarchy and backing references.
+### Step 4. Normalize (`Normalize` mode only)
 
-### Phase 4. Normalize
+Execute normalization in two stages:
 
-Execute normalization in two distinct stages:
+1. **Mechanical pass.** Run native formatters and auto-fixers first (`npx prettier --write . && npx eslint . --fix`, `ruff format . && ruff check . --fix`, or `gofmt -w . && goimports -w .`).
+2. **Semantic pass.** Replace deprecated variants across all definitions, call sites, tests, and docs, then install an automated linter guard (`no-restricted-imports`, Ruff `banned-api`, or equivalent) and record the guard commit hash in `$S13N_RUN_DIR/guard-commit.txt`.
 
-1. Mechanical normalization. Run project formatters and linters first:
+Completion criterion. `! grep -rnE "<deprecated-pattern>" --exclude-dir={node_modules,.git,dist,build,vendor} .` exits with status `0` and `$S13N_RUN_DIR/guard-commit.txt` contains the linter guard commit hash.
 
-```bash
-# JS/TS
-npx prettier --write . && npx eslint . --fix
+### Step 5. Verify (`Normalize` mode only)
 
-# Python
-ruff format . && ruff check . --fix
+Run project build, test suite, linter with the new guard enabled, and a final negative grep check:
 
-# Go
-gofmt -w . && goimports -w .
+```zsh
+! grep -rnE "<deprecated-pattern>" --exclude-dir={node_modules,.git,dist,build,vendor} .
 ```
 
-2. Semantic normalization. Update call sites, imports, and error handling manually:
-- Replace losing variants with the canonical pattern.
-- Update every caller site across the codebase.
-- Update associated test cases and documentation.
-- Add an automated linter guard (such as `no-restricted-imports` in ESLint or `banned-api` in Ruff) to prevent regressions.
+Record exact commands and exit codes in `$S13N_RUN_DIR/verification.txt`.
 
-Confine normalization edits to project source files; never modify generated files, lockfiles, or external vendor dependencies (`vendor/`, `node_modules/`, `dist/`).
+Completion criterion. Project build, test suite, linter, and negative deprecation grep all exit with status `0`, and `$S13N_RUN_DIR/verification.txt` records raw passing output.
 
-Completion criterion. `grep -rn "<deprecated-pattern>" --exclude-dir={node_modules,.git,dist,build,vendor} .` returns zero matches, and the linter guard commit hash is recorded in `.agents/state/s13n/guard-commit.txt`.
+## Anti-patterns
 
-### Phase 5. Verify
-
-Confirm the codebase is healthy and consistent:
-- Project builds cleanly with zero errors.
-- Test suite passes completely.
-- Linter passes with new guard rules enabled.
-- Repository search for the eliminated variant returns zero matches outside documented exemptions:
-
-```bash
-grep -rn "disallowed-pattern" --exclude-dir={node_modules,.git,dist,build,vendor} . && echo "FAIL" || echo "CLEAN"
-```
-
-Completion criterion. Build command exits with zero, all tests pass, and grep returns zero matches for the deprecated pattern.
-
-## Common mistakes
-
-| Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|
-| Selecting majority pattern automatically | Adopts the most frequent variant without checking git history | Destroys ongoing architectural migrations | Verify git history and confirm with user when ambiguous |
-| Asking questions answered by docs | Asks the user a question already answered by `AGENTS.md` | Wastes user attention and invites documentation drift | Inspect convention documents first |
-| Hand-editing formatting discrepancies | Manually adjusts whitespace to match formatter output | Introduces typos and contradicts formatter rules | Run project formatter directly |
-| Modifying definitions without updating callers | Changes a definition and updates only the definition site | Breaks builds and unit tests | Search repository for all caller references |
-| Omitting automated linter guard | Applies the canonical pattern without an automated guard | Divergence returns in subsequent pull requests | Add linter restriction rule to config |
-| Normalizing third-party or generated directories | Applies normalization inside `vendor/` or generated directories | Edits get overwritten on subsequent builds | Exclude vendor and build output paths |
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| S13N-1 | Blind majority rule | Adopts the most frequent variant without checking git history | Reverts active migrations to legacy patterns | Inspect recent commits and check Precedence hierarchy first |
+| S13N-2 | Redundant user prompts | Asks the user about rules already declared in `AGENTS.md` or configs | Wastes attention and introduces convention drift | Resolve Rank 1 and Rank 2 sources before asking |
+| S13N-3 | Manual whitespace edits | Hand-formats indentation or quotes instead of running formatters | Introduces typos and fights CI formatting rules | Execute native project formatters in Step 4 Stage 1 |
+| S13N-4 | Partial call-site update | Updates definitions while leaving callers on the old convention | Breaks builds, type checks, and runtime callers | Search and update every caller, test, and doc reference |
+| S13N-5 | Unguarded normalization | Refactors codebase without adding an automated linter rule | Deprecated pattern returns in subsequent PRs | Install a linter guard and record commit in `guard-commit.txt` |
+| S13N-6 | Vendor tree mutation | Runs normalization inside `vendor/`, `node_modules/`, or `dist/` | Edits vanish on reinstall or break vendored checksums | Exclude vendor, build, and lockfile paths strictly |
 
 ## Boundary isolation
 
-Standardize syntax conventions and architectural patterns only. Do not alter functional domain logic, modify database schemas, or rename public API endpoints during normalization.
+Standardize syntax, module layout, and architectural conventions exclusively. Never alter domain business logic, database schemas, public API contracts, `vendor/`, `node_modules/`, `dist/`, or lockfiles.
 
 ## Quick audit checklist
 
-Review this table before completing standardization tasks:
-
 | Check | Passing condition |
-|---|---|
-| Hierarchy adherence | Canonical variant backed by enforced tool config, docs, or explicit sign-off |
-| Call site coverage | Every caller updated across all repository source files |
-| Automated guards | Linter or formatter rule configured to block reintroduced deprecated patterns |
-| Boundary integrity | Vendor dependencies, lockfiles, and generated files remain untouched |
-| Build and test | Full build exits clean and automated test suite passes with zero failures |
+| --- | --- |
+| Precedence proof | `$S13N_RUN_DIR/canonical.md` cites Rank 1 to 4 authority or Rank 5 `assets/standards/` fallback |
+| Call-site completeness | Zero remaining matches from `! grep -rnE "<deprecated-pattern>"` across source and tests |
+| Linter guard | Automated guard rule installed and commit hash logged in `$S13N_RUN_DIR/guard-commit.txt` |
+| Boundary hygiene | Zero edits inside `vendor/`, `node_modules/`, `dist/`, `build/`, or lockfiles |
+| Build and tests | Project build, linter, and tests exit `0` with proof in `$S13N_RUN_DIR/verification.txt` |
