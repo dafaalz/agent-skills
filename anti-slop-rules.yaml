@@ -72,5 +72,5 @@ canonical_registry:
       owner_skills: ["frontend-design"]
     - id: R-40
       title: Isolated Capture Artifact Boundary
-      rule: "Playwright screenshots and ffmpeg before/after videos write exclusively to .agents/state/ui-ux-review/screenshots/ or .agents/state/frontend-design/media/."
+      rule: "Playwright screenshots and ffmpeg before/after videos write exclusively to .agents/state/ui-ux-review/<run_id>/screenshots/ or .agents/state/frontend-design/<run_id>/media/."
       owner_skills: ["ui-ux-review", "frontend-design"]
