@@ -7,8 +7,8 @@ Use this template when dispatching a code quality reviewer subagent.
 **Only dispatch after spec compliance review passes.**
 
 ```
-Subagent dispatch:
-  Use template at requesting-code-review/code-reviewer.md
+Subagent dispatch (zero-history isolated context):
+  Use templates at `skills/code-review/references/code-reviewer-prompt.md` and `skills/code-review/references/architectural-lenses.md`.
 
   WHAT_WAS_IMPLEMENTED: [from implementer's report]
   PLAN_OR_REQUIREMENTS: Task N from [plan-file]

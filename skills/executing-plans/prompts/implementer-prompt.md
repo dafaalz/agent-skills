@@ -3,7 +3,7 @@
 Use this template when dispatching an implementer subagent.
 
 ```
-Task tool (general-purpose):
+Zero-history subagent dispatch:
   description: "Implement Task N: [task name]"
   prompt: |
     You are implementing Task N: [task name]
@@ -18,14 +18,14 @@ Task tool (general-purpose):
 
     ## Required Skill Ingestion
 
-    Before inspecting codebase files or writing code, read these mandatory skills and their reference files using view_file:
-    [List relevant skill paths and their references/ files based on task domain]
-    - Testing tasks: read testing-patterns and references/ (such as references/tdd-anti-patterns.md, references/frontend-patterns.md, references/backend-patterns.md)
-    - Frontend tasks: read frontend-design and ui-motion
-    - Backend tasks: read codebase-design and security-audit (such as references/attack-classes.md)
-    - Domain tasks: read any relevant subsystem skill
+    Before inspecting codebase files or writing code, read these mandatory skills and verified reference files on disk:
+    [Resolve domain paths via references/subagent-skill-loading.md]
+    - Testing tasks: `skills/testing-patterns/SKILL.md` + `references/tdd-anti-patterns.md`, `frontend-patterns.md`, `backend-patterns.md`
+    - Frontend tasks: `skills/frontend-design/SKILL.md` + `skills/ui-motion/SKILL.md`
+    - Backend tasks: `skills/codebase-design/SKILL.md` + `skills/security-audit/SKILL.md` (`references/attack-classes.md`, `web-protocol-and-auth.md`)
+    - Domain tasks: read any applicable sibling `skills/<domain>/SKILL.md`
 
-    Confirm that you loaded these skills in your first turn before writing code.
+    Confirm that you loaded these skills in your opening turn before writing code.
 
     ## Before You Begin
 
