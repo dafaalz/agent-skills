@@ -33,6 +33,9 @@ FORBIDDEN_SHELL_META = {";", "&", "|", "$", "`"}
 EXPECTED_RULE_IDS = {
     "line_budget",
     "frontmatter",
+    "modes",
+    "boundary",
+    "checklist",
     "punctuation",
     "pseudo_labels",
     "anti_slop",
@@ -249,10 +252,27 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
             print("VERIFY FAILED: recorded worktree hashes do not match live worktree hashes", file=sys.stderr)
             return 1
 
+    # Discover live active skill directory count on disk (fail-closed minimum guard)
+    skills_dir = cwd / "skills"
+    if not skills_dir.is_dir():
+        print(f"VERIFY FAILED: skills directory not found: {skills_dir}", file=sys.stderr)
+        return 1
+    expected_skill_dirs = {
+        d.name for d in skills_dir.iterdir()
+        if d.is_dir() and not d.name.startswith(".")
+    }
+    expected_skill_count = len(expected_skill_dirs)
+    if expected_skill_count < 35:
+        print(f"VERIFY FAILED: unexpected skill count {expected_skill_count} < 35", file=sys.stderr)
+        return 1
+
     # Rules Schema and Counters Validation (S3, S4)
     rules = receipt.get("rules", [])
-    if len(rules) != 9:
-        print(f"VERIFY FAILED: rules array length {len(rules)} != 9", file=sys.stderr)
+    if len(rules) != len(EXPECTED_RULE_IDS):
+        print(
+            f"VERIFY FAILED: rules array length {len(rules)} != {len(EXPECTED_RULE_IDS)}",
+            file=sys.stderr,
+        )
         return 1
 
     rule_ids = {r.get("id") for r in rules}
@@ -269,8 +289,11 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         if r.get("failed", 0) != 0:
             print(f"VERIFY FAILED: rule '{r.get('id')}' has failed count {r.get('failed')}", file=sys.stderr)
             return 1
-        if r.get("checked", 0) != 35:
-            print(f"VERIFY FAILED: rule '{r.get('id')}' has checked count {r.get('checked')} != 35", file=sys.stderr)
+        if r.get("checked", 0) != expected_skill_count:
+            print(
+                f"VERIFY FAILED: rule '{r.get('id')}' has checked count {r.get('checked')} != {expected_skill_count}",
+                file=sys.stderr,
+            )
             return 1
 
     # Captured Log Re-read & Verification (F3)
@@ -309,8 +332,16 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
                 pass
 
     receipt_line_counts = receipt.get("line_counts", {})
-    if len(receipt_line_counts) != 35 or len(parsed_counts) != 35:
-        print(f"VERIFY FAILED: line counts count mismatch (receipt {len(receipt_line_counts)}, parsed {len(parsed_counts)} != 35)", file=sys.stderr)
+    if (
+        len(receipt_line_counts) != expected_skill_count
+        or len(parsed_counts) != expected_skill_count
+        or set(receipt_line_counts.keys()) != expected_skill_dirs
+        or set(parsed_counts.keys()) != expected_skill_dirs
+    ):
+        print(
+            f"VERIFY FAILED: line counts count mismatch (receipt {len(receipt_line_counts)}, parsed {len(parsed_counts)} != {expected_skill_count})",
+            file=sys.stderr,
+        )
         return 1
 
     for sk_name, count in parsed_counts.items():
@@ -331,10 +362,10 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
     print(f"[PASS] git rev-parse <git_commit>^{{tree}} == git_tree ({receipt.get('git_tree')})")
     print(f"[PASS] live worktree re-check is clean (status_sha == EMPTY_SHA, diff_exit == 0)")
     print(f"[PASS] worktree_clean <=> EMPTY_SHA ({EMPTY_SHA})")
-    print(f"[PASS] rules array exactly matches expected 9 rule IDs with 0 failures across 35 skills")
+    print(f"[PASS] rules array exactly matches expected {len(EXPECTED_RULE_IDS)} rule IDs with 0 failures across {expected_skill_count} skills")
     print(f"[PASS] rules_executed set matches rules array IDs")
     print(f"[PASS] stdout_sha256 matches captured log at {stdout_file} ({actual_stdout_hash})")
-    print(f"[PASS] line_counts cross-checked against line-counts.txt (35 targets verified <= 250, sha: {actual_lc_sha[:16]}...)")
+    print(f"[PASS] line_counts cross-checked against line-counts.txt ({expected_skill_count} targets verified <= 250, sha: {actual_lc_sha[:16]}...)")
     print("=" * 70)
     print(f"RECEIPT VERIFIED: {receipt_file} (hash: {actual_receipt_hash}, exit_code: 0)")
     return 0
