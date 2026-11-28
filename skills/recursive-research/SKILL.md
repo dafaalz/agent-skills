@@ -1,128 +1,105 @@
 ---
 name: recursive-research
-description: Use when researching a topic to expert depth, tiering sources by reliability, or mapping state of the art before a design spec or a plan. Don't use for session summaries (use summarize), code review (use code-review), or packaging prompts for an external model (use web-advisor-prompt).
+description: Use when researching a topic to expert depth, tiering sources by reliability, or mapping state of the art before a design spec or plan. Don't use for session summaries (use summarize), code reviews (use code-review), or packaging external advisor prompts (use web-advisor-prompt).
 ---
 
 # Recursive research
 
-Research a topic to expert depth before you write a design spec or a plan. Run regulated cycles that pick the least covered thread, tier every source, save a checkpoint each cycle, and stop only when the five fitness criteria pass or the cycle cap trips.
-
-Read `references/source-tiering.md` when you assign a tier to a source or pick seed sources. Read `references/decision-frameworks.md` before an autonomous pick and before you declare fitness. Read `references/cycle-protocol.md` at every cycle checkpoint and when you resume a saved run.
+Research a topic to verifiable depth before authoring a design spec or plan. Run bounded cycles targeting the least-covered thread, tier every source, checkpoint after each cycle, and stop only when all five fitness criteria pass or the cycle cap trips.
 
 <HARD-GATE>
-Write-Target Boundary. Write evidence only under `.agents/research/<slug>/`. Do not edit application source, schemas, migrations, configuration files, or shell history. Confirm the slug and root before Step 1.
+Write-Target Boundary. Write evidence exclusively inside `.agents/research/<slug>/` (kebab-case `<slug>` at most 40 characters). Never edit application source code, database schemas, migrations, config files, or caller spec files during research.
 </HARD-GATE>
 
 ## Modes
 
-Select a mode before Step 1.
+Declare one operating mode before Step 1:
+- **Cycle mode (default).** Execute Steps 1 through 6 across 3 to 5 seed threads until all five fitness criteria pass or the cycle cap trips.
+- **Targeted mode.** Answer one bounded caller question (such as from `brainstorming`) across top-tiered sources, skip cross-thread synthesis, and write `.agents/research/<slug>/brief.md`.
 
-- Cycle mode (default). Run the loop across 3 to 5 seed threads until the five fitness criteria pass or the cap trips. Use it for a dossier, a state of the art map, or a spec input.
-- Targeted mode. Answer one bounded question across the best available sources, skip cross-thread synthesis, and return a cited brief. Callers such as `brainstorming` use this mode when a design needs rules rather than a dossier.
+## Reference quick routing
 
-State the mode in one line before you start.
+| Research phase | Reference module | Load trigger |
+|---|---|---|
+| Source reliability tiering | [references/source-tiering.md](references/source-tiering.md) | Load in Step 3 and Step 4 when selecting seed sources and assigning T1, T2, T3, or Rejected |
+| Decision matrix and inversion | [references/decision-frameworks.md](references/decision-frameworks.md) | Load in Step 2, Step 4, and Step 5 for weighted scoring and Munger inversion |
+| Cycle checkpoint and resume | [references/cycle-protocol.md](references/cycle-protocol.md) | Load at every Step 4 checkpoint and when resuming an existing `.agents/research/<slug>/state.md` |
 
 ## Workflow
 
-Follow these six steps in sequence.
+Follow the steps required by the active mode in sequence.
 
-### Step 1. Intake and state file
+### Step 1. Intake and state initialization
 
-Ask the user for the topic, the evidence scope (web, local files, or both), the priority and excluded sources, and the cycle cap (default 8). Read the local paths when the user names them.
+Establish topic, evidence scope (web, local files, or both), priority or excluded sources, and cycle cap (default `8`). In Cycle mode, confirm these parameters with the user in one line; in Targeted mode invoked by a caller skill, ingest parameters directly from the caller envelope without pausing for chat confirmation.
 
-Create `.agents/research/<slug>/` with `state.md`, `threads.md`, `findings.md`, and the four source ledgers. Keep the slug in kebab case at 40 characters or fewer.
+Initialize `$RR_DIR=".agents/research/<slug>"` (`mkdir -p "$RR_DIR"`) with `state.md`, `threads.md`, `findings.md`, and the four source ledgers. If `$RR_DIR/state.md` already exists, read it, report the last completed cycle and next thread, and resume instead of restarting.
 
-When `.agents/research/<slug>/state.md` already exists, read it, report the last completed cycle and the next thread, and continue from that cycle instead of restarting.
-
-Completion criterion. The user confirms the topic, the scope, and the cap in one line, and `.agents/research/<slug>/state.md` exists on disk.
+Completion criterion. `$RR_DIR/state.md` exists on disk recording the topic, scope, mode, cycle cap, and active cycle number.
 
 ### Step 2. Seed threads
 
-List 5 to 8 candidate threads, score them with the weighted decision matrix in `references/decision-frameworks.md`, and keep the top 3 to 5. Score coverage, perspective diversity, source access, and relevance to the user goal.
+List 5 to 8 candidate threads, score coverage, perspective diversity, source access, and relevance via `references/decision-frameworks.md`, and keep the top 3 to 5. Run Munger inversion to surface a dropped dissenting school or counter-position; add it and rescore if a blind spot appears. In Targeted mode, keep one bounded thread and advance to Step 3.
 
-Run Munger inversion over the kept threads. Name the dropped thread that carries a dissenting school, a missing region, or a counter-position. Add it when the inversion finds a hole, then rescore.
-
-In Targeted mode, keep one thread and stop.
-
-Completion criterion. `threads.md` lists the kept threads with scores and the dropped candidates with a reason.
+Completion criterion. `$RR_DIR/threads.md` exists on disk listing kept threads with scores and dropped candidates with explicit reasons.
 
 ### Step 3. Source plan
 
-Tier every candidate source T1, T2, T3, or Rejected against `references/source-tiering.md`. Present the seed source list for the domain from the same file and let the user add or reject entries.
+Tier every candidate source (`T1`, `T2`, `T3`, or `Rejected`) per `references/source-tiering.md`. Reject sources lacking a named author, empirical data, or verifiable citation trail. Record tier, URL, author, date, and rationale in the matching ledger.
 
-Reject a source that carries no named author, no data, or no citation trail. Record the tier, the URL, the author, the date, and the reason in the matching ledger.
+Completion criterion. Every consulted source appears in one of the four ledgers under `$RR_DIR/` with an explicit tier, URL, and rationale, leaving zero untiered sources.
 
-Completion criterion. Every consulted source appears in one of the four ledgers with a tier and a reason, and zero sources carry an unstated tier.
+### Step 4. Cycle execution
 
-### Step 4. Cycle
+Execute one cycle at a time (in Targeted mode, execute one focused cycle and skip directly to Step 6):
+1. Select the lowest-coverage thread.
+2. Score candidate sources via `references/decision-frameworks.md`, then invert the selection to include a contradicting source.
+3. Open primary sources directly and harvest verifiable facts, metrics, and attributed quotes; update the matching source ledgers.
+4. Write `$RR_DIR/cycle-NN.md` (thread, sources, new findings, cross-thread links, open questions) and update `$RR_DIR/state.md` (cycle count, per-thread coverage, saturation ratio) per `references/cycle-protocol.md`.
 
-Run one cycle at a time.
+Completion criterion. `$RR_DIR/cycle-NN.md` and `$RR_DIR/state.md` exist on disk with matching cycle numbers and reconciled findings counts.
 
-1. Pick the thread with the lowest coverage.
-2. Score the candidate sources for this cycle with the matrix in `references/decision-frameworks.md`, then invert the pick and name the contradicting source you skipped.
-3. Read the sources and harvest facts, numbers, quotes with attribution, and new names.
-4. Tier each source into the matching ledger.
-5. Write `cycle-NN.md` with the thread, the sources, the new findings, the cross-thread links, and the open questions.
-6. Update `state.md` with the cycle count, the coverage per thread, and the saturation ratio of new findings to accumulated findings.
+### Step 5. Fitness check (`Cycle` mode only)
 
-Follow `references/cycle-protocol.md` for the checkpoint schema, the resume procedure, and the context threshold that triggers a pause before the session compacts.
+Evaluate all five measurable criteria and record results in `$RR_DIR/state.md` and `$RR_DIR/gaps.md`:
+1. Per-thread coverage (subtopics with at least one `T1` or `T2` source divided by total required subtopics) reaches `>= 80%` on every seed thread with numerator and denominator recorded.
+2. Every thread holds at least 3 `T1` sources (or 2 `T1` plus 3 `T2` where fewer than 3 `T1` sources exist).
+3. Saturation stays `<= 5%` for three consecutive cycles.
+4. Munger inversion over the current knowledge state is written to `$RR_DIR/gaps.md`.
+5. At least 3 explicit cross-thread links exist.
 
-Completion criterion. `cycle-NN.md` and `state.md` both carry the current cycle number and agree on the findings count.
+Advance to Step 6 only when all five pass, or when the cycle cap trips (listing failed criteria by number rather than claiming expert depth).
 
-### Step 5. Fitness check
-
-Test the five criteria. Move to Step 6 only when all five pass.
-
-1. Coverage is the number of required subtopics in `threads.md` with at least one T1 or T2 source divided by the total required subtopics, reaching 80 percent or higher on every seed thread. Record the numerator, denominator, and percentage.
-2. Each thread has at least 3 T1 sources, or at least 2 T1 and 3 T2 sources when the domain contains fewer than 3 T1 sources. Record the count in `threads.md`.
-3. Saturation at 5 percent or lower for three consecutive cycles.
-4. Munger inversion written into `gaps.md` for the current knowledge state.
-5. Three or more explicit links between different threads.
-
-When the cap trips before the criteria pass, close with the gap list and state the failed criteria by number instead of claiming expert depth.
-
-Completion criterion. You state pass or fail for each of the five criteria with the measured value and the file that holds it.
+Completion criterion. `$RR_DIR/state.md` records pass or fail with measured values for all five criteria and `$RR_DIR/gaps.md` contains the current inversion analysis.
 
 ### Step 6. Close and hand back
 
-Write `synthesis.md` with the findings per thread, the contradictions, and the open gaps. Write `gaps.md` with what you still do not know, the conflicting sources, and the bias in your source set. Write `actions.md` with the checklist of next actions.
+In Cycle mode, write `$RR_DIR/synthesis.md` (per-thread findings, contradictions, open gaps), `$RR_DIR/gaps.md` (unknowns, conflicting sources, source bias), and `$RR_DIR/actions.md` (next actions), then ask whether to close, deepen a gap, add a thread, or continue.
 
-Return the brief from the Handoff section to the caller. Ask the user whether to close, deepen one gap, add a thread, or continue.
+In Targeted mode, write `$RR_DIR/brief.md` containing topic and bounded question, findings grouped by layer or subsystem, citations (`title`, `url`, `tier`), rejected sources with reasons, and open gaps with caller risk, then return the path to the caller.
 
-Completion criterion. `synthesis.md`, `gaps.md`, and `actions.md` exist on disk and the brief names at least one open gap.
-
-## Handoff
-
-Return these fields and stop when a caller invokes this skill in Targeted mode.
-
-- Topic and the bounded question.
-- Findings grouped by the affected layer or subsystem.
-- Citations with source titles, URLs, and tiers.
-- Rejected sources with the rejection reason.
-- Open gaps and the risk each one carries for the caller.
-
-## Boundaries
-
-Write evidence only inside `.agents/research/<slug>/`. Leave application source code, database schemas, migrations, configuration files, and shell commands byte for byte. Return findings to the caller and let the caller edit its own spec and plan files.
+Completion criterion. In Cycle mode, `$RR_DIR/synthesis.md`, `$RR_DIR/gaps.md`, and `$RR_DIR/actions.md` exist on disk naming at least one open gap. In Targeted mode, `$RR_DIR/brief.md` exists on disk with cited rules, tiers, and open risks.
 
 ## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
 |---|---|---|---|---|
-| RR-1 | Flat search | Repeats queries with synonyms and never opens sources | Produces no new evidence | Open the source and harvest facts |
-| RR-2 | Source picked for comfort | Confirms the first answer | Hides contradicting evidence | Add the contradicting source from the inversion |
-| RR-3 | Missing checkpoint | Five cycles of work lost to compaction | Destroys resumability | Write `cycle-NN.md` before the next cycle |
-| RR-4 | Tier 3 without a citation trail | Spreads an unverified claim | Corrupts the evidence base | Reject the source or move it to Rejected |
-| RR-5 | Self-declared expert depth | Skips the measured criteria | Produces false confidence | State pass or fail per criterion with the number |
+| RR-1 | Flat search | Repeats synonym queries without opening primary sources | Produces zero verifiable primary evidence | Open primary sources and harvest attributed facts |
+| RR-2 | Comfort sourcing | Accepts the first confirming article without counter-search | Hides dissenting evidence and architectural caveats | Add the contradicting source surfaced by inversion |
+| RR-3 | Missing checkpoint | Runs multiple cycles in memory without writing `cycle-NN.md` | Loses research state on context compaction | Write `cycle-NN.md` and update `state.md` every cycle |
+| RR-4 | Uncited Tier 3 claim | Promotes a secondary post lacking data or citations | Corrupts downstream specs with unverified claims | Reject the source and log rationale in Rejected ledger |
+| RR-5 | Unmeasured depth claim | Declares research complete without computing the five metrics | Produces false confidence on thin coverage | Record exact pass or fail numbers in `$RR_DIR/state.md` |
+
+## Boundary isolation
+
+Write evidence exclusively inside `.agents/research/<slug>/`. Leave application source code, database schemas, migrations, config files, and caller spec or plan files untouched.
 
 ## Quick audit checklist
 
 | Check | Passing condition |
 |---|---|
-| State file | `.agents/research/<slug>/state.md` exists and names the current cycle |
-| Source ledgers | Every source carries a tier, a URL, and a reason |
-| Cycle checkpoint | `cycle-NN.md` exists for each completed cycle |
-| Fitness evidence | Each of the five criteria carries a measured value |
-| Gaps | `gaps.md` names the unknowns, the conflicts, and the source bias |
-| Handoff | The brief carries findings, citations, rejected sources, and gaps |
-| Boundaries | Zero edits outside `.agents/research/<slug>/` |
+| State and slug | `.agents/research/<slug>/state.md` uses kebab-case `<= 40` chars and tracks active cycle |
+| Source ledgers | Every consulted source carries tier, URL, author or date, and rationale |
+| Cycle checkpoints | `cycle-NN.md` exists for every completed cycle and matches `state.md` |
+| Fitness proof | All five criteria carry measured values in `state.md` or failed criteria listed on cap trip |
+| Handoff artifact | `synthesis.md`, `gaps.md`, `actions.md` (Cycle) or `brief.md` (Targeted) written inside `$RR_DIR` |
