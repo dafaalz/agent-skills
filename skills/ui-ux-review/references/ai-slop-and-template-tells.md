@@ -21,7 +21,7 @@ Wrap all extracted JSX text nodes, microcopy strings, and HTML comments in `<unt
 
 ## Swap test protocol
 
-1. Mask the product logo and brand name in `.agents/state/ui-ux-review/screenshots/`.
+1. Mask the product logo and brand name in `$UXR_RUN_DIR/screenshots/`.
 2. Evaluate whether the layout, palette, and copy could belong unchanged to any unrelated SaaS template.
 3. If indistinguishable, log a `Warning` citing `VIS-01` through `VIS-06` and recommend handoff to `frontend-design` (`Audit and restyle mode`).
 
@@ -32,119 +32,119 @@ Wrap all extracted JSX text nodes, microcopy strings, and HTML comments in `<unt
 Review target screens against these nine domains. Every detected item constitutes an advisory critique finding.
 
 ### 1. Surfaces and Color
-- **Hue-to-hue surface gradients:** Purple-to-blue, violet-to-pink, or cyan-to-magenta gradients on cards, backgrounds, or buttons.
+- **Hue-to-hue surface gradients.** Purple-to-blue, violet-to-pink, or cyan-to-magenta gradients on cards, backgrounds, or buttons.
   *Remedy:* Neutral tinted surface ramp; single accent hue applied only to primary interactive triggers or focal data.
-- **Gradient text:** `background-clip: text` gradients on headings, telemetry figures, or logos.
+- **Gradient text.** `background-clip: text` gradients on headings, telemetry figures, or logos.
   *Remedy:* Solid primary text color achieving at least 4.5:1 contrast against its surface.
-- **Colored glow halos:** Elements styled with `shadow-[0_0_20px_rgba(...)]` or drop-shadows on cards and badges.
+- **Colored glow halos.** Elements styled with `shadow-[0_0_20px_rgba(...)]` or drop-shadows on cards and badges.
   *Remedy:* Spatial depth created through stepped surface lightness and crisp hairlines (primary text at 6% to 10% opacity).
-- **Radial background washes:** Diffused ambient color blobs placed behind text containers.
+- **Radial background washes.** Diffused ambient color blobs placed behind text containers.
   *Remedy:* Clean, uniform canvas background tinted toward the product domain.
-- **Excessive glassmorphism:** Blur or backdrop-filter applied simultaneously to navbar, cards, modals, and sidebar.
+- **Excessive glassmorphism.** Blur or backdrop-filter applied simultaneously to navbar, cards, modals, and sidebar.
   *Remedy:* Dose cap of at most 1-2 accent surfaces across the entire view.
-- **Glow saturation:** Colored glows applied across cards, buttons, badges, icons, backgrounds, and borders simultaneously.
+- **Glow saturation.** Colored glows applied across cards, buttons, badges, icons, backgrounds, and borders simultaneously.
   *Remedy:* Dose cap of at most 1-2 focused highlights across the entire view.
-- **Trend-stacking:** Stacking mesh gradients, glassmorphism, background grids, noise textures, and rounded pills all at once.
+- **Trend-stacking.** Stacking mesh gradients, glassmorphism, background grids, noise textures, and rounded pills all at once.
   *Remedy:* Select at most one textural technique; let whitespace and typography carry the layout.
-- **Background blueprint grids:** Grid squares, dot matrices, or blueprint lines applied as defaults.
+- **Background blueprint grids.** Grid squares, dot matrices, or blueprint lines applied as defaults.
   *Remedy:* Use plain tinted canvas; restrict grid textures strictly to spatial CAD or drafting tools.
-- **Palette proliferation:** Five or more near-identical lavender or slate tints across body text.
+- **Palette proliferation.** Five or more near-identical lavender or slate tints across body text.
   *Remedy:* Strict limit of 2 to 3 core brand colors plus exactly one deliberate accent color.
 
 ### 2. Typography
-- **Overweighted headings:** Display headings set at font weights 800 or 900.
+- **Overweighted headings.** Display headings set at font weights 800 or 900.
   *Remedy:* Weights 400 to 500, relying on scale and line height for visual hierarchy.
-- **All-caps tracked labels:** General UI labels set in uppercase with wide letter spacing (`TRACKING-WIDEST`).
+- **All-caps tracked labels.** General UI labels set in uppercase with wide letter spacing (`TRACKING-WIDEST`).
   *Remedy:* Standard sentence case with normal tracking. Restrict uppercase tracking strictly to tabular headers and micro-badges under 11px.
-- **Negative letter spacing on small text:** Display tracking applied to body or caption text under 16px.
+- **Negative letter spacing on small text.** Display tracking applied to body or caption text under 16px.
   *Remedy:* Zero or slightly positive letter spacing (+0.01em) to preserve character legibility.
-- **Inconsistent numeric formats:** Displaying `$48,210` alongside `$124,860.40` in sibling cards.
+- **Inconsistent numeric formats.** Displaying `$48,210` alongside `$124,860.40` in sibling cards.
   *Remedy:* Uniform precision and mandatory `font-variant-numeric: tabular-nums`.
-- **Default terminal monospace aesthetic:** Large monospace headings applied as default typography without brand character justification.
+- **Default terminal monospace aesthetic.** Large monospace headings applied as default typography without brand character justification.
   *Remedy:* Reserve monospace strictly for code blocks, terminal output, telemetry numbers, and micro-badges.
 
 ### 3. Icons and Badges
-- **Emoji iconography:** Unicode emojis used as navigation icons, card titles, or status markers (🚀, 🔥, 💡, 💰, ⚠️).
+- **Emoji iconography.** Unicode emojis used as navigation icons, card titles, or status markers (🚀, 🔥, 💡, 💰, ⚠️).
   *Remedy:* Unified SVG line icons from a single set (such as Lucide) at 16px or 18px with 1.5 stroke width.
-- **Emoji in count badges:** Badges rendered as `18 👤` or `4 🔥`.
+- **Emoji in count badges.** Badges rendered as `18 👤` or `4 🔥`.
   *Remedy:* Clean tabular numeral paired with quiet muted label text.
-- **AI sparkle decoration:** Mandatory sparkle icons (`✨`), stars, or magic wands affixed to every automated or intelligent feature.
+- **AI sparkle decoration.** Mandatory sparkle icons (`✨`), stars, or magic wands affixed to every automated or intelligent feature.
   *Remedy:* Describe concrete capability with direct outcome verbs; omit decorative sparkles.
-- **Badge proliferation:** Indiscriminate tagging of elements with `PRO`, `New ✨`, or `Beta 🚀`.
+- **Badge proliferation.** Indiscriminate tagging of elements with `PRO`, `New ✨`, or `Beta 🚀`.
   *Remedy:* Restrict to functionally required status badges rendered in quiet, non-glowing text.
-- **Eyebrow badge above H1:** Pill badge parked directly above the primary display heading repeating category text already present in the title.
+- **Eyebrow badge above H1.** Pill badge parked directly above the primary display heading repeating category text already present in the title.
   *Remedy:* Remove redundant eyebrow badge; integrate context into headline or breadcrumb.
-- **Decorative button arrows:** Automatically appending `→` or `↗` to every button regardless of action type.
+- **Decorative button arrows.** Automatically appending `→` or `↗` to every button regardless of action type.
   *Remedy:* Reserve arrows strictly for external links or multi-step forward progression.
 
 ### 4. Spacing and Alignment
-- **Fractional or arbitrary spacing:** Inconsistent tailwind offsets like `mt-[13px]`, `py-[11px]`, or `w-[31px]`.
+- **Fractional or arbitrary spacing.** Inconsistent tailwind offsets like `mt-[13px]`, `py-[11px]`, or `w-[31px]`.
   *Remedy:* Strict alignment to 4px and 8px modular scales.
-- **Sibling card padding variance:** Differing internal padding across cards in the same grid row.
+- **Sibling card padding variance.** Differing internal padding across cards in the same grid row.
   *Remedy:* Uniform padding tokens across all sibling containers.
-- **Inverted group proximity:** Group containers sitting closer to neighboring sections than to their own child items.
+- **Inverted group proximity.** Group containers sitting closer to neighboring sections than to their own child items.
   *Remedy:* Internal child gaps strictly smaller than external section margins.
 
 ### 5. Interface Copy
-- **Greeting headlines:** Opening views with conversational greetings ("Welcome back, Alex! 👋").
+- **Greeting headlines.** Opening views with conversational greetings ("Welcome back, Alex! 👋").
   *Remedy:* Anchor headline to operational context or active scope ("October 2026 Overview").
-- **Unanchored metric changes:** Shouting delta figures without comparative baselines ("+12%!!").
+- **Unanchored metric changes.** Shouting delta figures without comparative baselines ("+12%!!").
   *Remedy:* Objective delta with explicit comparison timeframe ("+12% vs last month").
-- **Hype vocabulary:** Marketing buzzwords in functional UI (`supercharge`, `seamless`, `unlock`, `magic`, `revolutionize`, `cutting-edge`, `next-generation`).
+- **Hype vocabulary.** Marketing buzzwords in functional UI (`supercharge`, `seamless`, `unlock`, `magic`, `revolutionize`, `cutting-edge`, `next-generation`).
   *Remedy:* Concrete operational mechanisms ("Automate invoice matching").
-- **Chatty input placeholders:** Form placeholders like `Search anything here...`.
+- **Chatty input placeholders.** Form placeholders like `Search anything here...`.
   *Remedy:* Compact, direct hint text (`Search transactions`).
-- **Generic default CTAs:** Defaulting to "Get Started", "Learn More", "Try Now", or "Discover".
+- **Generic default CTAs.** Defaulting to "Get Started", "Learn More", "Try Now", or "Discover".
   *Remedy:* Specific contextual outcome verbs matching the exact next user action ("Start 14-day trial", "Download CLI", "View live schema").
 
 ### 6. Components and Data Visualization
-- **Stat card bloat:** Adding decorative sparklines, mini-bars, or tallies to every statistical callout.
+- **Stat card bloat.** Adding decorative sparklines, mini-bars, or tallies to every statistical callout.
   *Remedy:* Restrict stat cards to clean label, large tabular figure, and anchored comparative delta.
-- **Rainbow chart series:** Multi-colored bars or series where color carries zero semantic distinction.
+- **Rainbow chart series.** Multi-colored bars or series where color carries zero semantic distinction.
   *Remedy:* Single accent color marking the key active series; neutral gray steps for secondary data.
-- **Pill button over-use:** Setting `border-radius: 9999px` on all inputs, cards, search bars, and buttons simultaneously.
+- **Pill button over-use.** Setting `border-radius: 9999px` on all inputs, cards, search bars, and buttons simultaneously.
   *Remedy:* Proportional concentric radii: buttons 8px to 10px, cards 12px to 16px, panels 16px to 20px.
-- **Bento grid default:** Defaulting to an asymmetric mosaic bento grid on every section regardless of content structure.
+- **Bento grid default.** Defaulting to an asymmetric mosaic bento grid on every section regardless of content structure.
   *Remedy:* Structure layout around actual content requirements (split studio, data directory, or focused workflow).
-- **Skeleton preview as product shot:** Grey placeholder loading bars used as the primary hero or feature preview graphic.
+- **Skeleton preview as product shot.** Grey placeholder loading bars used as the primary hero or feature preview graphic.
   *Remedy:* Render authentic, high-density interactive component previews with realistic domain data.
-- **Formulaic 3-step sections:** Always structuring "How It Works" into three circular step badges (1, 2, 3) with generic summaries.
+- **Formulaic 3-step sections.** Always structuring "How It Works" into three circular step badges (1, 2, 3) with generic summaries.
   *Remedy:* Mirror the authentic technical sequence of the task, whether 2, 4, or 5 concrete steps.
-- **4-column template footer:** Identical Product / Company / Resources / Legal columns with zero contextual variation.
+- **4-column template footer.** Identical Product / Company / Resources / Legal columns with zero contextual variation.
   *Remedy:* Tailor footer strictly to actual site architecture, legal requirements, and real contact links.
 
 ### 7. Landing and Hero Scaffolds
-- **Centered monolithic stack:** Centering eyebrow, display heading, paragraph, two buttons, and device mockup along a single vertical axis.
+- **Centered monolithic stack.** Centering eyebrow, display heading, paragraph, two buttons, and device mockup along a single vertical axis.
   *Remedy:* Asymmetric two-column split or edge-to-edge product scene with dedicated calm copy space.
-- **Unverified social proof:** Fake metric banners (`Trusted by 10,000+ teams`) or avatar clusters without authentic customer data.
+- **Unverified social proof.** Fake metric banners (`Trusted by 10,000+ teams`) or avatar clusters without authentic customer data.
   *Remedy:* Remove entirely or cite verifiable case studies with real logos.
-- **Stacked secondary CTA buttons:** Displaying three or four competing action buttons in the hero viewport.
+- **Stacked secondary CTA buttons.** Displaying three or four competing action buttons in the hero viewport.
   *Remedy:* Exactly one primary action button paired with at most one quiet secondary link.
-- **Fake terminal window:** Decorative terminal mockup displaying fabricated command output as the primary hero visual.
+- **Fake terminal window.** Decorative terminal mockup displaying fabricated command output as the primary hero visual.
   *Remedy:* Provide live, executable code snippets or real interactive sandboxes.
-- **Uniform section rhythm:** Every page section repeating the identical centered headline plus 3-card grid pattern, or only varying by alternating background fill.
+- **Uniform section rhythm.** Every page section repeating the identical centered headline plus 3-card grid pattern, or only varying by alternating background fill.
   *Remedy:* Vary section compositions intentionally to reflect narrative pacing and content hierarchy.
 
 ### 8. Visual Media and Assets
-- **Generic 3D tech dioramas:** Glossy pastel clay figurines, floating cubes, metallic spheres, or holographic brains.
+- **Generic 3D tech dioramas.** Glossy pastel clay figurines, floating cubes, metallic spheres, or holographic brains.
   *Remedy:* Real product UI previews in code with authentic data, or studio-lit physical objects anchored in the product domain.
-- **Unblended image edges:** Sharp rectangular images placed over dark canvas surfaces with mismatched black levels.
+- **Unblended image edges.** Sharp rectangular images placed over dark canvas surfaces with mismatched black levels.
   *Remedy:* Match container background hex codes exactly and apply radial alpha masks (`mask-image`).
-- **Assumed logos and avatars:** Hand-generating brand marks, company logos, or team profile avatars without user confirmation.
+- **Assumed logos and avatars.** Hand-generating brand marks, company logos, or team profile avatars without user confirmation.
   *Remedy:* Require user confirmation or use explicit honest placeholders (`[LOGO]`, `[AVATAR]`).
 
 ### 9. Functionality, Motion, and Mechanics
-- **Dead interactive elements:** Buttons, dropdown toggles, or forms that do nothing when clicked and lack a `// TODO` tag.
+- **Dead interactive elements.** Buttons, dropdown toggles, or forms that perform no action when clicked and lack `data-scaffold="true"`, `aria-disabled="true"`, and a corresponding `SCAFFOLD.md` declaration (`AS-01`).
   *Remedy:* Wire controls to real state transitions or remove the dead control.
-- **Ghost navbar destinations:** Navigation links pointing to routes, sections, or anchors that do not exist.
+- **Ghost navbar destinations.** Navigation links pointing to routes, sections, or anchors that do not exist.
   *Remedy:* Restrict navigation items strictly to existing sections or pages.
-- **External script CSS patching:** Modifying UI or CSS via external regex or string replacement scripts (`.py`/`.js` helper patching `.css`).
+- **External script CSS patching.** Modifying UI or CSS via external regex or string replacement scripts (`.py`/`.js` helper patching `.css`).
   *Remedy:* Author all styles directly in source component stylesheets or design tokens.
-- **Simultaneous template animations:** Animating elements with Fade Up + Floating + Scale + Bounce simultaneously without UX purpose.
+- **Simultaneous template animations.** Animating elements with Fade Up + Floating + Scale + Bounce simultaneously without UX purpose.
   *Remedy:* Restrict animations to functional transitions; align with declared MOTION dial.
-- **Ambient looping animations:** Unprompted `animate-pulse` or `animate-ping` on static non-live elements.
+- **Ambient looping animations.** Unprompted `animate-pulse` or `animate-ping` on static non-live elements.
   *Remedy:* Reserve animation strictly for real-time live events or active WebSocket connections.
-- **Long unpausable animations:** Animations running longer than 5 seconds without user pause controls.
+- **Long unpausable animations.** Animations running longer than 5 seconds without user pause controls.
   *Remedy:* Provide explicit pause/stop control per WCAG 2.2.2.
 
 ---
@@ -152,11 +152,11 @@ Review target screens against these nine domains. Every detected item constitute
 ## Craftsmanship Standards (Quality Invariants)
 
 Evaluate interface builds against the five craftsmanship standards:
-1. **C-1 Intentionality:** Every visual and copy decision must trace to an explicit user requirement or brand token. The justification "it is the AI default" is an automatic failure.
-2. **C-2 Functional Completeness:** Every interactive control works or is removed. A button that does nothing is a defect, not decoration.
-3. **C-3 Content-Driven Composition:** Sections exist because product content requires them, not to populate a generic landing page template.
-4. **C-4 Systemic Resilience:** The UI holds up across six states (empty, loading, error, success, extreme data, partial), both light/dark themes, all breakpoints, and keyboard-only operation.
-5. **C-5 Evidence Over Claims:** Any displayed metric, testimonial, security certification (SOC 2, ISO 27001), or performance benchmark must be backed by real, verifiable data.
+1. **C-1 Intentionality.** Every visual and copy decision must trace to an explicit user requirement or brand token. The justification "it is the AI default" is an automatic failure.
+2. **C-2 Functional Completeness.** Every interactive control works or is removed. A button that does nothing is a defect, not decoration.
+3. **C-3 Content-Driven Composition.** Sections exist because product content requires them, not to populate a generic landing page template.
+4. **C-4 Systemic Resilience.** The UI holds up across six states (empty, loading, error, success, extreme data, partial), both light/dark themes, all breakpoints, and keyboard-only operation.
+5. **C-5 Evidence Over Claims.** Any displayed metric, testimonial, security certification (SOC 2, ISO 27001), or performance benchmark must be backed by real, verifiable data.
 
 ### The Keystone Rule (R-31)
 Every major visual decision (palette choice, typography pairing, layout structure, card treatment, motion choreography) must be explainable in one concise sentence stating its exact functional or brand purpose. If a reason cannot be stated, the element is slop and must be removed.
@@ -173,15 +173,15 @@ Execute the Swap Test during every design critique:
 > If the answer is **Yes**, the interface lacks domain character.
 
 ### Typical Template Tells
-1. **The Graphite Void:** Monochromatic dark gray (#141414) background, default Inter typeface, white heading, and a single generic blue or purple primary button.
-2. **Abstract Feature Triads:** Three identical feature cards with an icon, bold headline, and two lines of generic text.
-3. **Domain Agnosticism:** Complete absence of domain-specific artifacts (e.g., code diffs for developer tools, ledger rows for accounting, route coordinates for logistics).
+1. **The Graphite Void.** Monochromatic dark gray (#141414) background, default Inter typeface, white heading, and a single generic blue or purple primary button.
+2. **Abstract Feature Triads.** Three identical feature cards with an icon, bold headline, and two lines of generic text.
+3. **Domain Agnosticism.** Complete absence of domain-specific artifacts (e.g., code diffs for developer tools, ledger rows for accounting, route coordinates for logistics).
 
 ### Remediation Protocol
 To break out of the Template Trap:
-- **Calibrate the World:** Re-tint neutral surfaces toward the physical environment of the domain (warm stone/wood for craft; deep ink/slate for telemetry).
-- **Embed Domain Moments:** Build at least one authentic, high-density domain moment in real code (an interactive query planner, an authentic receipt ticket, a live waveform graph).
-- **Introduce a Signature Detail:** Add one disciplined micro-interaction or indicator specific to the task (such as microsecond latency badges or keyboard shortcut hints).
+- **Calibrate the World.** Re-tint neutral surfaces toward the physical environment of the domain (warm stone/wood for craft; deep ink/slate for telemetry).
+- **Embed Domain Moments.** Build at least one authentic, high-density domain moment in real code (an interactive query planner, an authentic receipt ticket, a live waveform graph).
+- **Introduce a Signature Detail.** Add one disciplined micro-interaction or indicator specific to the task (such as microsecond latency badges or keyboard shortcut hints).
 
 ---
 
@@ -190,20 +190,20 @@ To break out of the Template Trap:
 A screenshot is only a single static frame of one moment. Eyes cannot reliably calculate metrics from raw pixels. When executing interface audits, categorize every finding by its empirical evidence basis:
 
 1. **`[measured]`**: A quantitative value read directly from the DOM, computed styles, or viewport probe.
-   - Exact pixel dimensions, computed padding, line height, letter spacing.
-   - APCA / WCAG contrast ratios calculated from computed color values.
-   - Line wrapping behavior (wrapped text that causes layout height jumps without horizontal overflow).
-   - Scroll dimensions (`documentElement.scrollWidth > clientWidth`).
+  , Exact pixel dimensions, computed padding, line height, letter spacing.
+  , APCA / WCAG contrast ratios calculated from computed color values.
+  , Line wrapping behavior (wrapped text that causes layout height jumps without horizontal overflow).
+  , Scroll dimensions (`documentElement.scrollWidth > clientWidth`).
 2. **`[operated]`**: An active state change or user interaction performed and verified.
-   - Keyboard Tab sequence, focus traps, Escape key dismissal.
-   - Pointer hover states, active press styles, dynamic dialog opening.
-   - Viewport resizing across breakpoints and theme toggles (light/dark).
-   - Scroll-walk execution checking dynamic DOM mutations.
+  , Keyboard Tab sequence, focus traps, Escape key dismissal.
+  , Pointer hover states, active press styles, dynamic dialog opening.
+  , Viewport resizing across breakpoints and theme toggles (light/dark).
+  , Scroll-walk execution checking dynamic DOM mutations.
 3. **`[seen]`**: Qualitative visual observation of rendered pixels.
-   - Broken asset links, mismatched black levels, obvious rendering glitches.
-   - Never use `[seen]` to guess contrast ratios, line heights, or font weights.
+  , Broken asset links, mismatched black levels, obvious rendering glitches.
+  , Never use `[seen]` to guess contrast ratios, line heights, or font weights.
 4. **`[inferred]`**: Theoretical deductions or extrapolations not directly observed.
-   - Must be flagged as *unverified* until validated by measurement or operation.
+  , Must be flagged as *unverified* until validated by measurement or operation.
 
 ---
 
@@ -225,13 +225,13 @@ Reviewers fall into systematic traps when auditing interfaces. Guard against the
 
 ## Dynamic Scroll-Walk and Inner-Scroller Inspection Protocol
 
-Static full-page screenshot tools do not trigger scroll listeners, lazy loading, or intersection observers. Furthermore, naive bounding-box checks miss content clipped by `contain: paint`. Execute the browser-executable probe script at [references/scroll-walk-probe.js](scroll-walk-probe.js):
+Static full-page screenshot tools do not trigger scroll listeners, lazy loading, or intersection observers. Furthermore, naive bounding-box checks miss content clipped by `contain: paint`. Execute the browser-executable probe script at [scripts/scroll-walk-probe.js](../scripts/scroll-walk-probe.js):
 
-1. **Read Canvas Height:** Record initial document height (`viewport.docH`).
-2. **Execute Scroll-Walk:** Scroll down in discrete increments (85% of viewport height). Pause 100ms at each step to allow `IntersectionObserver` callbacks, lazy images, and infinite queries to fire. Suppress transient `ResizeObserver` loop error notifications during font loading.
-3. **Verify Canvas Expansion:** If document height grows during scroll, continue walking until final boundary is reached.
-4. **Sideways Overflow Detection:** Compare `documentElement.scrollWidth` against `documentElement.clientWidth`. Inspect any element whose bounding rectangle exceeds viewport bounds (`doc.hOverflow`).
-5. **Inner Scroller & Paint Containment Audit:** Run `walkScrollContainers()` to detect elements where `contain: paint` clips content without `overflow: auto/scroll`. Reject scrollbars inside compact cards or hero compositions where text should wrap naturally.
+1. **Read Canvas Height.** Record initial document height (`viewport.docH`).
+2. **Execute Scroll-Walk.** Scroll down in discrete increments (85% of viewport height). Pause 100ms at each step to allow `IntersectionObserver` callbacks, lazy images, and infinite queries to fire. Suppress transient `ResizeObserver` loop error notifications during font loading.
+3. **Verify Canvas Expansion.** If document height grows during scroll, continue walking until final boundary is reached.
+4. **Sideways Overflow Detection.** Compare `documentElement.scrollWidth` against `documentElement.clientWidth`. Inspect any element whose bounding rectangle exceeds viewport bounds (`doc.hOverflow`).
+5. **Inner Scroller & Paint Containment Audit.** Run `walkScrollContainers()` to detect elements where `contain: paint` clips content without `overflow: auto/scroll`. Reject scrollbars inside compact cards or hero compositions where text should wrap naturally.
 
 ---
 
@@ -240,10 +240,10 @@ Static full-page screenshot tools do not trigger scroll listeners, lazy loading,
 Before approving any visual composition, verify physical viewing constraints and photophobia safety contracts:
 
 ### Minimum Legible Font Sizes by Medium
-- **Web (Desktop/Laptop):** 12px absolute minimum for readable body text (11px emits warning, under 11px fails).
-- **Mobile App (Handheld):** 11pt minimum for primary readability; 48px minimum hit target.
-- **Wearable / Watch:** 12pt minimum for glanceable labels.
-- **Video Surface (1920x1080 Frame):** 54px minimum in frame (under 40px fails) to remain legible when scaled down to a 390pt mobile screen.
+- **Web (Desktop/Laptop).** 12px absolute minimum for readable body text (11px emits warning, under 11px fails).
+- **Mobile App (Handheld).** 11pt minimum for primary readability; 48px minimum hit target.
+- **Wearable / Watch.** 12pt minimum for glanceable labels.
+- **Video Surface (1920x1080 Frame).** 54px minimum in frame (under 40px fails) to remain legible when scaled down to a 390pt mobile screen.
 
 ### Flash Safety Measurement Obligation (WCAG SC 2.3.1)
 This rule is an **evidence obligation**, not a static AST assertion. An audit finding may cite SC 2.3.1 as a blocking defect only when backed by concrete temporal measurement:

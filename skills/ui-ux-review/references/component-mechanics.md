@@ -164,14 +164,15 @@ Hover effects must never trigger on touch devices, where sticky hover states deg
 ```
 
 ### Accessible motion fallback
-All transform and spatial transitions must respect user motion preferences:
+All transform and spatial transitions must preserve state visibility under reduced motion (`ui-motion` `INV-02` and `INV-06`). Suppress spatial transforms rather than nuking opacity or surface state feedback:
 
 ```css
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .button-action,
+  dialog {
+    transform: none !important;
+    transition-property: opacity, background-color, border-color;
+    transition-duration: 140ms;
   }
 }
 ```

@@ -189,6 +189,12 @@ Assistive technologies determine an element's accessible name using this strict 
 - Do not apply `aria-label` to generic non-interactive elements (`<div>`, `<span>`) unless they carry an explicit interactive ARIA role.
 - **Label in Name (WCAG 2.5.3).** Accessible names must contain the visible text rendered on screen. If a button displays "Send", its `aria-label` must begin with "Send" (such as "Send payment").
 
+<!-- rule-id: UX-A11Y-SELECT-HIGHLIGHT-TARGET -->
+### Selectable item highlight contrast and pointer target geometry
+
+- **Highlight secondary-text contrast (WCAG 2.1 AA 1.4.3).** Never leave secondary item descriptions on static `text-muted-foreground`. Pair `focus:bg-accent data-[highlighted]:bg-accent` on the `group/item` root with `group-focus/item:text-accent-foreground group-data-[highlighted]/item:text-accent-foreground` (verify >= 4.5:1 before applying any alpha < 90%, especially below 12px).
+- **Fine vs coarse target geometry (WCAG 2.2 AA SC 2.5.8 and INV-5).** On fine pointers, interactive auxiliary buttons must be at least 24x24px (`size-6`). On coarse pointers (`@media(pointer:coarse)`), a 48x48px hit target must maintain >= 24px center-to-edge clearance from adjacent icons/triggers so expanded hitboxes never overlap sibling controls.
+
 ## 6. Concrete automated verification checks
 
 ### CSS focus ring standards
