@@ -132,29 +132,51 @@ def check_references():
             
     return errors
 
+def strip_code_and_fences(content: str) -> list[tuple[int, str]]:
+    """Return 1-indexed prose lines with fenced code blocks and inline code spans stripped."""
+    fence_open_re = re.compile(r"^\s*(?:(`{3,})([^`]*)|(~{3,})(.*))$")
+    inline_code_re = re.compile(r"`[^`\n]*`")
+    prose_lines: list[tuple[int, str]] = []
+    fence_char = ""
+    fence_len = 0
+
+    for line_no, raw_line in enumerate(content.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not fence_char:
+            m = fence_open_re.match(stripped)
+            if m:
+                fence_chars = m.group(1) or m.group(3)
+                fence_char = fence_chars[0]
+                fence_len = len(fence_chars)
+                continue
+            prose_lines.append((line_no, inline_code_re.sub("", raw_line)))
+        elif stripped.startswith(fence_char * fence_len) and stripped.strip(fence_char) == "":
+            fence_char = ""
+            fence_len = 0
+
+    return prose_lines
+
+
 def check_unslop():
     errors = []
     for md_file in SKILL_DIR.glob("**/*.md"):
         content = md_file.read_text(encoding="utf-8")
         rel_path = md_file.relative_to(SKILL_DIR)
-        
-        # Check em dash and en dash
-        if "—" in content:
-            errors.append(f"Em dash found in {rel_path}")
-        if "–" in content:
-            errors.append(f"En dash found in {rel_path}")
-            
-        # Check isolated hyphen dash " - "
-        for i, line in enumerate(content.splitlines(), start=1):
-            if " - " in line and not line.strip().startswith("-"):
-                # allow list items but not mid-sentence " - "
+
+        for i, line in strip_code_and_fences(content):
+            if "—" in line:
+                errors.append(f"Em dash found in {rel_path}:{i}: {line}")
+            if "–" in line:
+                errors.append(f"En dash found in {rel_path}:{i}: {line}")
+
+            prose = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", line.lstrip())
+            if " - " in prose:
                 errors.append(f"Hyphen dash found in {rel_path}:{i}: {line}")
-                
-            # Check banned AI words
+
             for word in BANNED_WORDS:
-                if re.search(r'\b' + re.escape(word) + r'\b', line, re.IGNORECASE):
+                if re.search(r"\b" + re.escape(word) + r"\b", prose, re.IGNORECASE):
                     errors.append(f"Banned word '{word}' found in {rel_path}:{i}: {line}")
-                    
+
     return errors
 
 def check_scripts():
