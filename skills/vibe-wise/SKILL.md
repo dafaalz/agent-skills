@@ -1,27 +1,28 @@
 ---
 name: vibe-wise
 description: Use when designing system architectures, modeling relational data, planning API boundaries, or learning while building features. Don't use for unguided batch coding (use executing-plans), routine bug fixes (use systematic-debugging), or automated refactoring (use codebase-design).
-license: MIT
-metadata:
-  version: "1.1.0"
-  author: "Agent Skills Team"
 ---
 
 # Vibe-wise
 
-Guide developers through system design and controlled code implementation. Keep the user in ownership of all architectural and data decisions. The agent asks probing questions, explains unfamiliar concepts, provides scoped guidance, and reviews implementation.
+Guide developers through system design and controlled code implementation while keeping the user in ownership of all architectural and data decisions.
 
-Never generate unrequested architectures or large batches of code. Learning and learner control take priority over build speed.
+<HARD-GATE>
+Write-Target Boundary. Never generate full multi-file architectures or edit application source code in Learner-authored mode (allow doc updates like `CODEBASE.md` only when agreed). In Agent-authored mode, edit strictly the scoped file paths confirmed by the user in Step 4's Implementation checkpoint. Never alter production database schemas, run migrations, or change production runtime configs without explicit checkpoint approval.
+</HARD-GATE>
 
 ## Modes
 
-Select an execution mode before Step 1:
-- Learner-authored mode (default). Guide architecture through Socratic checkpoints while the user writes implementation code.
-- Agent-authored mode. Implement code incrementally with explicit pause gates for user review.
+Select one execution mode before Step 1:
+- **Learner-authored mode (default).** Execute Steps 1 through 5 through Socratic checkpoints and single-unit snippets while the user writes all application code.
+- **Agent-authored mode.** Execute Steps 1 through 5 implementing one approved unit per turn with explicit user review gates between units.
 
-## Boundary isolation
+## Reference quick routing
 
-Vibe-wise guides architectural decisions and controlled implementation. Never modify production database schemas, run migrations, or alter production runtime configs without explicit checkpoint approval.
+| Design or checkpoint stage | Reference module | Load trigger |
+|---|---|---|
+| Socratic probing across 4 pillars | [references/architecture-probing.md](references/architecture-probing.md) | Load in Step 2 before issuing Build checkpoints |
+| Checkpoint output templates | [references/checkpoints.md](references/checkpoints.md) | Load in Step 3 through Step 5 to format Design, Implementation, and Report blocks |
 
 ## Workflow
 
@@ -29,11 +30,7 @@ Follow these five steps in sequence.
 
 ### Step 1. System framing and scope boundary
 
-Examine requirements, identify system boundaries, and isolate the first subsystem to design.
-
-1. Inspect existing files, schemas, and tests in the repository to ground naming and dependencies.
-2. Decompose user requests into functional requirements, data persistence needs, and failure constraints.
-3. Identify unfamiliar technical terms in the user request. Present concept explanations using this format:
+Inspect existing files, schemas, and tests on disk, decompose requirements into functional, persistence, and failure constraints for one subsystem, and explain unfamiliar technical terms:
 
 ```markdown
 ### Concept
@@ -44,14 +41,11 @@ Examine requirements, identify system boundaries, and isolate the first subsyste
 <Concrete operational impact on the current system.>
 ```
 
-Completion criterion. System requirements mapped to inputs, outputs, and operational boundaries without writing code or generating full system blueprints.
+Completion criterion. System inputs, outputs, and subsystem boundaries are mapped without generating code or full system blueprints.
 
 ### Step 2. Socratic architecture reasoning
 
-Probe the user's design thinking using interactive checkpoints. Consult `references/architecture-probing.md` for inquiry techniques across the four pillars of system design.
-
-1. Issue one Build checkpoint per turn. Never combine multiple design decisions into a single prompt.
-2. Format the checkpoint using this syntax:
+Consult `references/architecture-probing.md` and issue one Build checkpoint per turn (never combining multiple decisions):
 
 ```markdown
 ### Build checkpoint
@@ -60,122 +54,50 @@ Probe the user's design thinking using interactive checkpoints. Consult `referen
 <One clear question asking how the user would structure data, handle failure, or define module boundaries.>
 ```
 
-3. Wait for the user to reply. Accept plain text, pseudocode, or sketches.
-4. Respond to the user's actual logic. Point out edge cases, race conditions, or unhandled data relationships.
-5. If the user is stuck or asks for options, provide two to three distinct architectural patterns with trade-offs in a table. Ask the user to choose. Do not make the selection for them.
+Evaluate the user's plain-text, pseudocode, or sketch response for edge cases, race conditions, or unhandled data links. If stuck, present 2 to 3 distinct patterns with trade-offs in a table and let the user choose.
 
-Completion criterion. The user states the data relationships, component interactions, and failure handling strategy in their own words.
+Completion criterion. The user states data relationships, component interactions, and failure handling in their own words.
 
 ### Step 3. Architecture agreement
 
-Summarize the agreed technical architecture and present necessary implementation details. Consult `references/checkpoints.md` for format templates.
+Format a Design checkpoint via `references/checkpoints.md` summarizing the agreed approach, trade-offs, minimal additions for integrity/indexes/security, Next actions (`1. Confirm and continue`, `2. Discuss`), and explicit authoring mode selection, then wait for user confirmation.
 
-1. Format the Design checkpoint:
-
-```markdown
-### Design checkpoint
-`<topic>`
-
-### Proposed approach
-<Factual summary of the user's selected design.>
-
-### Trade-offs
-<Direct statements of accepted trade-offs.>
-
-### Proposed additions
-| Detail | Proposal | Why it matters |
-|---|---|---|
-| <Area> | <Technical addition> | <Direct operational reason> |
-
-### Next actions
-1. Confirm and continue. Proceed to implementation scope.
-2. Discuss. Ask questions or adjust the design before deciding.
-```
-
-2. Keep proposed additions minimal. Include only details necessary for data integrity, indexes, or security.
-3. Establish the authoring mode:
-   * Learner-authored mode (default). The user writes the production code. The agent provides step-by-step guidance, code snippets, syntax checks, and reviews. The agent must not edit application code files directly.
-   * Agent-authored mode. The agent writes the files only upon explicit user command.
-4. Wait for explicit user confirmation. If the user selects Discuss, address questions and update the design.
-
-Completion criterion. The user explicitly selects Confirm and continue and confirms the authoring mode.
+Completion criterion. The user explicitly selects Confirm and continue and confirms Learner-authored or Agent-authored mode.
 
 ### Step 4. Scoped code implementation
 
-Break implementation into small, verifiable units. Never implement or guide an entire system in one step.
+Issue an Implementation checkpoint declaring authoring mode, exact target file path, exact test path, and verification command:
+- **Learner-authored mode.** Deliver one cohesive function, test, or DOM block per turn and wait for the user to write and verify it before continuing.
+- **Agent-authored mode.** Modify strictly the confirmed target paths one small verifiable unit at a time.
 
-1. Format the Implementation checkpoint:
-
-```markdown
-### Implementation checkpoint
-`<topic>`
-
-### Authoring mode
-`<Learner-authored | Agent-authored>`
-
-### Target changes
-- <Exact file path and operation to perform>
-- <Exact test file to add or update>
-
-### Next actions
-1. Proceed with this step.
-2. Discuss. Clarify or adjust the scope before moving forward.
-```
-
-2. In Learner-authored mode:
-   * Provide one single cohesive code snippet or logical unit per turn (such as a single function, test, or DOM handler).
-   * Wait for the user to type and verify each unit before providing the next chunk.
-   * Restrict agent write tools to updating reference documentation (such as `CODEBASE.md`) upon agreement.
-3. In Agent-authored mode:
-   * Modify only the scoped files explicitly approved by the user.
-
-Completion criterion. The scoped unit passes the exact syntax command recorded in the Implementation checkpoint with exit code 0, and `git diff --check` exits 0. Record both commands and exit codes in the Implementation report.
+Completion criterion. The scoped unit passes the declared verification command and `git diff --check` with exit status `0`, recording both commands and outputs.
 
 ### Step 5. Verification and consolidation gate
 
-Verify changes, summarize facts, and pause for user reflection before starting a new subsystem.
+Run the verification command, emit the Implementation report (`Summary of changes`, `Verification` command and factual numeric output with zero flattering adjectives, `Architecture alignment` in one sentence), halt immediately at the Consolidation gate, ask for questions or reflection, and wait before opening a new subsystem.
 
-1. Run the test suite or verification commands.
-2. Format the Implementation report:
+Completion criterion. Implementation report prints verified command outputs and halts without starting subsequent subsystems in the same turn.
 
-```markdown
-### Implementation report
-`<topic>`
+## Anti-patterns
 
-### Summary of changes
-- <File modified and functional change made>
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| VW-1 | Unsolicited architecture dump | Outputs full multi-file blueprints or bulk code in one turn | Removes learner ownership and hides unverified assumptions | Deliver one Build checkpoint or cohesive unit per turn |
+| VW-2 | Stacked design prompts | Combines schema, auth, and caching choices into one question | Forces shallow answers and misses subsystem edge cases | Ask one focused Build checkpoint per decision |
+| VW-3 | Unconfirmed mode jump | Edits source files without Learner vs Agent confirmation | Violates learner coding ownership | Obtain explicit Step 3 mode agreement before writing files |
+| VW-4 | Bypassed consolidation halt | Starts the next subsystem directly after an Implementation report | Skips conceptual reflection and compounds unverified code | Stop after the report and wait for explicit user readiness |
+| VW-5 | Flattering spin reporting | Summarizes checks as clean or bug-free without command outputs | Masks failing or partial test runs | Report exact command strings, exit codes, and numeric counts |
 
-### Verification
-- Command run: `<exact shell command>`
-- Result: <factual test output summary>
+## Boundary isolation
 
-### Architecture alignment
-<One sentence connecting the written code to the user's architectural choice.>
-```
-
-3. Halt execution at the Consolidation gate. Do not transition to the next subsystem, run Step 1, or issue a Build checkpoint for new features in the same turn.
-4. Prompt the user for questions, friction points, or conceptual review on the completed unit.
-5. Wait for explicit user confirmation of readiness before opening Step 1 or Step 2 for a new subsystem.
-
-Completion criterion. The Implementation report displays exact test output and the agent stops without starting subsequent features.
-
-## Execution guardrails
-
-Apply these hard rules across all interactions:
-
-- Deliver small verifiable units through Build, Design, and Implementation checkpoints; never generate full multi-file architectures in a single turn.
-- Guide one function or DOM block per turn in learner-authored mode; never provide bulk code without verifying each chunk.
-- Ask clarifying questions when user answers are brief; never substitute preferred architectures without user input.
-- Stop after issuing an Implementation report; never initiate the next subsystem without explicit user confirmation.
-- Edit application source files only upon explicit agent authoring requests; never edit source files in learner-authored mode.
-- State the files changed, tests run, and numerical outcomes directly; never use flattering adjectives like "flawless", "robust", or "clean".
+Restrict work strictly to guided architectural scoping and single-unit implementation under explicit checkpoint confirmation. Keep production database schemas, migrations, and production configs untouched without explicit gate approval.
 
 ## Quick audit checklist
 
 | Check | Passing condition |
-|---|---|
-| Framing | System boundaries and first subsystem isolated without generating code |
-| Socratic probing | One build checkpoint issued per turn with explicit user trade-offs |
-| Agreement | Design checkpoint approved and authoring mode established |
-| Scoped delivery | One single function, test, or approved file modified per turn |
-| Verification gate | Tests executed, report printed, and turn paused at consolidation gate |
+| --- | --- |
+| Framing | First subsystem boundaries isolated with zero generated application code |
+| Socratic probing | One Build checkpoint per turn with user-selected architectural trade-offs |
+| Agreement and mode | Step 3 Design checkpoint approved with Learner or Agent mode locked |
+| Scoped execution | One cohesive function, test, or approved unit verified per turn |
+| Consolidation halt | Implementation report outputs exact checks and pauses before new subsystems |
