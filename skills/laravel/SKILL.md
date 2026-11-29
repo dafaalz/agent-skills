@@ -5,110 +5,89 @@ description: Use when building, modifying, reviewing, testing, or debugging Lara
 
 # Laravel
 
-Deterministic, test-driven workflows for Laravel applications.
+Build, refactor, and debug Laravel applications using native Artisan inspection, test-first execution (`testing-patterns`), and project conventions. Delegate open-ended feature design to `brainstorming` or `writing-plans` before coding.
 
 <HARD-GATE>
-Write-Target Boundary. Write only inside the Laravel application tree (`app/`, `routes/`, `resources/`, `database/`, `tests/`, `config/`). Never modify `vendor/`, `composer.lock`, generated migration timestamps, or framework core files. Never run `php artisan migrate` against non-local databases without explicit user approval recorded in `.agents/state/laravel/migrate-approval.md`.
+Write-Target Boundary. Declare `LAR_RUN_ID` before Step 1 and store run artifacts under `$LAR_RUN_DIR` (defaulting to `.agents/state/laravel/$LAR_RUN_ID`). Write application changes strictly inside `app/`, `routes/`, `resources/`, `database/`, `tests/`, and `config/`. Never edit `vendor/`, `composer.lock`, existing migration timestamps, or core framework files, and never run `php artisan migrate` against non-local databases without explicit approval recorded in `$LAR_RUN_DIR/migrate-approval.md`.
 </HARD-GATE>
-
-## Overview
-
-Build, refactor, and debug Laravel applications using native Artisan inspection and established repository conventions. Delegate architectural scoping to superpower skills, write tests before implementation, and verify changes with automated test suites and Pint formatting.
 
 ## Modes
 
-Select an execution mode before Step 1:
-- Feature mode (default). Follow test-driven development to build new routes, Eloquent models, and components.
-- Diagnostic mode. Inspect logs, reproduce exceptions with minimal scripts, and resolve failures without adding architectural scaffolding.
+Declare one execution mode before Step 1:
+- **Feature mode (default).** Execute Steps 1 through 4 using failing-first Pest or PHPUnit tests for new routes, models, Form Requests, and components.
+- **Diagnostic mode.** Execute Steps 1 through 4 targeting `storage/logs/laravel.log` inspection and minimal reproducing tests without introducing architectural scaffolding.
+
+## Reference quick routing
+
+| Application concern | Reference module | Load trigger |
+|---|---|---|
+| CLI introspection, logs, Boost | [references/cli-introspection.md](references/cli-introspection.md) | Always load in Step 1 for Artisan inspection and `search-docs` detection |
+| Eloquent queries, N+1, migrations | [references/eloquent-and-database.md](references/eloquent-and-database.md) | Load in Step 2 and Step 3 when changing models, scopes, casts, or schemas |
+| Controllers, Form Requests, routes | [references/routing-and-controllers.md](references/routing-and-controllers.md) | Load in Step 2 and Step 3 when wiring routes, middleware, or API resources |
+| Pest, PHPUnit, HTTP fakes | [references/testing-patterns.md](references/testing-patterns.md) | Load in Step 3 and Step 4 when authoring feature tests or mocking services |
+| Policies, SQL safety, mass assignment | [references/security-and-hardening.md](references/security-and-hardening.md) | Load in Step 2 and Step 3 whenever handling input, auth policies, or raw SQL |
 
 ## Workflow
 
-Follow these four steps in sequence:
+Bind run-scoped state paths once before Step 1:
+
+```zsh
+LAR_RUN_ID="${LAR_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+LAR_RUN_DIR="${LAR_RUN_DIR:-.agents/state/laravel/$LAR_RUN_ID}"
+mkdir -p "$LAR_RUN_DIR"
+```
 
 ### Step 1. Environment and runtime probe
 
-Probe framework version, configuration, and database state before modifying application files:
+Run `php artisan --version`, inspect affected schemas and routes (`php artisan model:show <ModelName>` and `php artisan route:list --name=<routeName>`), and detect the `laravel/boost` MCP `search-docs` tool (falling back to native Artisan commands in `references/cli-introspection.md` or reading `vendor/` source directly when absent).
 
-1. Check the Laravel version and PHP runtime:
-   ```bash
-   php artisan --version
-   ```
-2. Detect the `laravel/boost` MCP server in available tools:
-   * When `search-docs` is present, query it for version-specific documentation and package contracts.
-   * When `search-docs` is absent, inspect framework behavior with native Artisan commands in `references/cli-introspection.md` or read vendor source directly.
-3. Inspect affected database tables and route definitions:
-   ```bash
-   php artisan model:show <ModelName>
-   php artisan route:list --name=<routeName>
-   ```
+Completion criterion. Terminal output confirms Laravel version, PHP runtime, affected schemas, and registered routes.
 
-Completion criterion. Command output confirms Laravel version, runtime settings, affected database schemas, and route mappings.
+### Step 2. Convention mapping and target plan
 
-### Step 2. Convention mapping and reference selection
+Audit sibling controllers, models, migrations, and tests for project conventions, match touched layers against the routing table above, and write affected paths with section anchors to `$LAR_RUN_DIR/edit-plan.md`.
 
-Audit sibling controllers, models, migrations, and test files for established project patterns. Match affected application layers to the reference index below:
+Completion criterion. `$LAR_RUN_DIR/edit-plan.md` exists on disk listing every target path and matching reference guide.
 
-| Concern | Reference guide |
-|---|---|
-| CLI introspection, runtime discovery, logs | `references/cli-introspection.md` |
-| Eloquent queries, N+1 prevention, migrations, casts | `references/eloquent-and-database.md` |
-| Controllers, Form Requests, route binding, resources | `references/routing-and-controllers.md` |
-| Pest and PHPUnit tests, HTTP assertions, service fakes | `references/testing-patterns.md` |
-| Authorization policies, SQL injection safety, mass assignment | `references/security-and-hardening.md` |
+### Step 3. Test-first implementation and boundary isolation
 
-Completion criterion. `.agents/state/laravel/edit-plan.md` exists on disk and lists every file to create or modify with its matching reference guide and section anchor.
+Apply minimal modifications:
+1. Establish a failing Pest or PHPUnit test (`testing-patterns`) and record the failing run in `$LAR_RUN_DIR/red-test.txt`. In Diagnostic mode, inspect `storage/logs/laravel.log` (`systematic-debugging`) to reproduce the exception first.
+2. Confine queries to Eloquent models, repositories, or query scopes (keeping Blade, Inertia controllers, and `JsonResource` query-free), validate request inputs in Form Requests passing only `$request->validated()`, parameterize any raw SQL, and eager-load relationships with `with()` or `loadMissing()`.
 
-### Step 3. Implementation and boundary isolation
-
-Apply minimal, isolated modifications using test-first development:
-
-1. For new features or bug fixes, coordinate with the `testing-patterns` skill to establish failing tests before writing production code.
-2. For error diagnosis, coordinate with the `systematic-debugging` skill to inspect `storage/logs/laravel.log` and verify reproducing steps first.
-3. Confine database queries to Eloquent models, repositories, or query scopes, and leave Blade templates, Inertia controllers, and JsonResource classes free of direct queries.
-4. Extract validation into Form Request classes and pass only `$request->validated()` into models.
-5. Eager load relationships using `with()` or `loadMissing()` to eliminate N+1 queries.
-
-Completion criterion. Implementation passes input validation, eagerly loads database relations, keeps business logic separated from HTTP controllers, and records targeted test failure command in `.agents/state/laravel/red-test.txt`.
+Completion criterion. `$LAR_RUN_DIR/red-test.txt` records the initial reproducing/failing command, Form Requests isolate validation, and relationships eager-load cleanly.
 
 ### Step 4. Verification pass
 
-Run automated verification commands before finishing work:
+Run `php artisan test --filter=<TestClassOrMethod>`, execute `vendor/bin/pint --test` when installed (otherwise record `pint: absent` plus test exit status in `$LAR_RUN_DIR/verification.txt`), and review `git diff` for missing validation, N+1 queries, or unparameterized SQL.
 
-1. Execute the narrowest relevant test suite:
-   ```bash
-   php artisan test --filter=<TestClassOrMethod>
-   ```
-2. Check code style with Laravel Pint when installed in the repository:
-   ```bash
-   vendor/bin/pint --test
-   ```
-   If `vendor/bin/pint` does not exist, record `pint: absent` in `.agents/state/laravel/verification.txt` and skip the style check.
-3. Inspect the git diff of modified files. Confirm that input passes through validation, migrations declare explicit constraints, and queries load relationships eagerly.
-
-Completion criterion. Targeted tests pass with exit code 0. If Pint is present, Pint reports zero style violations. If Pint is absent, `.agents/state/laravel/verification.txt` contains `pint: absent` and the test exit code.
+Completion criterion. Targeted tests exit `0`, and `$LAR_RUN_DIR/verification.txt` records clean Pint output or `pint: absent`.
 
 ## Decision rules
 
-- Audit sibling files before introducing patterns. Consistent project conventions take precedence over alternate architectures.
-- Prefer native framework utilities over custom helper functions or external packages.
-- Pass raw SQL through parameterized bindings with positional placeholders.
-- Maintain CSRF protection, route middleware, and model authorization policies during tests. Fix test fixtures rather than disabling security middleware.
-- Store credentials and private keys in `.env` and `config/` files, and never hardcode secrets in application code.
+- Audit sibling files before creating new abstractions so existing repository conventions win.
+- Prefer native Laravel utilities over custom helpers; fix broken test fixtures instead of disabling CSRF, middleware, or policies.
+- Keep secrets strictly inside `.env` and `config/` reads, never hardcoded in PHP files.
+
+## Anti-patterns
+
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| LAR-1 | Queries in views or controllers | Runs Eloquent queries inside Blade templates, Inertia props, or `JsonResource` | Couples rendering to persistence and triggers hidden N+1 queries | Move queries to models, scopes, or services with `with()` eager loads |
+| LAR-2 | Raw `$request->all()` writes | Passes unvalidated request arrays into `create()` or `update()` | Opens mass-assignment vulnerabilities and validation bypasses | Extract Form Request rules and pass `$request->validated()` |
+| LAR-3 | Unconstrained non-local migrate | Runs `php artisan migrate` against staging or production unapproved | Mutates live schemas and risks destructive data locks | Require `$LAR_RUN_DIR/migrate-approval.md` before non-local runs |
+| LAR-4 | Disabling security middleware | Calls `withoutMiddleware()` or weakens policies to force tests green | Masks authorization and CSRF regressions in production | Fix test user factories and auth actingAs fixtures instead |
+| LAR-5 | Unverified or unformatted skip | Skips `vendor/bin/pint` or targeted test filters before completion | Ships failing test cases and style regressions | Run filtered tests plus Pint and log status in `$LAR_RUN_DIR/verification.txt` |
 
 ## Boundary isolation
 
-Confine framework modifications strictly to application architecture and test assertions:
-- Keep vendor packages, generated migration timestamps, Composer lock files, and core Laravel framework files untouched.
-- Preserve database column names, environment variable keys, and CLI command signatures in their exact schema formats.
+Modify only Laravel application directories (`app/`, `routes/`, `resources/`, `database/`, `tests/`, `config/`) and `$LAR_RUN_DIR/`. Keep `vendor/`, `composer.lock`, existing migration timestamps, `.env` keys, and framework internals untouched.
 
 ## Quick audit checklist
 
-Review this table before completing Laravel tasks:
-
 | Check | Passing condition |
-|---|---|
-| Query confinement | Queries confined to Eloquent models, scopes, or repositories |
-| Validation | Request input extracted via Form Requests and validated |
-| N+1 prevention | Relations eager-loaded via `with()` or `loadMissing()` |
-| Security | Input parameterized, policies enforced, zero hardcoded secrets |
-| Code style | Automated tests pass and Laravel Pint passes with zero violations |
+| --- | --- |
+| Query confinement | Queries confined to models, scopes, or repositories with `with()`/`loadMissing()` |
+| Validation and auth | Inputs via Form Requests (`$request->validated()`); middleware and policies active |
+| SQL and secrets | Raw SQL parameterized; zero hardcoded credentials outside `.env` and `config/` |
+| Tests and style | `php artisan test --filter=...` exits `0`; Pint clean or logged in `verification.txt` |
