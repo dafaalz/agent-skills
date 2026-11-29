@@ -1,6 +1,6 @@
 # Agent skills collection
 
-A collection of 36 modular skills for AI coding agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
+A collection of 37 modular skills for AI coding agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
 
 ## Overview
 
@@ -44,7 +44,7 @@ Load and follow the workflow in skills/brainstorming/SKILL.md
 
 ## Skills catalog
 
-The repository provides 36 verified skills:
+The repository provides 37 verified skills:
 
 | Skill | Purpose and trigger context |
 |---|---|
@@ -54,6 +54,7 @@ The repository provides 36 verified skills:
 | `codebase-design` | Design module interfaces, evaluate abstraction depth, identify code seams, or turn shallow wrappers into deep modules. |
 | `conventional-commit` | Create atomic git commits that adhere to Conventional Commits, stage selective hunks, or write commit messages. |
 | `copy-web-design` | Reverse-engineer, deconstruct, benchmark, or replicate web designs, tokens, layout structures, and animations. |
+| `council-review` | Orchestrate an adversarial review council of independent specialized reviewer threads to stress-test designs, interactions, and accessibility. |
 | `executing-plans` | Execute written implementation plans batch by batch inline or task by task via delegated subagents. |
 | `frontend-design` | Build frontend interfaces, style layouts with Tailwind CSS, establish visual tokens, and create DESIGN.md files. |
 | `i18n` | Implement internationalization, localization, locale negotiation, date and number formats, ICU messages, and RTL layouts. |
@@ -94,7 +95,7 @@ The repository contains an automated verification script and an AST linter to va
 python3 scripts/verify_skills.py --all
 
 # Run the AST and linguistic linter
-python3 skills/review-a-skill/scripts/lint_skill.py --all
+python3 skills/review-a-skill/scripts/lint_skill.py --all --strict
 ```
 
 ## Contributing

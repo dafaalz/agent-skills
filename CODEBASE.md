@@ -1,6 +1,6 @@
 # Agent Skills Codebase Reference
 
-Deep factual reference for AI agents and developers. **Last verified: 2026-11-14.**
+Deep factual reference for AI agents and developers. **Last verified: 2026-11-29.**
 If you modify skills, validators, or schemas documented here, update this file in the same change.
 Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boundaries.
 
@@ -29,7 +29,7 @@ User Request / Task Instruction
       → Step Termination (Binary completion criteria verification)
   → Automated Quality Gates
       → lint_skill.py --self-test (Verify fixture integrity)
-      → lint_skill.py --all (Contract, boundary, and punctuation audit)
+      → lint_skill.py --all --strict (Contract, boundary, and punctuation audit)
       → git commit (Pre-commit hook enforces validator independence)
   → Verified State Artifact / Git Commit
 ```
@@ -65,7 +65,7 @@ Schema source of truth:
 - Anti-Slop Rules: `anti-slop-rules.yaml` and `skills/unslop/SKILL.md`
 
 Introspection commands:
-- Lint all skills: `python3 skills/review-a-skill/scripts/lint_skill.py --all`
+- Lint all skills: `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict`
 - Output JSON metrics: `python3 skills/review-a-skill/scripts/lint_skill.py --all --json`
 - Inspect line counts: `wc -l skills/*/SKILL.md`
 <!-- END AUTO GENERATED: DATABASE_SCHEMA -->
