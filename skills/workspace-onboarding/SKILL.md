@@ -1,26 +1,21 @@
 ---
 name: workspace-onboarding
 description: Use when starting a new conversation, initializing work on a project, or onboarding to an unfamiliar workspace. Don't use for single-file edits in established sessions with known runtime environments (use systematic-debugging or executing-plans), or creating persistent codebase documentation (use upsert-codebase-docs).
-allowed-tools: Read Bash Glob Grep
 ---
 
 # Workspace onboarding
 
-Inspect repository context, verify environment configurations, and load governing rules before proposing solutions or running modifications.
+Inspect live manifests, runtime environment, and governing rules read-only before proposing fixes or modifying files.
 
 <HARD-GATE>
-Read-Only Boundary. Do not create, modify, delete, stage, commit, migrate, install, or chmod files during onboarding. Bash is allowed only for read-only inspection. Any mutation requires a separate user-approved skill invocation.
+Read-Only Boundary. Never create, modify, delete, stage, commit, migrate, install, or chmod files during workspace onboarding. Restrict shell commands strictly to read-only inspection; any repository write requires invoking a separate authorized skill.
 </HARD-GATE>
 
 ## Modes
 
-Select an onboarding mode before Step 1:
-- Full discovery mode (default). Execute runtime detection, config mapping, and environment reconnaissance for greenfield or unfamiliar workspaces.
-- Re-verification mode. Re-check runtime and branch state on existing workspaces without rewriting codebase notes.
-
-## Boundary isolation
-
-Workspace onboarding operates strictly in an exploratory and reconnaissance capacity. Never modify application source files, run mutating database migrations, or install global system packages during workspace onboarding.
+Select one onboarding mode before Step 1:
+- **Full discovery mode (default).** Execute Steps 1 through 4 for greenfield or unfamiliar workspaces to discover stack, live DB config, and rule bindings.
+- **Re-verification mode.** Execute Steps 1 through 4 to refresh live runtime, branch, and rule drift on an established workspace without rewriting codebase docs.
 
 ## Workflow
 
@@ -28,74 +23,62 @@ Follow these four steps in sequence.
 
 ### Step 1. Stack and environment discovery
 
-Identify the active runtime, framework, database, and package managers from files on disk and live runtime commands.
+Inspect manifests (`composer.json`, `package.json`, `pyproject.toml`, `Pipfile`, `requirements.txt`), live `.env` (falling back to `.env.example` strictly when `.env` is absent), live framework introspection (`php artisan db:show`, `php artisan env`), and test overrides (`phpunit.xml` in-memory SQLite test-specific overrides) to determine exact runtime version, framework, database engine, test runner, and linter. Never infer credentials or DB state without checking files or health commands directly.
 
-1. Inspect project manifests:
-   * For PHP or Laravel projects, read `composer.json` to verify framework version, packages, and custom scripts.
-   * For Node, React, Vue, or Next.js projects, read `package.json` to check dependencies, Tailwind versions, and test runners.
-   * For Python projects, inspect `pyproject.toml`, `Pipfile`, or `requirements.txt`.
-2. Inspect environment files with strict priority:
-   * Read `.env` first whenever the file exists on disk. Use `.env.example` solely as a fallback template when `.env` is absent.
-   * Check `DB_CONNECTION`, `DATABASE_URL`, port bindings, and external services in the active `.env`.
-   * Verify database connections through config files or health check endpoints; never assume database credentials or connection state without explicit checks.
-3. Validate active runtime database configuration:
-   * Run framework introspection commands when available (such as `php artisan db:show` or `php artisan env` for Laravel) to verify the live database engine, host, and port.
-   * Check test configuration files (such as `phpunit.xml`) to identify test specific overrides (such as in-memory SQLite) and avoid misclassifying test fixtures as the application database.
-4. Record discovered stack properties including runtime version, framework, database driver, test runner, and linter.
-
-Completion criterion. Verify and record the runtime version, framework, database engine, and tooling inventory directly from active environment files or live CLI commands.
+Completion criterion. Runtime version, framework, database engine, test runner, and linter are recorded directly from live manifests, `.env`, or read-only CLI checks.
 
 ### Step 2. Rule discovery and binding
 
-Locate and read the applicable project guidelines and behavioral constraints.
+Bind `RULE_FILE` to the first existing path in this exact priority order (reporting lower-priority files as ignored, or recording `Rules: none` if absent):
+1. `.agents/rules/AGENTS.md`
+2. `.agents/skills/AGENTS.md`
+3. `AGENTS.md`
+4. `CODEBASE.md`
+5. `CLAUDE.md`
+6. `$HOME/.config/agents/AGENTS.md`
 
-1. Set `RULE_FILE` to the first existing path in this exact order:
-   * `.agents/rules/AGENTS.md`
-   * `.agents/skills/AGENTS.md`
-   * `AGENTS.md`
-   * `CODEBASE.md`
-   * `CLAUDE.md`
-   * `$HOME/.config/agents/AGENTS.md`
-2. If no path exists, record `Rules: none` and continue.
-3. If multiple paths exist, bind only `RULE_FILE` and report lower-priority files as ignored.
-4. Bind rule constraints to the current session:
-   * Adopt the persona, tone, and language defined in the discovered rules immediately from turn 1.
-   * Respect boundaries on file manipulation and tool usage.
-5. Resolve conflicts between rule files and runtime facts:
-   * If assertions in discovered rule files contradict live runtime manifests or database introspection from Step 1, treat live runtime as ground truth.
-   * Adopt the live configuration and note the documentation drift in the onboarding synthesis line.
+Adopt the bound rules immediately from turn 1. If prose rules conflict with live Step 1 manifests or database introspection, treat live runtime state as ground truth and note the doc drift.
 
-Completion criterion. Governing rule file identified and its constraints applied to the current context.
+Completion criterion. Single winning `RULE_FILE` is bound (or `Rules: none` logged) and any doc drift against Step 1 is explicitly noted.
 
 ### Step 3. Unslop baseline calibration
 
-Activate core unslop constraints across all human-facing responses.
+Apply punctuation and register discipline before emitting responses:
+- Start directly with facts (zero greetings or padding like "Halo", "Tentu", "Siap").
+- Ban em dashes, en dashes, and spaced hyphens acting as dashes; restrict colons strictly to introducing lists, tables, or code blocks.
+- Defer to `unslop` vocabulary tables only when drafting formal docs, reviews, or multi-paragraph prose.
 
-1. Enforce zero filler openings. Do not use greeting tokens like "Halo", "Tentu", "Siap", or polite padding.
-2. Ban em dashes, en dashes, and hyphens acting as dashes. Use commas, periods, or separate sentences.
-3. Restrict colons to introducing lists, tables, or code blocks. Never use colons as connectors in the middle of sentences or as pseudo-labels.
-4. Consult the full vocabulary substitution table in `unslop` only when generating detailed documentation, reviews, or prose.
-
-Completion criterion. Response draft verified to contain zero filler phrases and zero dash defects.
+Completion criterion. Outbound response draft contains zero filler openers, zero banned dashes, and zero mid-sentence colons.
 
 ### Step 4. Onboarding synthesis line
 
-Deliver a single substantive verification statement before proceeding to task execution.
+Emit one concise synthesis bracket before moving immediately into the technical answer or next concrete inspection:
 
-Format the status line using this syntax:
 ```text
 [Stack: <framework> <version> | DB: <driver> | Tooling: <test_runner>, <linter> | Rules: <governing_file>]
 ```
 
-Follow immediately with the substantive technical answer or the next concrete investigation step. Never output empty confirmation filler.
+Completion criterion. Exactly one dense status bracket is output, followed directly by substantive engineering work.
 
-Completion criterion. Exactly one dense status bracket output followed directly by task execution.
+## Anti-patterns
+
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| WO-1 | Mutating onboarding | Edits files, installs deps, or runs migrations during discovery | Corrupts unfamiliar workspaces before rules load | Enforce read-only manifests and inspection commands only |
+| WO-2 | Example config trust | Reads `.env.example` or `phpunit.xml` and ignores `.env` | Misidentifies test SQLite fixtures as production DB | Check live `.env` first and confirm via runtime introspection |
+| WO-3 | Multi-rule blending | Loads multiple conflicting rule files instead of top match | Causes contradictory tone and path guardrails | Bind strictly the highest-priority path in `RULE_FILE` order |
+| WO-4 | Stale doc worship | Trusts outdated `CODEBASE.md` over failing `package.json` checks | Bases fixes on phantom runtimes or wrong databases | Treat Step 1 live manifests and CLI output as ground truth |
+| WO-5 | Greeting padding | Emits polite openers before the synthesis status line | Violates cold-start anti-slop baseline from turn 1 | Emit status bracket first and dive straight into evidence |
+
+## Boundary isolation
+
+Operate strictly read-only across the workspace. Leave source code, configs, `.env`, database state, and documentation files completely untouched during onboarding.
 
 ## Quick audit checklist
 
 | Check | Passing condition |
-|---|---|
-| Stack detection | Active framework, language runtime, and dependencies verified from manifests |
-| Environment ground truth | Live `.env` and runtime introspection prioritized over example templates |
-| Rule binding | Project rules loaded from `.agents/`, root docs, or user configs |
-| Synthesis output | Single dense status bracket emitted before task execution |
+| --- | --- |
+| Manifest and runtime | Runtime, framework, test runner, and linter verified directly from disk or CLI |
+| Env ground truth | Live `.env` and introspection checked before `.env.example` or test overrides |
+| Single rule binding | First existing `RULE_FILE` loaded with conflicts resolved toward live runtime |
+| Clean output start | Zero greetings, zero dashes, and one synthesis bracket before concrete work |
