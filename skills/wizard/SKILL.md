@@ -1,159 +1,120 @@
 ---
 name: wizard
 description: Use when generating self-contained interactive bash scripts or terminal wizards that guide a human through manual setup, credential provisioning, third-party dashboards, or one-off cutovers. Don't use for unattended batch scripts (author shell scripts directly), CI pipelines (author CI configuration directly), or automated test runners (use testing-patterns).
-allowed-tools: Bash Read Write Edit Glob Grep
 ---
 
 # Interactive wizard
 
-Generate self-contained, interactive bash wizards that guide human operators through complex manual procedures, credential provisioning, cloud dashboard navigation, or critical production cutovers.
-
-## Boundary isolation
-
-Wizard generation creates temporary or helper operational scripts (typically under `scripts/wizards/` or scratch storage). Never execute irreversible commands or write production secrets directly into repository files.
-
-## Principles and constraints
-
-1. Fail-fast safety. Begin every generated script with `set -euo pipefail`. Trap `SIGINT` and `SIGTERM` to clean up temporary resources upon early exit.
-2. Idempotent re-runs. Check if a prerequisite or state already exists before prompting the user or modifying environment files.
-3. Sensitive data protection. Read tokens and passwords using `read -s -p` to prevent secrets from appearing in terminal logs or shell history.
-4. Immediate validation. Verify credentials against live endpoints or test commands immediately after input before proceeding to the next step.
-5. Clear visual separation. Use distinct terminal formatting, step banners, and explicit browser URLs to guide the operator without ambiguity.
+Generate self-contained interactive bash scripts that guide human operators through manual steps, credential provisioning, external dashboards, or production cutovers safely.
 
 <HARD-GATE>
-Write-Target Boundary. Write generated scripts only to `scripts/wizards/` or `.agents/state/wizard/`. Do not write to production application source, database configs, or secrets stores. Generated scripts must never write secrets into tracked files; only into gitignored environment files. Refuse to write to any path matching `**/.env`, `**/.env.*`, or `**/*credentials*` unless the path is confirmed in `.gitignore` at runtime using `git check-ignore --quiet <path>`.
+Write-Target Boundary. Declare `WIZ_RUN_ID` before Step 1 and store workflow state under `$WIZ_RUN_DIR` (defaulting to `.agents/state/wizard/$WIZ_RUN_ID`). Write generated scripts strictly under `scripts/wizards/` (and executable mode verified). Never edit application source code, database configs, or tracked secret files. Any `.env`, `.env.*`, or `*credentials*` write target inside generated scripts must pass `git check-ignore --quiet <path>` at runtime before writing.
 </HARD-GATE>
 
 ## Modes
 
-Select a mode before Step 1:
-- Generate mode (default). Draft a complete, executable bash wizard script and grant execution permissions.
-- Audit mode. Review existing manual setup runbooks or scripts to identify missing interactive confirmation guards.
+Declare one operating mode before Step 1:
+- **Generate mode (default).** Execute Steps 1 through 4 sequentially to author, validate, save, and verify an interactive bash wizard under `scripts/wizards/`.
+- **Audit mode.** Execute Step 5 read-only against the target script recorded in `$WIZ_RUN_DIR/audit-target.txt` and emit suggested patches under `$WIZ_RUN_DIR/patches/`.
 
-## Workflow (Generate mode)
+## Workflow
 
-Steps 1 to 4 apply to Generate mode only. Audit mode workflow follows in Step 5.
+Bind run-scoped state paths once before Step 1:
+
+```zsh
+WIZ_RUN_ID="${WIZ_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+WIZ_RUN_DIR="${WIZ_RUN_DIR:-.agents/state/wizard/$WIZ_RUN_ID}"
+mkdir -p "$WIZ_RUN_DIR/patches" scripts/wizards
+```
 
 ### Step 1. Identify human prerequisites and manual boundaries
 
-Isolate the exact operations requiring human agency before drafting code:
+Isolate actions requiring external web dashboards, 2FA/hardware tokens, or `sudo`, map variable names and target `.gitignore`d files (such as `.env.local`), and define exact validation checks in `$WIZ_RUN_DIR/manual-steps.md`.
 
-1. Identify actions blocked by external access:
-   * Third-party web dashboards (creating OAuth apps, generating API keys).
-   * Hardware or 2FA authenticators (YubiKey, SMS codes, biometric prompts).
-   * Elevated administrative privileges (`sudo`, cloud IAM role assumption).
-2. Map required inputs: identify variable names, validation patterns, and target destination files (such as `.env.local`).
-3. Define completion criteria: determine what endpoint check or exit code proves the setup succeeded.
+Completion criterion. `$WIZ_RUN_DIR/manual-steps.md` exists on disk listing every manual step, variable name, destination path, and verification command.
 
-Completion criterion. `.agents/state/wizard/manual-steps.md` exists on disk and lists every manual step, required input, destination file, and validation command.
+### Step 2. Draft script structure and terminal interaction (`Generate` mode only)
 
-### Step 2. Draft script structure and terminal interaction
+Assemble the bash skeleton with `set -euo pipefail`, `SIGINT`/`SIGTERM` cleanup trap, existing-state idempotency checks, step banners, browser confirmation URLs, and masked secret prompts (`read -s -p`):
 
-Assemble the script skeleton with clear interactive flow controls:
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-1. Implement step headers and visual banners:
-   ```bash
-   #!/usr/bin/env bash
-   set -euo pipefail
+echo "=== [Step 1/3] Provider Setup ==="
+echo "Open this URL in your browser: https://console.example.com/api-keys"
+read -r -p "Press [Enter] once you have created the key..."
+read -s -p "Enter API Secret: " API_SECRET
+echo ""
+```
 
-   echo "=== [Step 1/3] Cloud Provider Setup ==="
-   ```
-2. Implement browser helper prompts: when an operator must visit a web console, print the exact URL and prompt for confirmation:
-   ```bash
-   echo "Open this URL in your browser: https://console.example.com/api-keys"
-   read -r -p "Press [Enter] once you have created the key..."
-   ```
-3. Implement masked input collection for secrets:
-   ```bash
-   read -s -p "Enter API Secret: " API_SECRET
-   echo ""
-   ```
+Completion criterion. Draft script checks prerequisites idempotently and masks all secret inputs via `read -s -p`.
 
-Completion criterion. Script drafted with structured banners, external links, masked inputs, and confirmation gates.
+### Step 3. Implement validation probes and safe persistence (`Generate` mode only)
 
-### Step 3. Implement validation probes and safe persistence
+Validate non-empty format, probe live endpoints separately from `set -e` using `mktemp` so curl network errors report clearly instead of dying silently, verify target `.gitignore` status with `git check-ignore --quiet`, and update the env file atomically with `chmod 600`:
 
-Add immediate verification checks to prevent invalid state propagation:
+```bash
+if [[ -z "${API_SECRET}" ]]; then
+  echo "Error: API secret cannot be empty." >&2
+  exit 1
+fi
+HTTP_CODE_FILE="$(mktemp "${TMPDIR:-/tmp}/wizard-http.XXXXXX")"
+if ! curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
+     -H "Authorization: Bearer ${API_SECRET}" \
+     https://api.example.com/v1/auth-check > "${HTTP_CODE_FILE}"; then
+  echo "Error: network failure reaching auth endpoint." >&2
+  rm -f "${HTTP_CODE_FILE}"
+  exit 1
+fi
+HTTP_CODE="$(cat "${HTTP_CODE_FILE}")"
+rm -f "${HTTP_CODE_FILE}"
+test "${HTTP_CODE}" -eq 200
+ENV_FILE="${ENV_FILE:-.env}"
+git check-ignore --quiet "${ENV_FILE}"
+TMP_FILE="$(mktemp "${TMPDIR:-/tmp}/wizard-env.XXXXXX")"
+if [[ -f "${ENV_FILE}" ]]; then
+  grep -v "^API_KEY=" "${ENV_FILE}" > "${TMP_FILE}" || true
+fi
+printf 'API_KEY=%s\n' "${API_SECRET}" >> "${TMP_FILE}"
+mv -- "${TMP_FILE}" "${ENV_FILE}"
+chmod 600 "${ENV_FILE}"
+```
 
-1. Validate format and non-empty inputs:
-   ```bash
-   if [[ -z "${API_SECRET}" ]]; then
-     echo "Error: API secret cannot be empty." >&2
-     exit 1
-   fi
-   ```
-2. Test credentials against real APIs using curl before saving. Handle network failure separately from HTTP failure so that `set -e` does not mask the diagnostic message:
-   ```bash
-   HTTP_CODE_FILE="$(mktemp "${TMPDIR:-/tmp}/wizard-http.XXXXXX")"
-   if ! curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
-        -H "Authorization: Bearer ${API_SECRET}" \
-        https://api.example.com/v1/auth-check \
-        > "${HTTP_CODE_FILE}"; then
-     echo "Error: network failure reaching auth endpoint. Check connectivity and DNS." >&2
-     rm -f "${HTTP_CODE_FILE}"
-     exit 1
-   fi
-   HTTP_CODE="$(cat "${HTTP_CODE_FILE}")"
-   rm -f "${HTTP_CODE_FILE}"
-   if [[ "${HTTP_CODE}" -ne 200 ]]; then
-     echo "Verification failed with status ${HTTP_CODE}. Check your token." >&2
-     exit 1
-   fi
-   ```
-3. Write verified variables safely into the target environment file. Abort on any write or read failure:
-   ```bash
-   ENV_FILE="${ENV_FILE:-.env}"
-   TMP_FILE="$(mktemp "${TMPDIR:-/tmp}/wizard-env.XXXXXX")"
+Completion criterion. Script validates live credentials cleanly before persistence, enforces `git check-ignore --quiet`, and writes via `mktemp` plus atomic `mv`.
 
-   if [[ -f "${ENV_FILE}" ]]; then
-     if ! grep -v "^API_KEY=" "${ENV_FILE}" > "${TMP_FILE}"; then
-       echo "Error: cannot read ${ENV_FILE}. Aborting to prevent data loss." >&2
-       rm -f "${TMP_FILE}"
-       exit 1
-     fi
-   fi
+### Step 4. Deliver script and verify executable permissions (`Generate` mode only)
 
-   printf 'API_KEY=%s\n' "${API_SECRET}" >> "${TMP_FILE}"
-   mv -- "${TMP_FILE}" "${ENV_FILE}"
-   chmod 600 "${ENV_FILE}"
-   ```
+Write the final script to `scripts/wizards/<wizard-name>.sh`, run `chmod +x scripts/wizards/<wizard-name>.sh && bash -n scripts/wizards/<wizard-name>.sh`, verify mode bits via `ls -l`, and output the exact launch command `./scripts/wizards/<wizard-name>.sh`.
 
-Completion criterion. Script contains live validation checks and safe file persistence.
+Completion criterion. `bash -n scripts/wizards/<wizard-name>.sh` exits `0` and executable bits confirm via `ls -l`.
 
-### Step 4. Deliver script and verify executable permissions
+### Step 5. Audit existing wizard scripts (`Audit` mode only)
 
-Write the script to disk and make it runnable:
+Inspect the script path listed in `$WIZ_RUN_DIR/audit-target.txt` against all six audit checks without editing it, record results in `$WIZ_RUN_DIR/audit-report.md` (with columns `Invariant`, `Status`, `Evidence line`), and emit candidate fixes under `$WIZ_RUN_DIR/patches/`.
 
-1. Save the file to `scripts/wizards/<wizard-name>.sh`.
-2. Grant executable permissions:
-   ```bash
-   chmod +x scripts/wizards/<wizard-name>.sh
-   ```
-3. Inform the operator with the exact execution command:
-   ```bash
-   ./scripts/wizards/<wizard-name>.sh
-   ```
+Completion criterion. `$WIZ_RUN_DIR/audit-report.md` exists on disk auditing all six invariants with line-number citations while `git diff --name-only` shows zero edits to the target script.
 
-Completion criterion. Script file saved, permissions confirmed with `ls -l`, and invocation instructions provided to the operator.
+## Anti-patterns
 
-### Step 5. Audit existing wizard scripts
+| ID | Title | Pattern description | Why it fails | Concrete fix |
+| --- | --- | --- | --- | --- |
+| WIZ-1 | Missing strict bash header | Omits `set -euo pipefail` or `SIGINT`/`SIGTERM` cleanup trap | Leaves temp secret files behind and ignores errors | Require strict header and cleanup trap on line 2 |
+| WIZ-2 | Plaintext secret prompt | Reads tokens with unmasked `read` or echoes values to stdout | Leaks credentials in terminal scrollback and shell history | Capture secrets strictly with `read -s -p` |
+| WIZ-3 | Unignored env write | Appends credentials to `.env` without checking `.gitignore` | Risks committing live secrets to version control | Gate env writes behind `git check-ignore --quiet` and `chmod 600` |
+| WIZ-4 | Swallowed curl diagnostics | Lets `set -e` abort mid-pipeline without network error handling | Hides DNS or TLS failures from the operator | Capture HTTP status via `mktemp` inside an `if ! curl` guard |
+| WIZ-5 | Non-idempotent re-runs | Overwrites configured keys without checking existing state | Breaks repeatable recovery on multi-step cutovers | Probe existing prerequisites before prompting |
 
-Applies only when `Audit mode` is selected:
+## Boundary isolation
 
-1. Locate the target script path recorded in `.agents/state/wizard/audit-target.txt`.
-2. Read the script and check for the six invariants in `## Quick audit checklist`.
-3. Emit `.agents/state/wizard/audit-report.md` with one row per invariant: `invariant | status (pass/fail) | evidence line number`.
-4. Do not modify the target script in Audit mode. Emit suggested patches as separate files under `.agents/state/wizard/patches/`.
-
-Completion criterion. `.agents/state/wizard/audit-report.md` exists on disk and covers all six invariants with line-number evidence.
+Write generated wizards exclusively under `scripts/wizards/` and state/audit patches under `$WIZ_RUN_DIR/`. Never write secrets into tracked repository files or execute unprompted destructive production mutations.
 
 ## Quick audit checklist
 
 | Check | Passing condition |
-|---|---|
-| Fail-fast header | Script starts with `set -euo pipefail` |
-| Masked secrets | Passwords and tokens captured with `read -s` |
-| Live validation | Inputs tested against live endpoints before saving |
-| Safe persistence | Environment file updates use safe temporary file replacement |
-| Idempotency | Script checks existing state before prompting operator |
-| Executable permission | File has executable bit set (`chmod +x`) |
+| --- | --- |
+| Fail-fast header | Starts with `set -euo pipefail` and cleans temp files via trap |
+| Masked secrets | Captures tokens via `read -s -p` and checks `git check-ignore --quiet` |
+| Live validation | Probes endpoints before saving and separates network failure from HTTP code |
+| Safe persistence | Writes via `mktemp` plus atomic `mv` with `chmod 600` |
+| Executable syntax | Passes `bash -n` and `ls -l` shows executable permission bit |
