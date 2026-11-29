@@ -45,7 +45,7 @@ Audit inherited behavioral claims in `AGENTS.md` and `CODEBASE.md` against actua
 - Headless vs GUI flags and side effects (check `src/main.cpp` or CLI entrypoints for synthetic input injection or disabled subsystems).
 - Verification gate fidelity (confirm documented scripts propagate non-zero failures without `|| true` swallowing main exits and cover all documented guard tags).
 
-Record each claim as `CONFIRMED` or `CONTRADICTED` with exact `file.ext:line` evidence in `.agents/state/upsert-codebase-docs/contradiction-audit.md`.
+Record each claim as `CONFIRMED` or `CONTRADICTED` with exact `file.ext:line` evidence in `$UCD_RUN_DIR/contradiction-audit.md` (under `.agents/state/upsert-codebase-docs/$UCD_RUN_ID/`).
 
 ## Safe incremental synchronization procedure
 
