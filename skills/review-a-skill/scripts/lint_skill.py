@@ -51,7 +51,18 @@ BANNED_WORDS = [
 BANNED_WORD_RE = re.compile(r"\b(" + "|".join(BANNED_WORDS) + r")\b", re.IGNORECASE)
 
 REF_LINK_RE = re.compile(r"`?references/([a-zA-Z0-9_\-\./]+\.md)`?")
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
+SIBLING_USE_RE = re.compile(r"\(use\s+([a-z0-9-]+(?:\s+or\s+[a-z0-9-]+)*)\)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
+DISPLAY_MATH_INLINE_RE = re.compile(r"\$\$[^$\n]*\$\$")
+INLINE_MATH_RE = re.compile(r"(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$")
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->")
+URL_RE = re.compile(r"(?:https?|file)://\S+|mailto:\S+")
+RATIO_OR_TIME_RE = re.compile(r"\b\d+(?:\.\d+)?:\d+\b")
+FILE_LINE_RE = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+")
+REPLACEMENT_HEADER_RE = re.compile(
+    r"^(?:unapproved|avoid|banned|deprecated|bad|slop)\b", re.IGNORECASE
+)
 IDENTIFIER_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
 KEBAB_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 GFM_SEP_RE = re.compile(r"^\|[\s:\-\|]+\|$")
@@ -108,13 +119,22 @@ def strip_inline_code(line: str) -> str:
     return INLINE_CODE_RE.sub("", line)
 
 
+def strip_math_spans(line: str) -> str:
+    no_display = DISPLAY_MATH_INLINE_RE.sub("", line)
+    return INLINE_MATH_RE.sub("", no_display)
+
+
 def compute_outside_fence_mask(lines: list[str], start_line_1idx: int = 1) -> list[bool]:
     mask = [False] * len(lines)
     fence_char = ""
     fence_len = 0
+    in_display_math = False
     for idx in range(start_line_1idx - 1, len(lines)):
         stripped = lines[idx].strip()
-        if not fence_char:
+        if not fence_char and not in_display_math:
+            if stripped == "$$":
+                in_display_math = True
+                continue
             m = FENCE_OPEN_RE.match(stripped)
             if m:
                 fence_chars = m.group(1) or m.group(3)
@@ -122,6 +142,9 @@ def compute_outside_fence_mask(lines: list[str], start_line_1idx: int = 1) -> li
                 fence_len = len(fence_chars)
                 continue
             mask[idx] = True
+        elif in_display_math:
+            if stripped == "$$":
+                in_display_math = False
         else:
             if stripped.startswith(fence_char * fence_len) and stripped.strip(fence_char) == "":
                 fence_char = ""
@@ -174,7 +197,9 @@ def parse_frontmatter(lines: list[str]) -> tuple[int, dict[str, str], list[Findi
     return close_idx + 1, fields, findings
 
 
-def verify_frontmatter(skill_dir_name: str, fields: dict[str, str]) -> list[Finding]:
+def verify_frontmatter(
+    skill_dir_name: str, fields: dict[str, str], skills_root: Path | None = None
+) -> list[Finding]:
     findings: list[Finding] = []
     raw_name = fields.get("name", "").strip().strip("\"'")
     if not raw_name:
@@ -222,11 +247,62 @@ def verify_frontmatter(skill_dir_name: str, fields: dict[str, str]) -> list[Find
             findings.append(
                 Finding("frontmatter", "Description must include negative bounds ('Don't use for')", 3)
             )
+        elif skills_root is not None and skills_root.is_dir():
+            neg_idx = norm_desc.find("Don't use for")
+            if neg_idx == -1:
+                neg_idx = norm_desc.find("Dont use for")
+            neg_tail = norm_desc[neg_idx:]
+            for m in SIBLING_USE_RE.finditer(neg_tail):
+                for slug in re.split(r"\s+or\s+", m.group(1)):
+                    if not (skills_root / slug).is_dir():
+                        findings.append(
+                            Finding(
+                                "frontmatter",
+                                f"Phantom sibling skill '{slug}' in Don't use for (missing under {skills_root.name}/)",
+                                3,
+                            )
+                        )
 
     return findings
 
 
-def check_r13(lines: list[str], prose_mask: list[bool]) -> list[Finding]:
+def split_gfm_row(s_line: str) -> list[str]:
+    inner = s_line.strip()
+    if inner.startswith("|"):
+        inner = inner[1:]
+    if inner.endswith("|") and not inner.endswith(r"\|"):
+        inner = inner[:-1]
+
+    cols: list[str] = []
+    buf: list[str] = []
+    in_code = False
+    i = 0
+    n = len(inner)
+    while i < n:
+        ch = inner[i]
+        if ch == "\\" and not in_code and i + 1 < n and inner[i + 1] == "|":
+            buf.append("\\|")
+            i += 2
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cols.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cols.append("".join(buf).strip())
+    return cols
+
+
+def check_r13(
+    lines: list[str], prose_mask: list[bool], require_section: bool = False
+) -> list[Finding]:
     findings: list[Finding] = []
     ap_start = -1
     for idx, line in enumerate(lines):
@@ -235,6 +311,8 @@ def check_r13(lines: list[str], prose_mask: list[bool]) -> list[Finding]:
             break
 
     if ap_start == -1:
+        if require_section:
+            findings.append(Finding("r13", "Missing required '## Anti-patterns' section"))
         return findings
 
     header_validated = False
@@ -275,7 +353,7 @@ def check_r13(lines: list[str], prose_mask: list[bool]) -> list[Finding]:
             continue
 
         line_num = idx + 1
-        cols = [c.strip() for c in s_line.strip("|").split("|")]
+        cols = split_gfm_row(s_line)
 
         if not header_validated:
             norm_headers = [c.lower() for c in cols]
@@ -292,11 +370,11 @@ def check_r13(lines: list[str], prose_mask: list[bool]) -> list[Finding]:
             header_validated = True
             continue
 
-        if len(cols) < 5:
+        if len(cols) != 5:
             findings.append(
                 Finding(
                     "r13",
-                    f"Anti-pattern table row has {len(cols)} columns, requires 5 (ID, Title, Pattern description, Why it fails, Concrete fix)",
+                    f"Anti-pattern table row has {len(cols)} columns, requires exactly 5 (ID, Title, Pattern description, Why it fails, Concrete fix)",
                     line_num,
                 )
             )
@@ -461,7 +539,7 @@ def check_steps_and_r9(
         stripped = raw_line.strip()
         line_num = idx + 1
 
-        if re.match(r"^###\s+(?:Step|Phase)\b", stripped, re.IGNORECASE):
+        if re.match(r"^###\s+(?:(?:Audit\s+)?Step|Phase)\b", stripped, re.IGNORECASE):
             flush_step()
             step_heading = stripped
             step_line = line_num
@@ -487,20 +565,44 @@ def check_structural_sections(
     lines: list[str], prose_mask: list[bool], step_count: int
 ) -> list[Finding]:
     findings: list[Finding] = []
-    prose_headings = [
-        lines[idx].strip()
+    prose_headings: list[tuple[int, str]] = [
+        (idx + 1, lines[idx].strip())
         for idx in range(len(lines))
         if prose_mask[idx] and lines[idx].lstrip().startswith("## ")
     ]
 
-    has_modes = any(re.match(r"^##\s+(?:Operating\s+)?Modes\b", h, re.IGNORECASE) for h in prose_headings)
-    if step_count > 0 and not has_modes:
+    modes_line = next(
+        (ln for ln, h in prose_headings if re.match(r"^##\s+(?:Operating\s+)?Modes\b", h, re.IGNORECASE)),
+        None,
+    )
+    first_step_line = next(
+        (
+            idx + 1
+            for idx in range(len(lines))
+            if prose_mask[idx]
+            and re.match(r"^###\s+(?:(?:Audit\s+)?Step|Phase)\b", lines[idx].strip(), re.IGNORECASE)
+        ),
+        None,
+    )
+    if step_count > 0 and modes_line is None:
         findings.append(
             Finding("modes", "Step-based workflow skill missing explicit '## Modes' section")
         )
+    elif step_count > 0 and modes_line is not None and first_step_line is not None and modes_line > first_step_line:
+        findings.append(
+            Finding("modes", "'## Modes' section must appear before the first step or phase", modes_line)
+        )
+
+    prose_no_inline = [strip_inline_code(lines[idx]) for idx in range(len(lines)) if prose_mask[idx]]
+    has_open_gate = any("<HARD-GATE>" in line for line in prose_no_inline)
+    has_close_gate = any("</HARD-GATE>" in line for line in prose_no_inline)
+    if not (has_open_gate and has_close_gate):
+        findings.append(
+            Finding("boundary", "Missing explicit '<HARD-GATE>...</HARD-GATE>' boundary block")
+        )
 
     has_boundary = any(
-        re.match(r"^##\s+(?:Boundary isolation|Boundaries)\b", h, re.IGNORECASE) for h in prose_headings
+        re.match(r"^##\s+(?:Boundary isolation|Boundaries)\b", h, re.IGNORECASE) for _, h in prose_headings
     )
     if not has_boundary:
         findings.append(
@@ -508,7 +610,7 @@ def check_structural_sections(
         )
 
     has_checklist = any(
-        re.match(r"^##\s+.*checklist\b", h, re.IGNORECASE) for h in prose_headings
+        re.match(r"^##\s+.*checklist\b", h, re.IGNORECASE) for _, h in prose_headings
     )
     if not has_checklist:
         findings.append(Finding("checklist", "Missing '## Quick audit checklist' or equivalent checklist section"))
@@ -517,37 +619,97 @@ def check_structural_sections(
 
 
 def scan_prose_rules(
-    lines: list[str], prose_mask: list[bool], exempt_slop: bool
+    lines: list[str],
+    prose_mask: list[bool],
+    exempt_slop: bool,
+    check_mid_sentence_colon: bool = False,
+    exempt_replacement_table_col0: bool = False,
+    path_prefix: str = "",
 ) -> list[Finding]:
     findings: list[Finding] = []
+    in_table = False
+    skip_col0_slop = False
+
     for idx, raw_line in enumerate(lines):
         if not prose_mask[idx]:
+            in_table = False
+            skip_col0_slop = False
             continue
         line_num = idx + 1
         stripped = raw_line.strip()
-        clean_line = strip_inline_code(raw_line)
+        clean_line = strip_math_spans(strip_inline_code(raw_line))
+
+        is_table_row = stripped.startswith("|")
+        is_table_sep = bool(is_table_row and GFM_SEP_RE.match(stripped))
+        is_table_header = False
+        if is_table_row:
+            if not in_table:
+                in_table = True
+                is_table_header = True
+                header_cols = split_gfm_row(stripped)
+                skip_col0_slop = bool(
+                    exempt_replacement_table_col0
+                    and header_cols
+                    and REPLACEMENT_HEADER_RE.match(header_cols[0].strip("*_ "))
+                )
+        else:
+            in_table = False
+            skip_col0_slop = False
 
         if "\u2014" in clean_line:
-            findings.append(Finding("punctuation", "Contains forbidden em dash ('\u2014')", line_num))
+            findings.append(
+                Finding("punctuation", f"{path_prefix}Contains forbidden em dash ('\u2014')", line_num)
+            )
         if "\u2013" in clean_line:
-            findings.append(Finding("punctuation", "Contains forbidden en dash ('\u2013')", line_num))
+            findings.append(
+                Finding("punctuation", f"{path_prefix}Contains forbidden en dash ('\u2013')", line_num)
+            )
 
         prose_line = clean_line.lstrip()
         prose_line = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", prose_line)
         if " - " in prose_line:
-            findings.append(Finding("punctuation", "Contains forbidden hyphen dash (' - ')", line_num))
-
-        if PSEUDO_LABEL_RE.search(clean_line.strip()):
             findings.append(
-                Finding("colon", f"Forbidden pseudo-label colon: '{stripped}'", line_num)
+                Finding("punctuation", f"{path_prefix}Contains forbidden hyphen dash (' - ')", line_num)
             )
 
+        pseudo_hit = False
+        if PSEUDO_LABEL_RE.search(clean_line.strip()):
+            pseudo_hit = True
+            findings.append(
+                Finding("colon", f"{path_prefix}Forbidden pseudo-label colon: '{stripped}'", line_num)
+            )
+
+        if check_mid_sentence_colon and not pseudo_hit and not is_table_sep:
+            colon_probe = HTML_COMMENT_RE.sub("", clean_line)
+            colon_probe = URL_RE.sub("", colon_probe)
+            colon_probe = RATIO_OR_TIME_RE.sub("", colon_probe)
+            colon_probe = FILE_LINE_RE.sub("", colon_probe)
+            colon_probe = colon_probe.rstrip()
+            if colon_probe.endswith(":"):
+                colon_probe = colon_probe[:-1]
+            if ":" in colon_probe:
+                findings.append(
+                    Finding(
+                        "colon",
+                        f"{path_prefix}Forbidden mid-sentence colon: '{stripped}'",
+                        line_num,
+                    )
+                )
+
         if not exempt_slop:
-            prose_without_quotes = re.sub(r'"[^"]*"', "", clean_line)
+            slop_source = clean_line
+            if is_table_row and not is_table_header and not is_table_sep and skip_col0_slop:
+                row_cols = split_gfm_row(clean_line)
+                slop_source = " | ".join(row_cols[1:]) if len(row_cols) > 1 else ""
+            prose_without_quotes = re.sub(r'"[^"]*"', "", slop_source)
             match = BANNED_WORD_RE.search(prose_without_quotes)
             if match:
                 findings.append(
-                    Finding("slop", f"Found banned anti-slop phrase '{match.group(0)}'", line_num)
+                    Finding(
+                        "slop",
+                        f"{path_prefix}Found banned anti-slop phrase '{match.group(0)}'",
+                        line_num,
+                    )
                 )
 
     return findings
@@ -562,6 +724,28 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
         target_ref = ref_dir / ref_rel
         if not target_ref.is_file():
             findings.append(Finding("reference", f"Referenced file missing on disk: references/{ref_rel}"))
+
+    skill_root_resolved = skill_dir.resolve()
+    seen_local_links: set[str] = set()
+    prose_no_inline = "\n".join(strip_inline_code(line) for line in prose_text.splitlines())
+    for raw_target in MD_LINK_RE.findall(prose_no_inline):
+        if raw_target in seen_local_links:
+            continue
+        seen_local_links.add(raw_target)
+        if raw_target.startswith(("http://", "https://", "mailto:", "file://", "#", "skills/")):
+            continue
+        clean_target = raw_target.split("#", 1)[0].strip()
+        if not clean_target or any(ch in clean_target for ch in ("<", ">", "*", "$")):
+            continue
+        resolved = (skill_dir / clean_target).resolve()
+        if not resolved.is_relative_to(skill_root_resolved):
+            findings.append(
+                Finding("reference", f"Local markdown link escapes skill directory: {raw_target}")
+            )
+        elif not resolved.exists():
+            findings.append(
+                Finding("reference", f"Local markdown link target missing on disk: {raw_target}")
+            )
 
     if ref_dir.is_dir():
         for disk_ref in sorted(ref_dir.rglob("*.md")):
@@ -602,6 +786,19 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
                     )
                 )
 
+            ref_lines = ref_content.splitlines()
+            ref_mask = compute_outside_fence_mask(ref_lines, start_line_1idx=1)
+            findings.extend(
+                scan_prose_rules(
+                    ref_lines,
+                    ref_mask,
+                    exempt_slop=(skill_dir.name == "unslop"),
+                    check_mid_sentence_colon=False,
+                    exempt_replacement_table_col0=True,
+                    path_prefix=f"{ref_path}: ",
+                )
+            )
+
     return findings
 
 
@@ -633,7 +830,7 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
     if is_standalone and (not lines or lines[0].strip() != "---"):
         prose_mask = compute_outside_fence_mask(lines, start_line_1idx=1)
         findings.extend(scan_prose_rules(lines, prose_mask, exempt_slop=False))
-        findings.extend(check_r13(lines, prose_mask))
+        findings.extend(check_r13(lines, prose_mask, require_section=False))
         step_findings, _ = check_steps_and_r9(lines, prose_mask, require_step_existence=False)
         findings.extend(step_findings)
         return target_name, findings
@@ -646,19 +843,35 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
     body_start_line, fm_fields, fm_findings = parse_frontmatter(lines)
     findings.extend(fm_findings)
     if body_start_line > 0:
-        findings.extend(verify_frontmatter(skill_dir.name, fm_fields))
+        repo_root = Path(__file__).resolve().parents[3]
+        fixtures_dirs_root = (
+            repo_root / "skills" / "review-a-skill" / "scripts" / "fixtures" / "lint" / "dirs"
+        ).resolve()
+        skills_root = (
+            repo_root / "skills"
+            if skill_dir.resolve().is_relative_to(fixtures_dirs_root)
+            else skill_dir.parent
+        )
+        findings.extend(verify_frontmatter(skill_dir.name, fm_fields, skills_root=skills_root))
         prose_mask = compute_outside_fence_mask(lines, start_line_1idx=body_start_line)
     else:
         prose_mask = compute_outside_fence_mask(lines, start_line_1idx=1)
 
-    findings.extend(scan_prose_rules(lines, prose_mask, exempt_slop=(skill_dir.name == "unslop")))
+    findings.extend(
+        scan_prose_rules(
+            lines,
+            prose_mask,
+            exempt_slop=(skill_dir.name == "unslop"),
+            check_mid_sentence_colon=True,
+        )
+    )
     step_findings, step_count = check_steps_and_r9(lines, prose_mask, require_step_existence=True)
     findings.extend(step_findings)
     findings.extend(check_structural_sections(lines, prose_mask, step_count))
 
     prose_text = "\n".join(lines[idx] for idx in range(len(lines)) if prose_mask[idx])
     findings.extend(check_references(skill_dir, prose_text))
-    findings.extend(check_r13(lines, prose_mask))
+    findings.extend(check_r13(lines, prose_mask, require_section=True))
 
     return target_name, findings
 
@@ -674,9 +887,18 @@ def run_self_test(repo_root: Path) -> int:
         print(f"Error: Fixtures directory not found: {fixtures_dir}", file=sys.stderr)
         return 1
 
+    def require_fixture(path: Path) -> bool:
+        if not path.exists():
+            print(f"SELF-TEST FAIL: required fixture missing: {path}", file=sys.stderr)
+            return False
+        return True
+
     pos_file = fixtures_dir / "hyphen-dash-positive.md"
     neg_file = fixtures_dir / "hyphen-dash-negative.md"
     edge_file = fixtures_dir / "hyphen-dash-edge.md"
+    for fpath in (pos_file, neg_file, edge_file):
+        if not require_fixture(fpath):
+            return 1
 
     _, pos_findings = lint_target(pos_file)
     if not any(f.category == "punctuation" and "forbidden hyphen dash" in f.message for f in pos_findings):
@@ -690,11 +912,12 @@ def run_self_test(repo_root: Path) -> int:
             return 1
 
     positive_r13 = fixtures_dir / "r13-positive.md"
-    if positive_r13.exists():
-        _, r13_pos_f = lint_target(positive_r13)
-        if any(f.level == "ERROR" for f in r13_pos_f):
-            print(f"SELF-TEST FAIL: {positive_r13.name} produced errors: {r13_pos_f}", file=sys.stderr)
-            return 1
+    if not require_fixture(positive_r13):
+        return 1
+    _, r13_pos_f = lint_target(positive_r13)
+    if any(f.level == "ERROR" for f in r13_pos_f):
+        print(f"SELF-TEST FAIL: {positive_r13.name} produced errors: {r13_pos_f}", file=sys.stderr)
+        return 1
 
     negative_r13_names = [
         "r13-negative.md",
@@ -705,18 +928,20 @@ def run_self_test(repo_root: Path) -> int:
     ]
     for name in negative_r13_names:
         fpath = fixtures_dir / name
-        if fpath.exists():
-            _, f_list = lint_target(fpath)
-            if not any(f.category == "r13" for f in f_list):
-                print(f"SELF-TEST FAIL: {name} did not trigger r13 error", file=sys.stderr)
-                return 1
+        if not require_fixture(fpath):
+            return 1
+        _, f_list = lint_target(fpath)
+        if not any(f.category == "r13" for f in f_list):
+            print(f"SELF-TEST FAIL: {name} did not trigger r13 error", file=sys.stderr)
+            return 1
 
     r9_pos = fixtures_dir / "r9-fuzzy-positive.md"
-    if r9_pos.exists():
-        _, r9_pos_f = lint_target(r9_pos)
-        if any(f.level == "ERROR" for f in r9_pos_f):
-            print(f"SELF-TEST FAIL: {r9_pos.name} produced errors: {r9_pos_f}", file=sys.stderr)
-            return 1
+    if not require_fixture(r9_pos):
+        return 1
+    _, r9_pos_f = lint_target(r9_pos)
+    if any(f.level == "ERROR" for f in r9_pos_f):
+        print(f"SELF-TEST FAIL: {r9_pos.name} produced errors: {r9_pos_f}", file=sys.stderr)
+        return 1
 
     negative_r9_names = [
         "r9-fuzzy-negative.md",
@@ -725,13 +950,46 @@ def run_self_test(repo_root: Path) -> int:
     ]
     for name in negative_r9_names:
         fpath = fixtures_dir / name
-        if fpath.exists():
-            _, f_list = lint_target(fpath)
-            if not any(f.category == "r9" for f in f_list):
-                print(f"SELF-TEST FAIL: {name} did not trigger r9 error", file=sys.stderr)
+        if not require_fixture(fpath):
+            return 1
+        _, f_list = lint_target(fpath)
+        if not any(f.category == "r9" for f in f_list):
+            print(f"SELF-TEST FAIL: {name} did not trigger r9 error", file=sys.stderr)
+            return 1
+
+    dirs_root = fixtures_dir / "dirs"
+    dir_expectations: list[tuple[str, str | None]] = [
+        ("valid-skill", None),
+        ("missing-hard-gate", "boundary"),
+        ("modes-after-step1", "modes"),
+        ("missing-anti-patterns", "r13"),
+        ("r13-extra-col", "r13"),
+        ("r13-escaped-pipe", None),
+        ("audit-step-missing-criterion", "completion_criteria"),
+        ("phantom-sibling", "frontmatter"),
+        ("broken-local-link", "reference"),
+        ("traversal-local-link", "reference"),
+        ("colon-mid-sentence", "colon"),
+        ("colon-valid-literals", None),
+        ("ref-slop-negative", "slop"),
+        ("ref-math-edge", None),
+        ("ref-replacement-table-edge", None),
+    ]
+    for case_name, expected_cat in dir_expectations:
+        case_dir = dirs_root / case_name
+        if not require_fixture(case_dir / "SKILL.md"):
+            return 1
+        _, f_list = lint_target(case_dir)
+        if expected_cat is None:
+            if f_list:
+                print(f"SELF-TEST FAIL: dirs/{case_name} produced unexpected findings: {f_list}", file=sys.stderr)
+                return 1
+        else:
+            if not any(f.category == expected_cat and f.level == "ERROR" for f in f_list):
+                print(f"SELF-TEST FAIL: dirs/{case_name} did not trigger {expected_cat} error (got {f_list})", file=sys.stderr)
                 return 1
 
-    print("PASS self-test (all punctuation, r13, and r9 fixtures verified)")
+    print("PASS self-test (all standalone and dirs fixtures verified)")
     return 0
 
 
