@@ -1,6 +1,6 @@
 # Divergence Taxonomy
 
-Comprehensive taxonomy of architectural and code divergences across codebases.
+Canonical taxonomy of architectural and code divergences across codebases.
 
 ## Taxonomy by Concern
 
