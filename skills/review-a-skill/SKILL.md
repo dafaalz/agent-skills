@@ -22,6 +22,7 @@ Declare the active operating mode before Step 1:
 | Target scope | Reference module | Load trigger |
 |---|---|---|
 | Grafted rules (`R7` to `R19`) | [references/grafted-rules.md](references/grafted-rules.md) | Load in Benchmark mode or when drafting rule-grafting patches |
+| UI and motion code linter | `scripts/lint_code.py` | Run in Step 2 when auditing UI, frontend, or motion skills |
 
 ## Workflow
 
@@ -41,7 +42,7 @@ mkdir -p "$RAS_RUN_DIR"
 Verify tooling integrity and collect target metadata:
 
 1. Run `python3 "$LINT_SCRIPT" --self-test`. Halt immediately and report the failing fixture name if exit status is non-zero.
-2. Load `unslop` and `writing-for-agents` from the first existing root among `.agents/skills/`, `$HOME/.agents/skills/`, `$HOME/.gemini/config/skills/`, `$HOME/.config/agents/skills/`, or repository `skills/`. If either file is absent, activate the embedded rubric below and set `standards_source` to `embedded`. Never audit from session history or memory.
+2. Load `unslop` and `writing-for-agents` from the first existing root among `.agents/skills/`, `$HOME/.agents/skills/`, `$HOME/.claude/skills/`, `$HOME/.gemini/config/skills/`, `$HOME/.config/agents/skills/`, or repository `skills/`. If either file is absent, activate the embedded rubric below and set `standards_source` to `embedded`. Never audit from session history or memory.
 3. Inspect the target `SKILL.md` plus `references/`, `scripts/`, `assets/`, and `examples/`. Verify kebab-case directory parity (1 to 64 chars), `SKILL.md` line count at most 250 (`<= 250`), reference docs over 100 lines placed outside `SKILL.md`, and scripts declaring explicit error handling, pinned dependencies, and justified constants.
 4. Write initial metadata (`run_id`, `target_skill`, `mode`, `line_count`, `standards_source`) to `$RAS_RUN_DIR/verification.json`.
 
@@ -51,12 +52,12 @@ Completion criterion. `python3 "$LINT_SCRIPT" --self-test` exits with status `0`
 
 Audit the target skill across structure, execution contracts, and prose hygiene:
 
-1. Run `python3 "$LINT_SCRIPT" "$TARGET_SKILL"` and capture raw stdout, stderr, and exit code.
+1. Run `python3 "$LINT_SCRIPT" --strict "$TARGET_SKILL"` (and `python3 "$RAS_SKILL_DIR/scripts/lint_code.py" "$TARGET_SKILL"` when auditing UI, frontend, or motion skills) and capture raw stdout, stderr, and exit code.
 2. Audit structural compliance against `writing-for-agents` (frontmatter positive triggers and sibling exclusions, mode declaration before Step 1, numbered steps, binary completion criteria, positive alternatives paired with bans, boundary isolation).
 3. Audit prose against `unslop` (zero banned puffery, zero em or en or spaced-hyphen dashes, colons only before lists, tables, or code, mechanical grounding, clean Indonesian syntax).
 4. Write the defect catalog with exact `file.ext:line` citations, raw command evidence (`R16`), and offending spans into `$RAS_RUN_DIR/report.md`.
 
-Completion criterion. `$RAS_RUN_DIR/report.md` exists on disk with cited structural and linguistic findings and raw output from `python3 "$LINT_SCRIPT" "$TARGET_SKILL"`.
+Completion criterion. `$RAS_RUN_DIR/report.md` exists on disk with cited structural and linguistic findings and raw output from `python3 "$LINT_SCRIPT" --strict "$TARGET_SKILL"`.
 
 ### Step 3. Synthesize verdict and record verification
 
