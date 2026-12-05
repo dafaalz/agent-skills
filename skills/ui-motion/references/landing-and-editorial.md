@@ -5,8 +5,9 @@ Engineering reference for editorial showcases, hero LCP protection, smooth scrol
 ## 1. Above-the-fold Hero LCP contract (INV-07)
 
 1. Keep primary `<h1>` text and hero product media visible at non-zero opacity from frame zero (`0ms` delay) on initial HTML. Drive entrance via pure CSS `@keyframes` that complete within `650ms` without waiting for JS hydration.
-2. Stagger hero sub-elements (eyebrow, headline, subcopy, primary CTA) using fixed CSS custom property offsets (`--stagger-index: 0..4`) capped at `700ms` total span.
+2. Stagger hero sub-elements (headline, subcopy, primary CTA; omit pre-heading eyebrows) using fixed CSS custom property offsets (`--stagger-index: 0..3`) capped at `700ms` total span.
 3. Never attach `IntersectionObserver` to elements inside the initial `100dvh` viewport fold.
+4. For expressive kinetic hero typography (staggered line/word entrance, curved `<svg><textPath>` ribbons, subtle variable-weight or tracking response, or inline animated tokens inside `<h1>`), keep the headline rendered visibly and legibly at rest (never stuck at `opacity: 0`) and honor `prefers-reduced-motion`.
 
 ## 2. Sub-linear stagger formula
 
@@ -102,7 +103,7 @@ export function MagneticButton({ label, icon, maxPullPx = 8, className = "", ...
 
 ## 5. Smooth scroll orchestrator recipe
 
-Never hijack wheel scrolling on touch viewports, reduced-motion profiles, or when native CSS scroll timelines are supported:
+Never hijack wheel scrolling on touch viewports, reduced-motion profiles, native CSS scroll timelines, or immediate-content formats (utility tools, news feeds, recipes, data views, and sidebar navigation menus must keep scrolling strictly native and immediate):
 
 ```ts
 export function useScrollOrchestrator({ enableSmoothWheel = false, lerp = 0.1 } = {}) {
