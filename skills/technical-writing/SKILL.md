@@ -20,7 +20,7 @@ Write-Target Boundary. Declare `TW_RUN_ID` before Step 1 and store workflow arti
 
 Declare one operating mode before Step 1:
 - **Author mode (default).** Run Steps 1 through 4 sequentially to draft new guides, tutorials, reference pages, or RFCs.
-- **Review mode.** Audit existing documentation without modifying source docs: run Step 1, skip Step 2 (the existing doc supplies the outline), run Step 3 and Step 4 to emit `$TW_RUN_DIR/audit-report.md`, and halt.
+- **Review mode.** Audit existing documentation without modifying source docs by running Step 1, skipping Step 2 (the existing doc supplies the outline), running Step 3 and Step 4 to emit `$TW_RUN_DIR/audit-report.md`, and halting.
 
 ## Reference quick routing
 
@@ -41,10 +41,10 @@ mkdir -p "$TW_RUN_DIR"
 ### Step 1. Diátaxis mode selection
 
 Classify the document into one Diátaxis mode in `$TW_RUN_DIR/scope.json` (`target_file`, `diataxis_mode`, `operating_mode`):
-- **Tutorial.** Action plus learning: teach through hands-on execution with visible expected stdout at every step.
-- **How-to guide.** Action plus work: solve a concrete problem for an experienced reader without concept tutorials.
-- **Reference.** Understanding plus work: state dry, systematic facts, flags, options, and error codes mirroring code structure.
-- **Explanation.** Understanding plus learning: examine trade-offs, design rationale, and architectural constraints.
+- **Tutorial.** Action plus learning; teach through hands-on execution with visible expected stdout at every step.
+- **How-to guide.** Action plus work; solve a concrete problem for an experienced reader without concept tutorials.
+- **Reference.** Understanding plus work; state dry, systematic facts, flags, options, and error codes mirroring code structure.
+- **Explanation.** Understanding plus learning; examine trade-offs, design rationale, and architectural constraints.
 
 Link out to related modes instead of blending modes in one document.
 
