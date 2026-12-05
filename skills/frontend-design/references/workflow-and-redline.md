@@ -45,7 +45,7 @@ Run the **9-Pass Redline (`R-39`)** strictly in order:
 8. **Visuals.** Remove glowing halos, fake browser frames, and `01 / 06` counters; set explicit image dimensions.
 9. **Motion.** Restrict CSS transitions to `transform`/`opacity` with `prefers-reduced-motion`, delegating springs and `> 5s` timelines (`R-19`) to `ui-motion`.
 
-## 4. Purpose gates, delivery gates, and build checks (`impeccable-delta`)
+## 4. Purpose gates, delivery gates, and build checks
 
 Every decorative technique requires a written Purpose Gate naming element count, dose cap, and user rationale (never waive a Hard Gate):
 - **Dose caps.** Glassmorphism `<= 1-2` focal elements; glow `<= 1-2` accent triggers; palette `2-3` core hues + `1` accent (`< 80%` sat); concentric radii (no universal pills). Exceeding caps requires `dose_exception: true` in `DESIGN.md`.
