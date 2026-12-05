@@ -111,30 +111,40 @@ export function buildReciprocalFlipFrames(first: DOMRect, last: DOMRect, samples
 
 ## 4. Dynamic sliding pill tab indicators
 
-Implement sliding pill indicators using FLIP with cached bounding boxes on a stationary tablist container:
+Implement sliding pill or underline indicators on a stationary `relative` tablist container using `MutationObserver` (for headless `data-state="active"` updates) and `ResizeObserver` with three production guards:
+
+1. **Zero-ms initial paint (`UIM-INV-05`).** Track first measurement with a `hasMeasuredRef` so the first paint snaps instantly (`transition-none`) and only subsequent tab changes animate (`duration-200 ease-[var(--ease-out)] motion-reduce:transition-none`).
+2. **SSR and zero-dimension fallback (`UIM-INV-06`).** Guard `tabRect.width <= 0 || tabRect.height <= 0` (SSR and jsdom) and expose `data-indicator-ready="false"` so CSS fallback active styling stays visible until real DOM geometry exists, and hide the sliding indicator under `forced-colors:hidden`.
+3. **Physical anchor for `translate3d` RTL parity.** Because `tabRect.left - listRect.left` measures physical offset from the left edge, anchor the sliding element with `left-0 top-0` (never logical `start-0`) so `translate3d(x, y, 0)` aligns accurately in both LTR and `dir="rtl"`.
 
 ```tsx
 export function SlidingTabs({ tabs, activeId, onSelect }: { tabs: { id: string; label: string }[]; activeId: string; onSelect: (id: string) => void }) {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const pillRef = React.useRef<HTMLDivElement>(null);
+  const hasMeasuredRef = React.useRef(false);
+  const [rect, setRect] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [animate, setAnimate] = React.useState(false);
 
   React.useLayoutEffect(() => {
     const container = containerRef.current;
-    const pill = pillRef.current;
     const activeEl = container?.querySelector<HTMLButtonElement>(`[data-tab-id="${activeId}"]`);
-    if (!container || !pill || !activeEl) return;
+    if (!container || !activeEl) return;
     const cRect = container.getBoundingClientRect();
     const tRect = activeEl.getBoundingClientRect();
-    pill.style.transform = `translate3d(${tRect.left - cRect.left}px, ${tRect.top - cRect.top}px, 0)`;
-    pill.style.width = `${tRect.width}px`;
-    pill.style.height = `${tRect.height}px`;
+    if (tRect.width <= 0 || tRect.height <= 0) return;
+    setRect({ x: tRect.left - cRect.left + container.scrollLeft, y: tRect.top - cRect.top + container.scrollTop, w: tRect.width, h: tRect.height });
+    if (hasMeasuredRef.current) setAnimate(true);
+    else hasMeasuredRef.current = true;
   }, [activeId]);
 
   return (
-    <div ref={containerRef} className="relative inline-flex gap-1 border p-1">
-      <div ref={pillRef} className="pointer-events-none absolute bg-neutral-100 transition-[transform,width,height] duration-200 ease-[var(--ease-out)]" />
+    <div ref={containerRef} data-indicator-ready={rect ? "true" : "false"} className="group/tabs-list relative inline-flex gap-1 border p-1">
+      <span
+        aria-hidden="true"
+        style={rect ? { transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`, width: `${rect.w}px`, height: `${rect.h}px` } : undefined}
+        className={`pointer-events-none absolute left-0 top-0 z-0 bg-neutral-100 forced-colors:hidden ${rect ? "opacity-100" : "opacity-0"} ${animate ? "transition-[transform,width,height] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none" : "transition-none"}`}
+      />
       {tabs.map((tab) => (
-        <button key={tab.id} data-tab-id={tab.id} onClick={() => onSelect(tab.id)} className="relative z-10 px-3 py-1 text-sm">
+        <button key={tab.id} data-tab-id={tab.id} data-state={tab.id === activeId ? "active" : "inactive"} onClick={() => onSelect(tab.id)} className="relative z-10 px-3 py-1 text-sm group-data-[indicator-ready=false]/tabs-list:data-[state=active]:bg-neutral-100">
           {tab.label}
         </button>
       ))}
