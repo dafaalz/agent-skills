@@ -5,6 +5,7 @@ Reference heuristics for reducing React re-renders, trimming HTTP payloads, impr
 ## React and framework optimization
 
 * **React components.** Apply `React.memo`, `useMemo`, and `useCallback` only when profiling proves wasted re-renders and React Compiler is inactive (`compiler: false`). Virtualize long lists, split route chunks dynamically, avoid allocating inline handlers in hot render trees, and profile with React DevTools Profiler.
+* **Effect stability and Portal ref timing.** Never reset interactive indices (`activeIndex`, highlighted row) inside a `useEffect` solely on a raw derived array reference (`filteredItems`), because inline parent arrays (`items={[...]}`) reset keyboard navigation on every parent re-render; derive a value signature key (`filteredKey`) or reset strictly when `open`, `query`, or the filtered item set changes. Never rely on a parent `useEffect` calling `document.getElementById` or reading ref arrays to call `scrollIntoView` inside a Radix or floating `Portal` mount; attach a memoized callback ref directly to the active child (`ref={isActive ? activeOptionRef : undefined}`) so scrolling runs deterministically right after the portaled node commits.
 * **Framework-agnostic checks.** Co-locate state near leaf consumers, debounce high-frequency async triggers, cache pure derivations, and lazy-load secondary routes and panels.
 
 ## Network optimization
