@@ -23,10 +23,11 @@ Audit frontend components against WCAG 2.2 standards, W3C WAI-ARIA Authoring Pra
 A combobox pairs a single-line textbox with an inline popup listbox, grid, or dialog:
 - **ARIA roles and states.**
   - The input element must declare `role="combobox"`, `aria-expanded="true"` when the popup is visible, and `"false"` when closed.
-  - Set `aria-haspopup="listbox"` and link to the popup container via `aria-controls="popup-id"`.
+  - Set `aria-haspopup="listbox"` and link to the popup container via `aria-controls="popup-id"` only while the popup listbox exists in the DOM to prevent dangling IDREFs.
   - Set `aria-autocomplete="list"` or `"both"` depending on input behavior.
-  - The popup container declares `role="listbox"`. Each item inside declares `role="option"` with a unique ID.
-  - Maintain active selection via `aria-activedescendant="option-id"` on the input. DOM focus must remain within the text input so the user can continue typing.
+  - The popup container declares `role="listbox"`. Each item inside declares `role="option"` with a unique ID, and grouped sections use `role="group"` with `aria-labelledby`. Never place `role="status"` empty or loading notices inside `role="listbox"`, because `aria-required-children` rejects non-option children; render empty and loading states as sibling `role="status"` nodes outside the listbox without duplicating the message in a second `sr-only` live region.
+  - When a combobox wraps its popup in a dialog primitive (such as Radix `PopoverContent`), always attach `aria-label` or `aria-labelledby` to the popup dialog container so `aria-dialog-name` passes.
+  - Maintain active selection via `aria-activedescendant="option-id"` on the input. DOM focus must remain within the text input so the user can continue typing, and gate `Home`/`End` list jumps on an empty query (`query.length === 0`) so text cursor editing stays intact while typing.
 - **Keyboard interaction.**
   - `ArrowDown`: Opens the listbox if closed, then moves active selection to the next option.
   - `ArrowUp`: Moves active selection to the previous option. If on the first option, closes popup or returns to input.
@@ -187,12 +188,12 @@ Assistive technologies determine an element's accessible name using this strict 
 
 ### Critical AccName rules
 - Do not apply `aria-label` to generic non-interactive elements (`<div>`, `<span>`) unless they carry an explicit interactive ARIA role.
-- **Label in Name (WCAG 2.5.3).** Accessible names must contain the visible text rendered on screen. If a button displays "Send", its `aria-label` must begin with "Send" (such as "Send payment").
+- **Label in Name (WCAG 2.5.3) and author-only roles.** Accessible names must contain the visible text rendered on screen. If a button displays "Send", its `aria-label` must begin with "Send" (such as "Send payment"). Because WAI-ARIA 1.2 `role="combobox"` requires author-provided naming (`nameFrom: author`) and ignores inner text content, never strip `aria-label` when no `<label>` or `aria-labelledby` exists, and never freeze `aria-label` to static `placeholder` text after an option is selected; fall back to `selectedLabel ?? placeholder` so both AccName 1.2 and Label in Name pass.
 
 <!-- rule-id: UX-A11Y-SELECT-HIGHLIGHT-TARGET -->
 ### Selectable item highlight contrast and pointer target geometry
 
-- **Highlight secondary-text contrast (WCAG 2.1 AA 1.4.3).** Never leave secondary item descriptions on static `text-muted-foreground`. Pair `focus:bg-accent data-[highlighted]:bg-accent` on the `group/item` root with `group-focus/item:text-accent-foreground group-data-[highlighted]/item:text-accent-foreground` (verify >= 4.5:1 before applying any alpha < 90%, especially below 12px).
+- **Highlight surface token verification and secondary-text contrast (WCAG 2.1 AA 1.4.3).** Never copy `bg-accent` blindly for hover or highlighted rows without checking `--accent` in the active stylesheet; when `--accent` is a dark or saturated brand fill, use a neutral surface (`focus:bg-muted data-[highlighted]:bg-muted text-foreground`) instead so hover never crushes text contrast or competes with solid `bg-primary` selected states. Never leave secondary item descriptions, shortcuts, or icons on static `text-muted-foreground`; pair `group/item` on the row root with active foreground classes (`group-focus/item:text-foreground/85 group-data-[highlighted]/item:text-foreground/85`, or `text-accent-foreground` when `--accent` is a verified neutral highlight surface) plus `forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]` (verify >= 4.5:1 before applying any alpha < 90%, especially below 12px).
 - **Fine vs coarse target geometry (WCAG 2.2 AA SC 2.5.8 and INV-5).** On fine pointers, interactive auxiliary buttons must be at least 24x24px (`size-6`). On coarse pointers (`@media(pointer:coarse)`), a 48x48px hit target must maintain >= 24px center-to-edge clearance from adjacent icons/triggers so expanded hitboxes never overlap sibling controls.
 
 ## 6. Concrete automated verification checks
