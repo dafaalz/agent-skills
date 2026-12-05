@@ -9,96 +9,162 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Set up Python
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Run skills integrity checks
+      - name: Set up Node 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run skill and code linters (self-tests and strict scans)
         run: |
-          python3 - << 'EOF'
-          import os
-          import sys
+          set -euo pipefail
+          python3 skills/review-a-skill/scripts/lint_skill.py --self-test
+          python3 skills/review-a-skill/scripts/lint_skill.py --all --strict
+          python3 skills/review-a-skill/scripts/lint_code.py --self-test
+          python3 skills/review-a-skill/scripts/lint_code.py --all
 
-          skills_dir = "skills"
-          if not os.path.isdir(skills_dir):
-              print(f"Error: {skills_dir} directory not found.")
+      - name: Run portable Python test suites
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s skills/unslop/tests -p 'test_*.py'
+          python3 -m unittest discover -s skills/writing-for-agents/tests -p 'test_*.py'
+          python3 -m unittest tests/test_consolidation.py
+          python3 skills/copy-web-design/scripts/test_skill.py
+          python3 skills/ui-motion/scripts/verify_motion.py --self-test
+          python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test
+          python3 skills/web-advisor-prompt/scripts/audit_response.py --self-test
+
+      - name: Run sequential receipt bootstrap, verification, and adversarial evasion suite
+        run: |
+          set -euo pipefail
+          mkdir -p .agents/state/verification-before-completion
+          wc -l skills/*/SKILL.md > .agents/state/verification-before-completion/line-counts.txt
+          python3 skills/verification-before-completion/scripts/run_receipt.py \
+            --command "python3 skills/review-a-skill/scripts/lint_skill.py --all --strict --json"
+          python3 skills/verification-before-completion/scripts/run_receipt.py --verify
+          python3 skills/verification-before-completion/scripts/test_evasion.py
+
+      - name: Run Node test suites
+        run: |
+          set -euo pipefail
+          node --test \
+            skills/security-audit/scripts/validate-coverage-ledger.test.cjs \
+            skills/security-audit/scripts/validate-findings.test.cjs
+          node --test \
+            skills/ui-motion/fixtures/motion-behavior.test.ts \
+            skills/frontend-design/fixtures/theme-behavior.test.ts
+
+      - name: Run path and archive hygiene checks
+        run: |
+          set -euo pipefail
+          rc=0
+          git grep -InE '(/Users/|/home/)' -- skills/ web-skills/ || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "ERROR: Hardcoded local user path detected under skills/ or web-skills/" >&2
+            exit 1
+          elif [ "$rc" -ne 1 ]; then
+            echo "ERROR: git grep failed with exit code $rc" >&2
+            exit "$rc"
+          fi
+          python3 - <<'PY'
+          import os, sys
+          forbidden = []
+          for root, _, files in os.walk("skills"):
+              for fname in files:
+                  if fname == ".DS_Store" or fname.endswith(".zip"):
+                      forbidden.append(os.path.join(root, fname))
+          if forbidden:
+              print("ERROR: Forbidden files found under skills/:", forbidden, file=sys.stderr)
+              sys.exit(1)
+          print("PASS hygiene checks (zero local paths, zero forbidden files)")
+          PY
+
+      - name: Enforce per-commit Validator Independence on pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          base_sha = os.environ["BASE_SHA"]
+          head_sha = os.environ["HEAD_SHA"]
+
+          skill_re = re.compile(r"^skills/[^/]+/(SKILL\.md|references/.*\.md)$")
+          validator_re = re.compile(
+              r"^(skills/review-a-skill/scripts/|skills/[^/]+/tests/|tests/|"
+              r"scripts/verify_skills\.py$|\.github/workflows/validate\.yml$|"
+              r"skills/[^/]+/fixtures/.*\.(test|spec)\.(ts|js|cjs|mjs)$|"
+              r"skills/[^/]+/scripts/(.*lint[^/]*\.py|validate[^/]*|verify_[^/]*\.(py|sh)|"
+              r"test_[^/]*\.py|run_receipt\.py|package_prompt\.py|audit_response\.py|"
+              r"report-schema\.json)$)"
+          )
+
+          rev = subprocess.run(
+              ["git", "rev-list", f"{base_sha}..{head_sha}"],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          if rev.returncode != 0:
+              print(f"ERROR: git rev-list failed: {rev.stderr.strip()}", file=sys.stderr)
               sys.exit(1)
 
-          errors = []
-          skill_folders = sorted([d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d))])
-
-          if not skill_folders:
-              print("Error: No skill folders found in skills/.")
+          commits = [line.strip() for line in rev.stdout.splitlines() if line.strip()]
+          if not commits:
+              print(f"ERROR: Zero commits found in {base_sha}..{head_sha}", file=sys.stderr)
               sys.exit(1)
 
-          print(f"Auditing {len(skill_folders)} skills in {skills_dir}/...")
+          violations = []
+          for sha in commits:
+              parents_res = subprocess.run(
+                  ["git", "rev-list", "--parents", "-n", "1", sha],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              if parents_res.returncode != 0:
+                  print(f"ERROR: git rev-list --parents failed for {sha}", file=sys.stderr)
+                  sys.exit(1)
+              tokens = parents_res.stdout.strip().split()
+              is_merge = len(tokens) > 2
 
-          for folder in skill_folders:
-              folder_path = os.path.join(skills_dir, folder)
-              skill_file = os.path.join(folder_path, "SKILL.md")
+              diff_cmd = (
+                  ["git", "diff-tree", "--cc", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
+                  if is_merge
+                  else ["git", "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
+              )
+              diff_res = subprocess.run(diff_cmd, capture_output=True, text=True, check=False)
+              if diff_res.returncode != 0:
+                  print(f"ERROR: git diff-tree failed for {sha}: {diff_res.stderr.strip()}", file=sys.stderr)
+                  sys.exit(1)
 
-              if not os.path.isfile(skill_file):
-                  errors.append(f"[{folder}] Missing SKILL.md")
-                  continue
+              changed = [f.strip() for f in diff_res.stdout.splitlines() if f.strip()]
+              has_skill = any(skill_re.search(f) for f in changed)
+              has_val = any(validator_re.search(f) for f in changed)
+              if has_skill and has_val:
+                  violations.append((sha, changed))
 
-              with open(skill_file, "r", encoding="utf-8") as f:
-                  content = f.read()
-
-              # Check frontmatter delimiters
-              if not content.startswith("---"):
-                  errors.append(f"[{folder}] SKILL.md does not start with YAML frontmatter delimiter (---)")
-                  continue
-
-              parts = content.split("---", 2)
-              if len(parts) < 3:
-                  errors.append(f"[{folder}] SKILL.md missing closing frontmatter delimiter (---)")
-                  continue
-
-              frontmatter = parts[1]
-              has_name = False
-              has_description = False
-
-              for line in frontmatter.strip().split("\n"):
-                  stripped = line.strip()
-                  if stripped.startswith("name:"):
-                      has_name = True
-                  elif stripped.startswith("description:"):
-                      has_description = True
-
-              if not has_name:
-                  errors.append(f"[{folder}] YAML frontmatter missing 'name' field")
-              if not has_description:
-                  errors.append(f"[{folder}] YAML frontmatter missing 'description' field")
-
-              # Scan for forbidden local absolute paths in all files within the skill
-              for root, _, files in os.walk(folder_path):
-                  for file in files:
-                      file_path = os.path.join(root, file)
-                      if file.endswith((".md", ".txt", ".sh", ".py", ".json")):
-                          try:
-                              with open(file_path, "r", encoding="utf-8", errors="ignore") as tf:
-                                  for line_no, line in enumerate(tf, start=1):
-                                      if "/Users/" in line or "/home/" in line:
-                                          errors.append(f"[{folder}] Local absolute path found in {file}:{line_no}")
-                          except Exception as e:
-                              errors.append(f"[{folder}] Could not read file {file_path}: {e}")
-
-          # Scan for forbidden file extensions
-          for root, _, files in os.walk(skills_dir):
-              for file in files:
-                  if file == ".DS_Store" or file.endswith(".zip"):
-                      errors.append(f"Forbidden file found: {os.path.join(root, file)}")
-
-          if errors:
-              print("\nValidation failed with errors:")
-              for err in errors:
-                  print(f"  - {err}")
+          if violations:
+              for sha, files in violations:
+                  print(f"ERROR: Validator Independence violation in commit {sha}: {files}", file=sys.stderr)
               sys.exit(1)
 
-          print(f"\nSuccess: All {len(skill_folders)} skills passed validation with zero errors.")
-          EOF
+          print(f"PASS Validator Independence across {len(commits)} commits")
+          PY
