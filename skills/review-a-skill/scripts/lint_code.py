@@ -10,8 +10,11 @@ Validates engineering contracts across code snippets, references, and fixtures:
 6. Filter / backdrop-filter promotion guard in spring-animated subtrees.
 """
 
+import argparse
 import os
+from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import List, Tuple
 
@@ -107,67 +110,121 @@ def run_self_test() -> bool:
         print(f"FAIL self-test: expected 0 errors in good fixture, got {len(good_findings)}: {good_findings}")
         return False
 
-    # Check actual code fixtures in owner skill directories
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    # Check actual code fixtures in owner skill directories (fail-closed if missing)
+    repo_root = Path(__file__).resolve().parents[3]
     fixture_dirs = [
-        os.path.join(repo_root, "skills", "ui-motion", "fixtures"),
-        os.path.join(repo_root, "skills", "frontend-design", "fixtures"),
+        repo_root / "skills" / "ui-motion" / "fixtures",
+        repo_root / "skills" / "frontend-design" / "fixtures",
     ]
     fixture_findings = []
     for fdir in fixture_dirs:
-        if os.path.isdir(fdir):
-            for f in os.listdir(fdir):
-                if f.endswith((".tsx", ".ts", ".css")):
-                    fpath = os.path.join(fdir, f)
-                    with open(fpath, "r", encoding="utf-8") as fp:
-                        fixture_findings.extend(scan_text(fp.read(), fpath))
+        if not fdir.is_dir():
+            print(f"FAIL self-test: required fixture directory missing: {fdir}")
+            return False
+        for f in sorted(os.listdir(fdir)):
+            if f.endswith((".tsx", ".ts", ".css")):
+                fpath = fdir / f
+                with open(fpath, "r", encoding="utf-8") as fp:
+                    fixture_findings.extend(scan_text(fp.read(), str(fpath)))
     if fixture_findings:
         print(f"FAIL self-test on production fixtures: {fixture_findings}")
         return False
 
-    # Execute runtime tests via node --test
-    import subprocess
+    # Execute runtime tests via node --test (fail-closed if any expected test file is missing)
     test_files = [
-        os.path.join(repo_root, "skills", "ui-motion", "fixtures", "motion-behavior.test.ts"),
-        os.path.join(repo_root, "skills", "frontend-design", "fixtures", "theme-behavior.test.ts"),
+        repo_root / "skills" / "ui-motion" / "fixtures" / "motion-behavior.test.ts",
+        repo_root / "skills" / "frontend-design" / "fixtures" / "theme-behavior.test.ts",
     ]
-    existing_tests = [t for t in test_files if os.path.isfile(t)]
-    if existing_tests:
-        cmd = ["node", "--test"] + existing_tests
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            print(f"FAIL node --test execution failed:\n{res.stdout}\n{res.stderr}")
+    for tpath in test_files:
+        if not tpath.is_file():
+            print(f"FAIL self-test: required runtime test file missing: {tpath}")
+            return False
+    cmd = ["node", "--test"] + [str(t) for t in test_files]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        print(f"FAIL node --test execution failed:\n{res.stdout}\n{res.stderr}")
+        return False
+
+    # Verify fail-closed CLI behavior on unknown flags and nonexistent targets
+    cli_negative_cases = [
+        ["--bogus"],
+        ["--self-test", "--bogus"],
+        ["nonexistent-target-xyz"],
+    ]
+    for neg_args in cli_negative_cases:
+        neg_res = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), *neg_args],
+            capture_output=True,
+            text=True,
+        )
+        if neg_res.returncode == 0:
+            print(f"FAIL self-test: expected non-zero exit for CLI args {neg_args}, got 0")
             return False
 
     print("PASS lint_code self-test (all rules enforced, fixtures verified)")
     return True
 
+
 def main():
-    if "--self-test" in sys.argv:
+    parser = argparse.ArgumentParser(
+        description="Static Code & AST Linter for UI Motion and Frontend Design Contracts."
+    )
+    parser.add_argument(
+        "targets",
+        nargs="*",
+        help="File or directory paths to scan (direct files scan any existing file; directories scan .ts/.tsx/.js/.jsx/.md/.css).",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Scan all skills under the repository skills/ directory.",
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Run built-in rule, fixture, runtime test, and CLI fail-closed self-tests.",
+    )
+    args = parser.parse_args()
+
+    if args.self_test:
+        if args.all or args.targets:
+            parser.error("--self-test cannot be combined with --all or positional targets")
         success = run_self_test()
         sys.exit(0 if success else 1)
 
-    targets = sys.argv[1:]
+    repo_root = Path(__file__).resolve().parents[3]
+    targets = list(args.targets)
+    if args.all:
+        targets.append(str(repo_root / "skills"))
+
     if not targets:
-        print("Usage: lint_code.py <file-or-dir> [...] or --self-test")
+        parser.print_usage(sys.stderr)
         sys.exit(1)
 
     total_findings = []
+    scanned_files = 0
     for target in targets:
         if os.path.isfile(target):
             with open(target, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
-            findings = scan_text(content, target)
-            total_findings.extend(findings)
+            scanned_files += 1
+            total_findings.extend(scan_text(content, target))
         elif os.path.isdir(target):
             for root, _, files in os.walk(target):
-                for file in files:
+                for file in sorted(files):
                     if file.endswith((".ts", ".tsx", ".js", ".jsx", ".md", ".css")):
                         path = os.path.join(root, file)
                         with open(path, "r", encoding="utf-8", errors="replace") as f:
                             content = f.read()
-                        findings = scan_text(content, path)
-                        total_findings.extend(findings)
+                        scanned_files += 1
+                        total_findings.extend(scan_text(content, path))
+        else:
+            print(f"Error: Target not found: {target}", file=sys.stderr)
+            sys.exit(1)
+
+    if scanned_files == 0:
+        print("Error: Zero eligible files scanned across targets.", file=sys.stderr)
+        sys.exit(1)
 
     if total_findings:
         print(f"FAIL: {len(total_findings)} code contract violations detected:")
@@ -175,7 +232,7 @@ def main():
             print(f"  {fname}:{line} - {msg}")
         sys.exit(1)
     else:
-        print("PASS lint_code (0 code contract violations)")
+        print(f"PASS lint_code ({scanned_files} files scanned, 0 code contract violations)")
         sys.exit(0)
 
 if __name__ == "__main__":
