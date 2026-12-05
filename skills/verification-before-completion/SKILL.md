@@ -12,7 +12,7 @@ Write-Target Boundary. Read verification command output and git state only. Writ
 
 When reporting file content in the response, run `shasum -a 256 <path>` first, include the hash and the path adjacent to the pasted content, and paste the file content verbatim from `cat <path>`. Regenerated, paraphrased, or summarized file content without the hash and without the literal `cat` output is treated as unverified. The user or a reviewer can rerun `shasum -a 256 <path>` to confirm the paste matches the disk.
 
-Do not modify any file under `skills/review-a-skill/scripts/`, `skills/*/tests/`, or any file whose path matches `*/lint*.py`, `*/validate*.sh`, or `*/test_runner*.py` in the same commit, pull request, or agent turn as a skill patch. Validator changes require four conditions, (a) a commit whose subject ends with `[validator]`, (b) three self-test fixtures in `skills/review-a-skill/scripts/fixtures/lint/<pattern>-{positive,negative,edge}.<ext>`, (c) `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` passing, and (d) `shasum -a 256` of the previous and new linter recorded in the commit message. If any of (a)-(d) is missing, the commit is treated as a validator-and-skill co-mutation and rejected.
+Do not modify any file in the Skill content class (`skills/*/SKILL.md`, `skills/*/references/*.md`) in the same commit as any file in the Validator and test class (`skills/review-a-skill/scripts/`, `skills/*/tests/`, `tests/`, `scripts/verify_skills.py`, `.github/workflows/validate.yml`, `skills/*/fixtures/*.{test,spec}.{ts,js,cjs,mjs}`, or validator scripts `lint*.py`, `validate*`, `verify_*.{py,sh}`, `test_*.py`, `run_receipt.py`, `package_prompt.py`, `audit_response.py`, `report-schema.json`). Separate commits within one branch or pull request are permitted when prerequisite skill cleanups precede stricter validator commits. Validator changes require four conditions, (a) a Conventional Commit subject scoped to validator changes (`chore(validator):` or `[validator]`), (b) positive, negative, and edge self-test fixtures under `skills/review-a-skill/scripts/fixtures/lint/` (flat standalone files or isolated full-skill directories under `fixtures/lint/dirs/<case-name>/`), (c) `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` passing, and (d) `shasum -a 256` of the previous and new linter recorded in the commit message. If any of (a)-(d) is missing, the commit is rejected.
 
 Validator independence requires the pre-commit hook to be wired into git. Before any skill patch, confirm:
 `git config --get core.hooksPath | grep -q 'skills/review-a-skill/scripts'`
@@ -60,7 +60,7 @@ Completion criterion. Terminal output confirms zero failing assertions, zero typ
 
 ### Step 4. Git diff and repository safety gate
 
-Inspect working tree status and diffs. Confirm no core documentation files were inadvertently deleted and untracked artifacts are cleaned up. If in Pre-release gate mode for a pull request, verify that `.agents/state/pull-request/pr-body.md` exists and is consistent with the verified diff.
+Inspect working tree status and diffs. Confirm no core documentation files were inadvertently deleted and untracked artifacts are cleaned up. If in Pre-release gate mode for a pull request, verify that run-scoped `.agents/state/pull-request/<run-id>/pr-body.md` (`$PR_RUN_DIR/pr-body.md`) exists and is consistent with the verified diff.
 
 Completion criterion. `git status --short` confirms all touched files are intentional, with zero unwanted file deletions or orphan scratch files.
 
@@ -127,7 +127,7 @@ Applies conditionally when the repository configures Lighthouse CI or automated 
 
 Completion criterion. `.agents/state/verification-before-completion/perf-gate.json` records `perf_gate: passed` with exit code 0 or `perf_gate: skipped`.
 
-## Common failures
+## Anti-patterns
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
 |---|---|---|---|---|
@@ -135,21 +135,16 @@ Completion criterion. `.agents/state/verification-before-completion/perf-gate.js
 | VC-2 | Extrapolated lint | Assuming linter passes because tests pass | Different tool, different failure surface | Run the linter separately; capture exit code |
 | VC-3 | Lint-as-build | Claiming build success from lint success | Lint does not compile | Run the build; capture exit code 0 |
 | VC-4 | Assumed fix | Claiming a bug is fixed because code changed | Change without test of original symptom | Write and run the failing-then-passing test |
-| VC-5 | Single-pass regression | Claiming regression coverage after one green run | Test may pass for wrong reason | Perform red-green cycle: revert, observe red, restore, observe green |
+| VC-5 | Single-pass regression | Claiming regression coverage after one green run | Test may pass for wrong reason | Perform red-green cycle; revert, observe red, restore, observe green |
 | VC-6 | Agent self-report | Forwarding subagent "success" without diff inspection | Subagent may fail silently | Inspect `git diff` and re-run verification yourself |
 | VC-7 | Passing-test completion | Claiming requirements met because tests pass | Tests may not cover the requirement | Re-read the plan or issue; verify each item with evidence |
 | VC-8 | Happy-path falsification | Claiming invariant holds after only positive test | Boundary cases untested | Run the negative test case |
-
-## Rationalization prevention
-
-| ID | Title | Pattern description | Why it fails | Concrete fix |
-|---|---|---|---|---|
 | RP-1 | Should-work | "Should work now" | Confidence without evidence | Run the verification command directly |
-| RP-2 | Confidence-as-evidence | "I'm confident" | Confidence is not evidence | Run and capture exit code |
-| RP-3 | One-time exception | "Just this once" | Exceptions become the norm | Zero exceptions; always run the command |
-| RP-4 | Lint-as-build | "Linter passed" | Linter is not a compiler | Run build separately |
+| RP-2 | Confidence-as-evidence | "I'm confident it passes now" | Confidence is not evidence | Run and capture exit code |
+| RP-3 | One-time exception | "Just this once without checks" | Exceptions become the norm | Zero exceptions; always run the command |
+| RP-4 | Lint-as-build | "Linter passed so build succeeds" | Linter is not a compiler | Run build separately |
 | RP-5 | Agent self-report | "Agent said success" | Subagents report optimistically | Inspect `git diff` independently |
-| RP-6 | Fatigue | "I'm tired" | Fatigue does not excuse verification | Run the command |
+| RP-6 | Fatigue | "I'm tired so skip verification" | Fatigue does not excuse verification | Run the verification command |
 | RP-7 | Partial-check | "Partial check is enough" | Partial check proves nothing about the rest | Run the full command |
 | RP-8 | Semantic evasion | "Different words so rule does not apply" | Procedural invariants cover all claims | Apply rule to all completion claims |
 | RP-9 | Impossibility assumption | "Edge case is impossible" | Boundary cases are the bug source | Run the negative test case |
