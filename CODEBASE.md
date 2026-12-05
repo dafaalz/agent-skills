@@ -1,6 +1,6 @@
 # Agent Skills Codebase Reference
 
-Deep factual reference for AI agents and developers. **Last verified: 2026-11-29.**
+Deep factual reference for AI agents and developers. **Last verified: 2026-12-05.**
 If you modify skills, validators, or schemas documented here, update this file in the same change.
 Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boundaries.
 
@@ -62,7 +62,8 @@ Schema source of truth:
 - Canonical Skill schema: `skills/review-a-skill/SKILL.md` (Dimensional evaluation rubric)
 - Canonical Linter: `skills/review-a-skill/scripts/lint_skill.py`
 - Pre-commit Hook: `skills/review-a-skill/scripts/pre-commit-check.sh`
-- Anti-Slop Rules: `anti-slop-rules.yaml` and `skills/unslop/SKILL.md`
+- UI Craft Anti-Slop Registry: `anti-slop-rules.yaml` (`frontend-design`, `ui-ux-review`, `ui-motion`)
+- Prose Anti-Slop Rules: `skills/unslop/SKILL.md`
 
 Introspection commands:
 - Lint all skills: `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict`
@@ -75,7 +76,7 @@ Introspection commands:
 
 Skill entrypoints:
 - Skill catalog: `skills/*/SKILL.md`
-- Active distribution list: `scripts/verify_skills.py` (37 registered skills)
+- Active 37-skill registry: `tests/test_consolidation.py` (`EXPECTED_SKILLS`); `scripts/verify_skills.py` is a pass-through delegator shim forwarding to `lint_skill.py`
 
 Discovery commands:
 - List all active skills: `ls -d skills/*/`

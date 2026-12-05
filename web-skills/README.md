@@ -14,12 +14,12 @@ Setiap skill telah disesuaikan agar:
 
 | Skill | Fungsi Utama | Pemicu (Trigger) |
 |---|---|---|
-| [unslop](file:///Users/groundfox/agent-skills/web-skills/unslop/SKILL.md) | Membersihkan AI slop, klise korporat, dan memulihkan ritme tulisan manusia (EN & ID). | "unslop", "hapus gaya AI", "edit tulisan ini", "review gaya bahasa" |
-| [brainstorming](file:///Users/groundfox/agent-skills/web-skills/brainstorming/SKILL.md) | Validasi ide, stress-testing arsitektur via teknik grilling, dan pembuatan dokumen ADR Design Spec. | "brainstorm", "desain arsitektur", "grill ide saya", "rancang fitur baru" |
-| [ui-ux-review](file:///Users/groundfox/agent-skills/web-skills/ui-ux-review/SKILL.md) | Audit antarmuka & kode frontend secara empiris (WCAG 2.2 AA, cognitive laws, Before-After-Why). | "audit UI", "review UX", "cek accessibility", "audit form ini" |
-| [ui-motion](file:///Users/groundfox/agent-skills/web-skills/ui-motion/SKILL.md) | Desain & optimasi animasi hardware-accelerated, micro-interactions, dan token easing. | "bikin animasi", "ui-motion", "perbaiki transisi CSS", "gesture interaction" |
-| [frontend-design](file:///Users/groundfox/agent-skills/web-skills/frontend-design/SKILL.md) | Desain antarmuka craft tinggi, kalibrasi dial (kreativitas/densitas), token warna, dan preview komponen UI. | "desain frontend", "bikin landing page", "rancang UI", "buat komponen React/Tailwind" |
-| [writing-for-agents](file:///Users/groundfox/agent-skills/web-skills/writing-for-agents/SKILL.md) | Penulisan instruksi agent (AGENTS.md, SKILL.md, prompt) dan Phased Implementation Plans bertahap. | "tulis instruksi agent", "bikin skill baru", "buat implementation plan", "tulis AGENTS.md" |
+| [unslop](./unslop/SKILL.md) | Membersihkan AI slop, klise korporat, dan memulihkan ritme tulisan manusia (EN & ID). | "unslop", "hapus gaya AI", "edit tulisan ini", "review gaya bahasa" |
+| [brainstorming](./brainstorming/SKILL.md) | Validasi ide, stress-testing arsitektur via teknik grilling, dan pembuatan dokumen ADR Design Spec. | "brainstorm", "desain arsitektur", "grill ide saya", "rancang fitur baru" |
+| [ui-ux-review](./ui-ux-review/SKILL.md) | Audit antarmuka & kode frontend secara empiris (WCAG 2.2 AA, cognitive laws, Before-After-Why). | "audit UI", "review UX", "cek accessibility", "audit form ini" |
+| [ui-motion](./ui-motion/SKILL.md) | Desain & optimasi animasi hardware-accelerated, micro-interactions, dan token easing. | "bikin animasi", "ui-motion", "perbaiki transisi CSS", "gesture interaction" |
+| [frontend-design](./frontend-design/SKILL.md) | Desain antarmuka craft tinggi, kalibrasi dial (kreativitas/densitas), token warna, dan preview komponen UI. | "desain frontend", "bikin landing page", "rancang UI", "buat komponen React/Tailwind" |
+| [writing-for-agents](./writing-for-agents/SKILL.md) | Penulisan instruksi agent (AGENTS.md, SKILL.md, prompt) dan Phased Implementation Plans bertahap. | "tulis instruksi agent", "bikin skill baru", "buat implementation plan", "tulis AGENTS.md" |
 
 ---
 

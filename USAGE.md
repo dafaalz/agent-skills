@@ -1,6 +1,6 @@
 # Skill usage guide
 
-Run the 36 skills in this repository across the software delivery lifecycle.
+Run the 37 skills in this repository across the software delivery lifecycle.
 
 ## Overview
 
@@ -60,7 +60,7 @@ Resolve domain contracts before you write code. Check how data scales. Prevent a
 
 ### Recommended workflow
 1. Run `$brainstorming` to explore contrasting approaches.
-2. For modules that handle more than 500 items, check how data scales against `skills/brainstorming/references/architecture-scalability.md`. Require server-side pagination.
+2. For modules that handle more than 500 items, check how data scales against `skills/brainstorming/references/architecture-and-domain.md`. Require server-side pagination.
 3. For database evolution, run `$schema-migration` to enforce expand-contract phases, batched backfills, and lock timeouts.
 4. Run `$web-advisor-prompt` when a design decision needs an external review. The skill packages the dilemma into an adversarial prompt for a frontier reasoning model such as Gemini 4 Argon.
 5. Run `$codebase-design` to lock minimal interfaces and inspect database migration files on disk before you create models.
@@ -116,6 +116,7 @@ Audit code and interface quality from multiple specialized engineering angles.
 | Skill | Directory | Primary purpose | Command invocation |
 |---|---|---|---|
 | `ui-ux-review` | `skills/ui-ux-review` | Audit visual hierarchy, accessibility, ergonomics, and cognitive load | `$ui-ux-review` |
+| `council-review` | `skills/council-review` | Orchestrate an adversarial review council of independent specialized reviewers across visual, interaction, and accessibility lenses | `$council-review` |
 | `code-review` | `skills/code-review` | Request structured reviews, evaluate feedback, and verify fixes | `$code-review` |
 | `security-audit` | `skills/security-audit` | Evaluate authentication boundaries, CSRF protection, and injection attack vectors | `$security-audit` |
 
@@ -154,7 +155,7 @@ Audit, test, and harden the skills catalog with empirical evidence and failure r
 | `reflect-to-skill` | `skills/reflect-to-skill` | Distill session failures, regressions, and user corrections into preventive rules | `$reflect-to-skill` |
 
 ### Recommended workflow
-1. Run `$review-a-skill` to audit a skill against the AgentSkills specification and run `python3 skills/review-a-skill/scripts/lint_skill.py`.
+1. Run `$review-a-skill` to audit a skill against the AgentSkills specification and run `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict`.
 2. Run `$skill-testing` to conduct paired benchmarks across multiple scenarios when you refine complex prompt workflows.
 3. Run `$reflect-to-skill` when an agent meets unexpected friction or a user correction. The skill extracts the root cause and grafts a preventive rule into the target skill.
 

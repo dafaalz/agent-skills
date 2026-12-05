@@ -11,18 +11,23 @@ Target environment: macOS Darwin, zsh 5.9, Python 3.14+, BSD userland. Timezone:
 
 ## Commands cheatsheet
 ```bash
-python3 skills/review-a-skill/scripts/lint_skill.py --self-test   # Run linter fixture self-tests
-python3 skills/review-a-skill/scripts/lint_skill.py --all          # Lint all skills in repository
+python3 skills/review-a-skill/scripts/lint_skill.py --self-test    # Run linter fixture self-tests
+python3 skills/review-a-skill/scripts/lint_skill.py --all --strict # Strict lint across all 37 skills
 python3 skills/review-a-skill/scripts/lint_skill.py <skill-name>   # Lint a specific skill
-python3 scripts/verify_skills.py --all                             # Run verification shim
+python3 skills/review-a-skill/scripts/lint_code.py --self-test     # Run UI/motion code linter self-tests
+python3 skills/review-a-skill/scripts/lint_code.py --all           # Lint code contracts across all skills
+python3 scripts/verify_skills.py --all --strict                    # Run verification delegator shim
+python3 -m unittest tests/test_consolidation.py                    # Verify 37-skill registry consolidation
 python3 skills/unslop/tests/test_unslop.py                         # Run unslop unit tests
+python3 skills/verification-before-completion/scripts/run_receipt.py --verify # Verify execution receipt
+python3 -m unittest tests/test_guardrail_behavioral.py             # Local macOS-only guardrail suites
 ```
 
 ## Critical rules (READ FIRST)
 1. Maintain main `SKILL.md` length strictly at most 250 lines (`<= 250`); move extensive documentation into `references/`.
 2. Format frontmatter descriptions with positive triggers (`Use when`), negative exclusions (`Don't use for`), and keep length at most 500 characters.
 3. Keep anti-pattern tables strictly to the 5-column schema (`ID | Title | Pattern description | Why it fails | Concrete fix`) across all rows.
-4. Separate validator script edits from `SKILL.md` edits into decoupled commits to honor the Validator Independence Rule.
+4. Separate Skill content edits (`skills/*/SKILL.md`, `skills/*/references/*.md`) from Validator and test edits (`skills/review-a-skill/scripts/`, `skills/*/tests/`, `tests/`, `scripts/verify_skills.py`, `.github/workflows/validate.yml`, `skills/*/fixtures/*.{test,spec}.{ts,js,cjs,mjs}`, and validator scripts) into decoupled commits to honor the Validator Independence Rule.
 5. Pair every negative prohibition with an explicit positive alternative action.
 6. Verify all changes through live terminal commands before declaring work complete.
 
@@ -37,6 +42,7 @@ python3 skills/unslop/tests/test_unslop.py                         # Run unslop 
 - Format commits following Conventional Commits 1.0.0 (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`).
 - Stage files selectively with `git add <file>`; never use `git commit -a` or `git add .`.
 - Definition of Done:
-  1. `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` exits 0.
-  2. `python3 skills/review-a-skill/scripts/lint_skill.py --all` passes all targets with 0 errors.
-  3. `git diff` contains zero unintended file modifications or staged credentials.
+  1. `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` and `lint_code.py --self-test` exit 0.
+  2. `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict` and `lint_code.py --all` pass all targets with 0 errors and 0 warnings.
+  3. Portable repository test suites pass (`tests/test_consolidation.py`, `skills/unslop/tests`, `skills/writing-for-agents/tests`, `copy-web-design/scripts/test_skill.py`, `verify_motion.py --self-test`, `node --test` suites), plus `tests/test_guardrail_behavioral.py` on local macOS.
+  4. `git diff` contains zero unintended file modifications or staged credentials.
