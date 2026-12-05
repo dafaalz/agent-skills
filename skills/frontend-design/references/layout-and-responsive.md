@@ -1,10 +1,20 @@
-# Layout, grid systems, macrostructures, and responsive adaptation
+# Layout, grid systems, opening format fit, and responsive adaptation
 
-Establish asymmetric grid discipline, macrostructure selection (`assets/macrostructures/`), viewport containment, `floating-nav` cross-fade physics, and mobile adaptation (`24x24px` fine / `48x48px` coarse).
+Establish opening format fit, expressive non-split hero choreography, asymmetric grid discipline, macrostructure selection (`assets/macrostructures/`), viewport containment, navigation separation, and mobile adaptation (`24x24px` fine / `48x48px` coarse).
 
-## 1. Structural axes, macrostructures, and domain trios
+## 1. Opening format fit, hero spatial directions, and macrostructures
 
-Every page should differ cleanly in structural fingerprint (`macrostructure` + `hero` + `nav` + `footer`, stored in a top CSS comment `/* macrostructure: <name> ... */`, switching to consistency when `DESIGN.md` locks an app). Never repeat centered hero + 3-card equal grid + CTA + 4-col footer, and never fall back unprompted to `Specimen` (editorial only). Pick a named blueprint from `assets/macrostructures/`:
+Match the opening viewport strictly to page purpose before selecting a macrostructure:
+- **Skip hero banners when immediacy is the point.** News front pages, blogs, dashboards, analytics consoles, documentation, search or directory indexes, utility tools, and minimalist resumes/CVs open **directly into live content, masthead plus story grid, workspace, or typographic document sheet** with zero `100vh` marketing hero banner. Let bold masthead/title proportion, crisp grid tension, and lead imagery carry the opening viewport.
+- **Abandon the generic `50/50` split hero template.** On hero-led pages (brands, products, storefronts, events, portfolios, long-form stories), reject the two-column `left-aligned H1 + long paragraph + button + underlined link + horizontal rule + 3-4 bottom stat columns` beside a right-hand media box. Let the headline and lead visual command full width, center, or depth of the viewport, bleeding the hero surface, image, or gradient to `y = 0` behind a borderless header bar. Pair `<h1>` (`clamp(3.5rem, 7.5vw, 8rem)`, tight `0.9-1.0` line-height when word count allows) with at most 1 to 2 short lines (`<= 25` words) and one clear primary action (or immediate interactive canvas), with zero bottom KPI/spec strip or divider row.
+- **Four sample non-split hero spatial directions (adapt, combine, or invent freely; never assign mechanically by industry).**
+  1. **Centered monumental headline plus wide interactive stage.** Use a wide centered display `<h1>` spanning `70%-92%` of the viewport (optionally placing a cutout portrait, live visual tile, or animated token inline between words inside `<h1>`), 1 to 2 concise centered lines plus one button, above an `80%-100%` interactive workbench, tactile preview, or full-bleed lower stage visible above the fold.
+  2. **Full-bleed photographic or living-canvas takeover.** Use edge-to-edge (`width: 100%`, `min-height: 100dvh`) photography, portrait, or interactive fluid/shader canvas from `top: 0` behind a borderless header, with centered or horizon-anchored display type and CTA inside a high-contrast clearing (lower third or dead center).
+  3. **Layered depth and foreground occlusion.** Span ultra-wide or monumental display lettering edge-to-edge behind a central cutout subject, sculptural product, or interactive object (`z-index` depth layering), with crisp title and primary action anchored along the lower horizon.
+  4. **Wall-to-wall poster or corner-to-corner choreography.** Stack oversized poster typography across most of the screen over bold chromatic color-blocking, top-edge painterly gradients, graphic shapes bleeding off viewport edges, or diagonal corner-to-corner headline tension across open space.
+- **Sustain visual ambition below the fold.** Carry opening color conviction, surface craft, and bespoke interactivity all the way to the footer, varying pacing across full-bleed stages, interactive tools, asymmetric editorial splits, and focused reading moments instead of dropping into generic three-column card rows after screen one.
+
+Every page should differ cleanly in structural fingerprint (`macrostructure` + `hero` + `nav` + `footer`, stored in a top CSS comment `/* macrostructure: <name> ... */`, switching to consistency when `DESIGN.md` locks an app). Never fall back unprompted to `Specimen` (editorial only). Pick a named blueprint from `assets/macrostructures/`:
 - **Core 10 (default pool for broad briefs).** `01-bento-grid`, `02-long-document`, `03-marquee-hero`, `04-stat-led`, `05-workbench`, `06-conversational-faq`, `07-manifesto`, `08-photographic`, `09-quote-led`, `10-specimen`.
 - **Specialized 11-21.** `11-catalogue`, `12-letter`, `13-index-first`, `14-narrative-workflow`, `15-split-studio`, `16-feature-stack`, `17-type-specimen`, `18-portfolio-grid`, `19-map-diagram`, `20-ecosystem-index`, `21-component-playground`.
 
@@ -17,12 +27,14 @@ Use a 4pt base scale (`--space-3xs: 0.125rem` [2px], `2xs: 0.25rem` [4px], `xs: 
 - **CSS Grid & Subgrid.** Use `grid-template-rows: subgrid;` so sibling cards align across varied headline lengths; declare `minmax(0, 1fr)` (never bare `1fr`) on image tracks (`grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))` or balanced asymmetric `1.2fr 1fr 0.8fr`).
 - **Container queries (`@container`).** Scope portable components via `container-type: inline-size` + `inline-size: 100%; min-inline-size: 0;` (never directly on a `subgrid` parent, and never housing un-portaled fixed popovers).
 - **Concentric radii & page clipping.** Enforce `R_inner = max(0px, calc(outer - padding - border))`. Put `overflow-x: clip;` on both `html` and `body` (never `overflow-x: hidden`, which breaks `position: sticky` and clips focus rings) so intentional edge bleeds never trigger horizontal scrollbars.
-- **Section heads & alignment.** Flatten every eyebrow+heading pair into one vertical column (`54` gate overrides structural parity requests); align heading alignment coherently with content rather than stranding `margin-inline: auto` heads over left-flush grids.
+- **Section heads and alignment.** Start every section directly with `<h1>` or `<h2>` (zero `.eyebrow`/`.kicker` labels, zero `ALL CAPS` kickers, zero `"Location · Batch · Status"` lines above headings, and zero decorative non-interactive chips or badges above headings); align heading alignment coherently with content rather than stranding `margin-inline: auto` heads over left-flush grids.
 - **Extraction discipline.** Before extracting reusable tokens or primitives across an app, confirm patterns repeat `>= 3` times with identical intent, avoid premature abstraction, and delete migrated legacy duplicates.
 
-## 3. Floating nav morph (`N10`) and scroll discipline
+## 3. Navigation hierarchy, borderless hero bleed, and floating nav morph (`N10`)
 
-Render one `<header class="nav"><div class="nav__inner">...</div></header>` where outer `.nav` owns resting full-width styling and `.nav__inner` owns scrolled pill styling:
+Keep desktop navigation on a single compact line, giving the brand title, masthead, or wordmark noticeably stronger visual presence (larger or bolder) than menu links. On hero-led pages, let the hero surface, image, or gradient bleed to `y = 0` behind a borderless header bar; if fixed on scroll, transition to clean surface separation once scrolled so body content never collides behind nav links.
+
+For scroll-morphing headers (`N10`), render one `<header class="nav"><div class="nav__inner">...</div></header>` where outer `.nav` owns resting full-width styling and `.nav__inner` owns scrolled pill styling:
 1. Keep outer total height constant across states (`--banner-height`) so page content never jumps; drop visuals via `transform: translateY(12px)`, never animated `top` or `margin-top`.
 2. Explicitly transition every shared outer visual (`background-color`, `border-block-end-color`, `backdrop-filter: blur(0)`) to neutral when `.is-floating` activates so no blurred strip lingers behind the pill.
 3. Drive all transitioning properties off one curve (`~520ms cubic-bezier(0.16, 1, 0.3, 1)`), toggled once per threshold crossing (`scrollY >= 60-80px`) inside a `{ passive: true }` + `requestAnimationFrame` boolean-flip guard.

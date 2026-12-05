@@ -19,14 +19,14 @@ Purple-to-blue/pink hero washes and `background-clip: text` gradient headlines s
 ### Inter-everywhere on marketing pages
 Defaulting unconfigured `Inter`, `Roboto`, `Open Sans`, or `Poppins` across both display and body removes typographic voice. Pair a distinct display face with a crisp body face per the Tokens & Color manual (adopting `Inter` only when an existing app codebase already standardizes on it).
 
-### The 3-column feature grid and card-in-card nesting
-Three uniform icon-above-heading cards in an equal grid or nested bordered cards flattens composition. Break column widths, mix spans, pull icons inline, or drop card chrome in favor of typographic spacing rhythm.
+### The 3-column feature grid and nested card cages
+Three uniform icon-above-heading cards in an equal grid or bordered cards nested inside cards flatten composition and add noisy boxes. Break column widths, mix spans, pull icons inline, or group content with whitespace, `1px` dividers, or surface tint instead of nested card cages.
 
 ### The side-stripe card
-Thick colored left borders (`4-6px`) across callouts and cards read as dated 2018 templates. Use uniform hairlines, subtle background shifts, or small square headings marks instead.
+Thick colored left borders (`4-6px`) across callouts and cards read as dated 2018 templates. Use uniform hairlines, subtle background shifts, or plain typographic hierarchy instead.
 
-### Full-viewport centered hero and pure black/white flat fills
-Centering every hero item inside `min-h-screen` or using raw `#000000`/`#ffffff` canvases (outside `modern-minimal` paper) flattens contrast. Anchor layout asymmetry, let hero height fit content cleanly at `1280x800`, and tint neutrals toward the anchor hue.
+### The generic `50/50` split hero, unprompted hero banner, and pure flat fills
+Splitting a hero into a half-width left column (`H1 + long paragraph + button + underlined link + divider + 3-4 bottom stat columns`) beside a right-hand media box shrinks headline presence and repeats one template. Similarly, forcing a `100vh` marketing hero onto news, blogs, dashboards, docs, directory indexes, utility tools, or resumes buries real content. Open content/workspace formats directly into live content; when a hero is earned, command full width, center, or depth (monumental `<h1>` plus wide interactive stage, full-bleed takeover, layered depth occlusion, or poster choreography) with `<= 25` words, one primary action, zero bottom KPI strip, and domain-tinted surfaces instead of raw `#000000`/`#ffffff` outside `modern-minimal` paper.
 
 ### Default-attractor sameness and Specimen fall-through
 Repeating one macrostructure (`/* macrostructure: ... */`) across unrelated project pages, or defaulting unprompted builds to the `Specimen` look (left-margin numbers + oversized serif), erodes specificity. Rotate across the 21 macrostructures in `assets/macrostructures/` (inverting to consistency when `DESIGN.md` locks an app system).
@@ -42,19 +42,21 @@ Missing `muted` on autoplay videos fails browser policies and interrupts readers
 
 ## Major (looks AI-generated)
 
-- **Bounce/elastic UI easings.** Avoid `cubic-bezier(0.34, 1.56, 0.64, 1)` on buttons, modals, or tooltips; delegate UI springs to `ui-motion` and keep CSS transitions exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`).
-- **Centered everything and italic display headlines.** Break uniform centering via asymmetric margins, and keep headings strictly upright roman (`font-style: normal`; reserve italics strictly for inline prose). Never flip one word inside a heading to italic.
-- **Eyebrow labels on every section and horizontal tag-left/header-right rows.** Omit eyebrows unless genuine ordinal steps require them (`<= 1-2` max), and always stack eyebrows vertically above headings rather than side-by-side (`54` gate overrides structural parity requests).
+- **Bounce/elastic UI easings and idle bobbing loops.** Avoid `cubic-bezier(0.34, 1.56, 0.64, 1)` on buttons, modals, or tooltips and omit idle bobbing loops; delegate UI springs to `ui-motion` and keep CSS transitions brisk (`140ms-240ms`, smooth ease-out such as `cubic-bezier(0.22, 1, 0.36, 1)` or `cubic-bezier(0.16, 1, 0.3, 1)`, never `ease-in` on entrances).
+- **Generic centered boilerplate and `<br><em>` italic headline splits.** Avoid stacking eyebrow + long paragraph + two buttons + bottom stats in a uniform centered column, keep headings strictly upright roman (`font-style: normal`, whole without `<br><em>` italic splits), and reserve italics strictly for inline prose.
+- **Pre-heading eyebrows, decorative non-interactive chips/badges/tags, and hero spec strips.** Start sections directly with `<h1>` or `<h2>` (zero `.eyebrow`/`.kicker` labels, zero `ALL CAPS` kickers, zero `"Location · Batch · Status"` lines above headings). Omit decorative non-interactive badges, chips, or category tags of any shape (rounded capsule or square/bordered box) above headings, over images, or inside cards, and omit `3-4` column bottom hero stat strips; convey metadata with plain typographic hierarchy and reserve bordered or capsule shapes strictly for interactive controls or genuine semantic status cells inside data tables and API references.
+- **Button walls and paired secondary hero links.** Cap marketing and content sections at one primary CTA button (do not automatically pair every primary button with a second underlined link or ghost button unless the workflow requires two distinct actions). Use non-button selection controls (connected segmented toggles, tabs, radios, switches, `<select>`, or direct canvas interaction) for modes, sizes, filters, or settings instead of clusters of separate bordered buttons.
 - **Dark-mode shadow glow halos and glassmorphism bloat.** Elevate dark panels using lighter surface tokens rather than colored drop-shadow halos; cap glass blur to 1-2 functional overlays.
-- **Hover-only reveals and missing `tabular-nums`.** Expose hover menus/tooltips to keyboard focus and coarse-pointer taps; enforce `font-variant-numeric: tabular-nums` on every price, date, metric, and counter column.
+- **Hover-only reveals, 3rd monospace fonts, and missing `tabular-nums`.** Expose hover menus/tooltips to keyboard focus and coarse-pointer taps; cap pages at 2 font families and apply `font-variant-numeric: tabular-nums` on the body font for prices, timers, dates, metrics, and counters instead of adding a 3rd monospace font (reserve monospace strictly for code, docs, or terminal tools).
+- **Body size sprawl and tiny above-the-fold text.** Cap body typography at 3 distinct font sizes (4 only for explicitly requested dense dashboards/tables; hero `<h1>` and navbar wordmark exempt), keep all body paragraphs and bullet/numbered lists at one uniform scale (no oversized `.lead` split above smaller paragraphs or caption-shrunk lists), use sentence case for UI labels and table headers, and never place `< 13px` (`0.8125rem`) text above the fold.
 - **Universal scroll fade-ups and mismatched icon sets.** Keep one authored entrance moment per view (`impeccable-delta` #5) and use a single SVG icon library (`Lucide`, `Phosphor`, `Heroicons`, `Radix`, or `Solar`) with zero emoji icons (`✨`, `🚀`, `🎯`) in UI cards.
-- **AI-illustration blobs and low-poly clay dioramas.** Reject corporate noodle characters and pastel clay dioramas; use real screenshots, Tier A/B geometric SVG art, or restrained post-processed assets.
-- **Invented metrics (`AS-03` / `C-5`).** Never fabricate percentages, logos, or testimonials; use honest `—` / `[LOGO]` / `[REAL DATA]` slots or rebuild without proof bars.
+- **AI-illustration blobs and low-poly clay dioramas.** Reject corporate noodle characters and pastel clay dioramas; use project-relative generated visuals (one unique visual per item), real screenshots, or bespoke inline SVG/CSS/Canvas art, never guessing external image URLs.
+- **Invented metrics (`AS-03` / `C-5`) and spec-led headings.** Never fabricate percentages, logos, or testimonials; use honest `[LOGO]` / `[REAL DATA]` slots or rebuild without proof bars. Lead `<h1>` through `<h3>` with user benefits (`"Lightweight shell"`) rather than raw specs (`"2.6 kg Cabin Mass"`).
 - **Re-drawn UI chrome.** Never hand-code fake macOS traffic dots, URL bars, or smartphone frames around content; embed clean `<figure>` captures or bare typographic frames.
 - **Mid-render token improvisation.** Never inject raw `#hex`, `oklch(...)`, or ad-hoc `font-family` outside declared root tokens.
 - **Two-line clickable text.** Never let buttons, nav links, tabs, or CTAs wrap across lines (`white-space: nowrap`, shorter labels, or drawer collapse).
 - **Lottie shortcuts and still WebGL heroes.** Replace boilerplate Lottie spinners/checkmarks with lightweight CSS/SVG, and keep Three.js strictly for interactive manipulable experiences (see the Creative Motion & WebGL manual).
-- **01/06 section counters and bounce scroll cues.** Delete decorative section numbering and scrolling mouse icons; let content peeking across the fold invite scroll naturally.
+- **Decorative numbering and fake telemetry.** Delete `01`, `02`, `[ 01 / 04 ]`, and Roman numeral heading prefixes unless steps are a genuine sequence; omit synthetic `"LIVE"` dots, `"SCROLL"` cues, bounce scroll mice, and rotated edge text.
 - **Multi-dimensional convergence.** Diverge from prior un-locked views on `>= 4` of 6 dimensions (macrostructure, nav, hero device, rhythm, closing footer, signature move).
 
 ## Microinteraction tells
@@ -64,7 +66,7 @@ Missing `muted` on autoplay videos fails browser policies and interrupts readers
 
 ## Minor and precision layout defects
 
-- **Typographic craft & naming.** Replace straight quotes, `--`, and `...` in rendered copy with proper curly quotes, `—` (`U+2014`), and `…` (`U+2026`); use realistic audience names instead of "Jane Doe", "Acme", or "Nexus"; use the 6-level named z-index scale instead of `z-index: 9999`; vary section vertical padding; avoid `width: 100vw` (scrollbar clipping).
+- **Copy hygiene and naming.** Keep generated HTML and JS copy free of em-dashes or spaced en-dashes (use commas, periods, or parentheses while preserving user-supplied text verbatim), avoid philosophical manifestos, stacked adjectives, and fourth-wall design comments, use realistic audience names instead of "Jane Doe", "Acme", or "Nexus", use the 6-level named z-index scale instead of `z-index: 9999`, vary section vertical padding, and avoid `width: 100vw` (scrollbar clipping).
 
 <!-- rule-id: FED-AP-TRIGGER-CLEARANCE -->
 ### Displaced indicator icon and detached overlay action in flex triggers

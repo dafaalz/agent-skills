@@ -67,48 +67,52 @@ mkdir -p "$FED_RUN_DIR/media"
 Inspect `package.json`, Tailwind or CSS config, `DESIGN.md`, and `ROUTE_MANIFEST.md` before writing markup:
 
 1. Inventory installed UI and icon packages so zero uninstalled imports enter code.
-2. Calibrate the 5-line direction matrix (`Product`, `Character`, `World`, `Moments`, `Signature`) and 4 dials (`R-37`), overriding Variance to 2 for uniform grids.
-3. Draft a compact spatial ASCII wireframe and record dials, dependencies, and wireframe in `$FED_RUN_DIR/direction-brief.md`.
+2. Honor explicit look, mood, era, or restraint requests wholeheartedly; when open, derive palette, contrast, and rhythm from the subject's real materials, environment, and audience. Classify opening format fit so news, blogs, dashboards, analytics consoles, docs, indexes, utility tools, and resumes open directly into live content with zero marketing hero banner.
+3. Calibrate the 5-line direction matrix (`Product`, `Character`, `World`, `Moments`, `Signature`) and 4 dials (`R-37`), overriding Variance to 2 for uniform grids.
+4. Draft a compact spatial ASCII wireframe and record dials, opening format, dependencies, and wireframe in `$FED_RUN_DIR/direction-brief.md`.
 
-Completion criterion. `$FED_RUN_DIR/direction-brief.md` exists on disk with verified `package.json` dependencies, calibrated dial values, and a spatial ASCII wireframe.
+Completion criterion. `$FED_RUN_DIR/direction-brief.md` exists on disk with verified `package.json` dependencies, opening format classification, calibrated dial values, and a spatial ASCII wireframe.
 
 ### Step 2. Token locking and typography setup
 
 Declare structured tokens before styling components:
 
-1. Load a preset from `assets/themes/` or build an OKLCH scale per `references/tokens-and-color.md` using Zinc or Slate neutrals (never `#000000`) and at most one accent below 80% saturation.
-2. Lock display, body, and monospace families with upright roman headings, `text-balance`, `text-pretty`, and `tabular-nums` on all numeric data.
-3. Enforce `@layer ds-base, ds-preset, ds-utilities;` with `--agentfx-sem-*` namespaced tokens; never emit `--color-*: initial`. Import skill CSS before host Tailwind or wrap host CSS in an explicit `@layer`.
-4. If touching `DESIGN.md` or root tokens, persist explicit user approval to `$FED_RUN_DIR/token-approval.md` before writing.
+1. Respect established host framework tokens on brownfield codebases; on greenfield builds load a preset from `assets/themes/` or define an OKLCH palette per `references/tokens-and-color.md` across a wide spectrum (chromatic color-blocking, deep roast/forest/ink/marine darks, cool architectural stone or silver, sunlit pastels, crisp gallery light, or Zinc/Slate app neutrals; never `#000000`, never default warm beige/terracotta or dark-slate/neon-purple unless requested) with `>= 4.5:1` WCAG AA muted text and one deliberate accent below 80% saturation.
+2. Cap project typography at 2 font families (1 versatile sans across weights or a purposeful 2-font pairing via `<link rel="preconnect">`, `@font-face`, or `next/font`). Lock at most 3 body font sizes (`--text-heading`, `--text-body`, `--text-sm`, allowing a 4th compact step only for explicitly requested dense dashboards or multi-column tables); keep hero display `<h1>` and navbar brand wordmark exempt while banning `< 13px` (`0.8125rem`) text above the fold.
+3. Keep upright roman headings, consistent body size across all paragraphs and lists, sentence-case UI labels and table headers, `text-balance`, `text-pretty`, and `tabular-nums` on the body font for prices, timers, and counts instead of a 3rd monospace font (reserve monospace strictly for code, documentation, or terminal tools).
+4. Enforce `@layer ds-base, ds-preset, ds-utilities;` with `--agentfx-sem-*` namespaced tokens; never emit `--color-*: initial`. Import skill CSS before host Tailwind or wrap host CSS in an explicit `@layer`.
+5. If touching `DESIGN.md` or root tokens, persist explicit user approval to `$FED_RUN_DIR/token-approval.md` before writing.
 
-Completion criterion. Token definitions exist in the target stylesheet using `--agentfx-sem-*` and `@layer ds-base, ds-preset, ds-utilities;`, and `$FED_RUN_DIR/token-approval.md` exists whenever global tokens changed.
+Completion criterion. Token definitions exist in the target stylesheet using `--agentfx-sem-*`, `@layer ds-base, ds-preset, ds-utilities;`, at most 2 font families, and at most 3 body font-size steps (4 only for requested dense tables/dashboards), and `$FED_RUN_DIR/token-approval.md` exists whenever global tokens changed.
 
 ### Step 3. Layout synthesis and component assembly
 
 Build semantic, responsive components honoring all contracts:
 
-1. Construct multi-column layouts with CSS Grid, `grid-rows-subgrid` card alignment, `min-h-[100dvh]` or `min-h-svh`, `@container` modularity, and concentric radii `max(0px, calc(outer - padding - border))`.
-2. Wire all 8 states (default, hover, focus-visible, active, disabled, loading skeletons, inline `onBlur`/`onInput` validation error, success/empty) per `references/states-and-resilience.md`.
-3. Enforce `24x24px` (`size-6`) fine-pointer minimums, `48x48px` coarse-pointer targets (`@media (pointer: coarse)` with `>= 8px` gap and `>= 24px` center-to-edge clearance), and forced-colors-safe `2px solid` `:focus-visible` outlines (`outline-transparent` fallback if pairing rings).
-4. Keep transitions restricted to `transform` and `opacity` with reduced-motion fallbacks; delegate spring physics and choreography to `ui-motion`. In Audit and restyle mode, run 9-pass redlines strictly behind `references/component-contract-firewall.md`.
+1. Keep desktop navigation on a single compact line with a brand wordmark noticeably stronger than menu links. On hero-led pages, bleed the hero surface, image, or gradient to `y = 0` behind a borderless header bar, add clean surface separation once scrolled if fixed, abandon the generic 50/50 split hero template, pair bold non-split hero composition with at most 1 to 2 short supporting lines (`<= 25` words) and one primary CTA, and omit any bottom hero KPI/spec strip.
+2. Construct multi-column layouts with CSS Grid, `grid-rows-subgrid` card alignment, `min-h-[100dvh]` or `min-h-svh`, `@container` modularity, and concentric radii `max(0px, calc(outer - padding - border))`. Start sections directly with `<h1>` or `<h2>` (zero pre-heading eyebrows or decorative non-interactive chips/badges/tags), cap marketing and content sections at one primary CTA button, use non-button selection controls (segmented toggles, tabs, radios, switches, `<select>`, direct canvas) for mode/filter/size choices, and sustain opening visual craft all the way to the footer.
+3. Wire all 8 states (default, hover, focus-visible, active, disabled, loading skeletons, inline `onBlur`/`onInput` validation error, success/empty) per `references/states-and-resilience.md`.
+4. Enforce `24x24px` (`size-6`) fine-pointer minimums, `48x48px` coarse-pointer targets (`@media (pointer: coarse)` with `>= 8px` gap and `>= 24px` center-to-edge clearance), and forced-colors-safe `2px solid` `:focus-visible` outlines (`outline-transparent` fallback if pairing rings).
+5. Keep interactive transitions brisk (`140ms` to `240ms`, ease-out such as `cubic-bezier(0.22, 1, 0.36, 1)`, never `ease-in` on entrances or `transition: all`) restricted to `transform`, `opacity`, and `clip-path` with `@media (prefers-reduced-motion: reduce)` fallbacks; keep scrolling native on utility tools, news feeds, recipes, data views, and sidebars, and delegate spring physics or choreography to `ui-motion`. In Audit and restyle mode, run 9-pass redlines strictly behind `references/component-contract-firewall.md`.
 
-Completion criterion. Target component files compile cleanly with responsive grids, complete interactive state markup, `2px solid` focus outlines, and zero modified props, hooks, or event handlers outside target markup and styles.
+Completion criterion. Target component files compile cleanly with responsive grids, single-line nav, complete interactive state markup, `2px solid` focus outlines, explicit transition properties, and zero modified props, hooks, or event handlers outside target markup and styles.
 
 ### Step 4. Verification and delivery gate
 
-Validate output mechanically before completing the turn:
+Validate output mechanically and visually before completing the turn:
 
-1. Check mobile reflow at `320px`, `375px`, `414px`, and `768px` (sticky chrome `<= 20svh`), CLS explicit dimensions, LCP single hero preload, and zero fake metrics or unicode UI emojis.
-2. Run `references/workflow-and-redline.md` slop checks (`impeccable-delta` checks 1 to 8) and record click-through verification (`R-35`) to `$FED_RUN_DIR/verification-log.json` for controls in `ROUTE_MANIFEST.md`.
-3. In Audit and restyle mode, write `$FED_RUN_DIR/audit-report.md` and keep optional Playwright or `ffmpeg` captures strictly inside `$FED_RUN_DIR/media/` (`R-40`).
+1. Check opening format fit, 2-family and 3-size body typography discipline, zero pre-heading eyebrows or decorative badges/tags, benefit-led headlines without `<br><em>` splits, zero em-dashes or spaced en-dashes in generated HTML/JS copy (preserving user-supplied text verbatim), mobile reflow at `320px`, `375px`, `390x844`, `414px`, and `768px` (sticky chrome `<= 20svh`), CLS explicit dimensions, and LCP single hero preload.
+2. When browser or screenshot tools are available, serve over a local dev or HTTP server so web fonts and assets load, capture desktop opening viewport, scrolled below-the-fold sections at true desktop viewport height, and `390x844` mobile views into `$FED_RUN_DIR/media/`, inspect the screenshots directly (single-line nav, scrolled header separation, zero text/visual collisions, sustained 3-size body hierarchy to footer, zero horizontal overflow or clipped display words), and apply fixes in one focused pass.
+3. Run `references/workflow-and-redline.md` slop checks (`impeccable-delta` checks 1 to 8) and record click-through verification (`R-35`) to `$FED_RUN_DIR/verification-log.json` for controls in `ROUTE_MANIFEST.md`.
+4. In Audit and restyle mode, write `$FED_RUN_DIR/audit-report.md` and keep optional Playwright or `ffmpeg` captures strictly inside `$FED_RUN_DIR/media/` (`R-40`).
 
-Completion criterion. `$FED_RUN_DIR/verification-log.json` (and `$FED_RUN_DIR/audit-report.md` in Audit and restyle mode) exists on disk, and `python3 "${RAS_SKILL_DIR:-skills/review-a-skill}/scripts/lint_code.py" "$FED_TARGET_DIR"` exits with status `0`.
+Completion criterion. `$FED_RUN_DIR/verification-log.json` (and `$FED_RUN_DIR/audit-report.md` in Audit and restyle mode, plus viewport captures in `$FED_RUN_DIR/media/` when browser tools are available) exists on disk, and `python3 "${RAS_SKILL_DIR:-skills/review-a-skill}/scripts/lint_code.py" "$FED_TARGET_DIR"` exits with status `0`.
 
 ## Core disciplines
 
-- **Typography.** Pair high-character sans (Geist, Satoshi, Outfit, Cabinet Grotesk) with mono accents (Geist Mono, JetBrains Mono); avoid unconfigured Inter on greenfield marketing layouts (adopting existing Inter only when configured as the codebase brand font), generic dashboard serifs, single-word headline highlights, and all-caps content labels (allow uppercase `<= 11px` only on table headers, telemetry badges, and `kbd` hints).
-- **Color and elevation.** Anchor to Zinc or Slate, use stepped OKLCH lightness and `color-mix` in `oklch` (`5%` to `15%` accent) for surface states, and avoid stacked white opacity overlays, neon glow shadows, or formulaic cream-and-terracotta templates.
-- **Honest assets and chrome.** Use Lucide, Phosphor, Radix, or Solar SVGs instead of unicode emojis; omit fake metrics, partner logo walls without proof, `01 / 06` corner counters, animated scroll mice, faux browser chrome, middle-dot metadata bars, and automatic `→` button glyphs.
+- **Typography.** Cap projects at 2 font families (1 versatile sans or intentional 2-font pairing; avoid defaulting every creative brief to display serif plus generic sans or adding a 3rd monospace font for prices/timers/counts; use `tabular-nums` on body font unless building code, docs, or terminal tools). Lock at most 3 body font sizes (4 only for requested dense tables/dashboards; hero `<h1>` and navbar brand wordmark exempt), keep all body paragraphs and lists at one scale, enforce `>= 13px` (`0.8125rem`) above the fold, use sentence case for UI labels and table headers, cap body measure at `<= 65ch`, and tighten display tracking (`-0.02em` to `-0.05em`).
+- **Color and elevation.** Derive palettes from the subject's materials and environment across a wide spectrum (chromatic color-blocking, deep roast/forest/ink/marine darks, architectural stone/silver, sunlit pastels, crisp gallery light, or Zinc/Slate app neutrals), step OKLCH lightness with `color-mix` in `oklch` (`5%` to `15%` accent), reserve extra status colors for real semantic state, and reject stacked white opacity overlays, dark-slate neon purple glow, or formulaic beige-and-terracotta templates unless requested.
+- **Honest assets, copy, and chrome.** Skip decorative photos in dense workspaces; generate project-relative custom visuals (one unique visual per item, matching container aspect ratios) or craft bespoke inline SVGs/CSS/Canvas/user assets, never guessing external image URLs or hardcoding local paths. Use one SVG icon library instead of unicode emojis; start sections directly with `<h1>`/`<h2>` (zero eyebrows, decorative non-interactive chips/badges/tags of any shape, `01`/`02`/Roman prefixes, fake `"LIVE"`/`"SCROLL"` cues, rotated edge text, or hero bottom spec strips); lead headings with user benefits instead of raw specs, keep headlines whole without `<br><em>` splits, and omit em-dashes or spaced en-dashes from generated HTML/JS copy.
 - **Web vitals.** Declare explicit `width`/`height` or `aspect-*` (CLS), keep handlers lightweight with passive listeners (INP), preload one hero visual with `fetchpriority="high"` and lazy-load below-the-fold media (LCP), and isolate heavy visualization libraries behind dynamic `import()`.
 
 ## Anti-patterns
@@ -123,8 +127,10 @@ Completion criterion. `$FED_RUN_DIR/verification-log.json` (and `$FED_RUN_DIR/au
 | FED-6 | Low-contrast highlight text | Leaves secondary item text on static `text-muted-foreground` during focus | Fails WCAG 1.4.3 contrast on highlighted rows (`FED-CM-TARGET-HIGHLIGHT`) | Pair `group/item` accent fill with `group-focus/item:text-accent-foreground` |
 | FED-7 | Unverified package imports | Imports icon or UI libraries absent from `package.json` | Breaks production builds immediately | Verify every package against `package.json` in Step 1 |
 | FED-8 | Shadow-only focus ring | Uses `focus-visible:outline-none` relying only on `box-shadow` rings | Focus disappears completely in Windows High Contrast Mode | Keep forced-colors-safe `2px solid` outline (`outline-transparent` fallback when pairing rings) |
-| FED-9 | Synthetic AI chrome | Adds `01 / 06` counters, faux browser frames, unicode emojis, or fake metrics | Signals generic AI template slop and breaks `C-5` | Use real domain artifacts, SVG icons, and verified data or explicit placeholders |
+| FED-9 | Synthetic AI chrome | Adds eyebrows, decorative chips/badges, `01`/`02`/Roman counters, fake `"LIVE"`/`"SCROLL"` cues, rotated edge text, or hero bottom spec strips | Signals generic AI template slop and clutters hierarchy (`C-5`) | Start sections directly with `<h1>`/`<h2>`, use plain typographic metadata, and keep real domain artifacts |
 | FED-10 | Unlabeled generic fallback | Defaults silently to generic styling when `DESIGN.md` is missing | Violates `AS-05` and `R-37` intentionality | Emit labeled `[INFERRED]` direction contract with restrained defaults |
+| FED-11 | Hero format mismatch | Forces a `100vh` marketing hero onto content/workspace formats or ships a 50/50 split hero with bottom KPI bar | Buries live content or traps `<h1>` inside a repetitive half-width template | Open content/workspace views directly into live content; use bold non-split hero compositions (`<= 25` words) when earned |
+| FED-12 | Type and control sprawl | Exceeds 2 font families, exceeds 3 body font sizes, puts `< 13px` text above the fold, or builds button walls and nested card cages | Fractures visual hierarchy and turns mode selection into cluttered borders | Cap at 2 fonts and 3 body sizes (`tabular-nums`), use one primary CTA per section, and use segmented/radio/tab/select controls |
 
 ## Boundary isolation
 
@@ -134,10 +140,10 @@ Apply styling exclusively to target component markup, CSS, and design tokens. Ne
 
 | Check | Passing condition |
 | --- | --- |
-| Direction and wireframe | `$FED_RUN_DIR/direction-brief.md` records verified packages, dials (`R-37`), and ASCII wireframe |
-| Tokens and layers | `--agentfx-sem-*`, `@layer ds-base, ds-preset, ds-utilities;`, zero `#000000`, zero `--color-*: initial` |
-| Layout and radii | CSS Grid, `grid-rows-subgrid`, `min-h-[100dvh]`/`min-h-svh`, `@container`, concentric radii |
-| Accessibility and targets | `24x24px` fine / `48x48px` coarse targets, `2px solid` focus outlines, `FED-CM-TARGET-HIGHLIGHT` |
-| States and vitals | All 8 states wired, `tabular-nums`, explicit asset dimensions (CLS), lazy below-fold media |
-| Authentic copy and assets | Zero fabricated metrics (`AS-03`), zero unicode UI emojis, zero faux chrome or `01 / 06` counters |
-| Firewall and artifacts | Zero prop/hook mutations (`R-39`); `verification-log.json` (`R-35`) written; `lint_code.py` exits `0` |
+| Opening format and hero | Content/workspace formats open directly into live content; hero-led pages bleed to `y = 0` with non-split composition, `<= 25` words, one CTA, and zero bottom KPI strip |
+| Direction and tokens | `$FED_RUN_DIR/direction-brief.md` records packages, dials (`R-37`), and wireframe; `--agentfx-sem-*`, `@layer`, zero `#000000`, zero `--color-*: initial` |
+| Typography discipline | At most 2 font families (`tabular-nums` over 3rd mono), at most 3 body sizes (4 only for dense tables/dashboards), uniform body/list scale, sentence-case labels/headers, zero `< 13px` above fold |
+| Layout, clutter, and chrome | Single-line nav with strong wordmark, CSS Grid/Subgrid, concentric radii, zero eyebrows, zero decorative chips/badges/tags, zero `01`/Roman prefixes or fake telemetry, one CTA per section, non-button selection controls, zero card-in-card nesting |
+| Accessibility and states | `24x24px` fine / `48x48px` coarse targets, `2px solid` focus outlines, `FED-CM-TARGET-HIGHLIGHT`, all 8 states wired, explicit asset dimensions and project-relative or bespoke visuals |
+| Copy and motion hygiene | Benefit-led headings without `<br><em>` splits, zero em-dashes or spaced en-dashes in generated HTML/JS, explicit transition properties (`140ms` to `240ms` ease-out), `prefers-reduced-motion` honored |
+| Visual critique and gates | Desktop opening, scrolled below-the-fold, and `390x844` mobile screenshots inspected (when browser tools exist); `verification-log.json` written; `lint_code.py` exits `0` |
