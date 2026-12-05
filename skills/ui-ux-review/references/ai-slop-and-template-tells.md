@@ -53,15 +53,17 @@ Review target screens against these nine domains. Every detected item constitute
 
 ### 2. Typography
 - **Overweighted headings.** Display headings set at font weights 800 or 900.
-  *Remedy:* Weights 400 to 500, relying on scale and line height for visual hierarchy.
-- **All-caps tracked labels.** General UI labels set in uppercase with wide letter spacing (`TRACKING-WIDEST`).
-  *Remedy:* Standard sentence case with normal tracking. Restrict uppercase tracking strictly to tabular headers and micro-badges under 11px.
+  *Remedy:* Weights 400 to 500 on Operate views, relying on scale and line height for visual hierarchy.
+- **All-caps tracked labels.** General UI labels or table headers set in uppercase with wide letter spacing (`TRACKING-WIDEST`).
+  *Remedy:* Standard sentence case with normal tracking for UI labels and table headers; avoid tracked-out `ALL CAPS` micro-labels.
 - **Negative letter spacing on small text.** Display tracking applied to body or caption text under 16px.
-  *Remedy:* Zero or slightly positive letter spacing (+0.01em) to preserve character legibility.
+  *Remedy:* Zero or slightly positive letter spacing (+0.01em) on small text; keep `-0.02em` to `-0.05em` strictly on display headings.
 - **Inconsistent numeric formats.** Displaying `$48,210` alongside `$124,860.40` in sibling cards.
   *Remedy:* Uniform precision and mandatory `font-variant-numeric: tabular-nums`.
-- **Default terminal monospace aesthetic.** Large monospace headings applied as default typography without brand character justification.
-  *Remedy:* Reserve monospace strictly for code blocks, terminal output, telemetry numbers, and micro-badges.
+- **Unnecessary 3rd monospace font.** Adding a third monospace family for prices, timers, or counts outside code or terminal tools.
+  *Remedy:* Cap pages at 2 font families and apply `font-variant-numeric: tabular-nums` on the body font; reserve monospace strictly for code, documentation, or terminal tools.
+- **Body size sprawl and tiny above-the-fold text.** Inventing 4+ body font sizes (intermediate `20px-24px` steps), splitting consecutive prose into an oversized `.lead` paragraph above smaller text, shrinking body lists to caption size, or placing `< 13px` (`0.8125rem`) text above the fold.
+  *Remedy:* Lock at most 3 body font sizes below the hero (4 only for explicitly requested dense dashboards or multi-column tables; hero `<h1>` and navbar brand wordmark exempt), keep all body paragraphs and lists at one uniform body scale, and keep all above-the-fold text `>= 13px` (`0.8125rem`).
 
 ### 3. Icons and Badges
 - **Emoji iconography.** Unicode emojis used as navigation icons, card titles, or status markers (🚀, 🔥, 💡, 💰, ⚠️).
@@ -70,10 +72,10 @@ Review target screens against these nine domains. Every detected item constitute
   *Remedy:* Clean tabular numeral paired with quiet muted label text.
 - **AI sparkle decoration.** Mandatory sparkle icons (`✨`), stars, or magic wands affixed to every automated or intelligent feature.
   *Remedy:* Describe concrete capability with direct outcome verbs; omit decorative sparkles.
-- **Badge proliferation.** Indiscriminate tagging of elements with `PRO`, `New ✨`, or `Beta 🚀`.
-  *Remedy:* Restrict to functionally required status badges rendered in quiet, non-glowing text.
-- **Eyebrow badge above H1.** Pill badge parked directly above the primary display heading repeating category text already present in the title.
-  *Remedy:* Remove redundant eyebrow badge; integrate context into headline or breadcrumb.
+- **Decorative non-interactive chips, badges, and category tags.** Attaching non-interactive badges, chips, or category tags of any shape (rounded capsule or square/bordered box) above headings, over images, or inside cards (`PRO`, `New ✨`, `Beta 🚀`).
+  *Remedy:* Convey card and section metadata via plain typographic hierarchy; reserve bordered or capsule shapes strictly for interactive controls or genuine semantic status cells inside data tables and API references.
+- **Pre-heading eyebrows, decorative numbering, and fake telemetry.** Perching `.eyebrow`/`.kicker` labels, `ALL CAPS` kickers, `"Location · Batch · Status"` lines, decorative `01`/`02`/Roman prefixes, synthetic `"LIVE"` dots, `"SCROLL"` cues, or rotated edge text around headings.
+  *Remedy:* Start sections directly with `<h1>` or `<h2>` and omit decorative ordinal markers or synthetic telemetry.
 - **Decorative button arrows.** Automatically appending `→` or `↗` to every button regardless of action type.
   *Remedy:* Reserve arrows strictly for external links or multi-step forward progression.
 
@@ -96,8 +98,12 @@ Review target screens against these nine domains. Every detected item constitute
   *Remedy:* Compact, direct hint text (`Search transactions`).
 - **Generic default CTAs.** Defaulting to "Get Started", "Learn More", "Try Now", or "Discover".
   *Remedy:* Specific contextual outcome verbs matching the exact next user action ("Start 14-day trial", "Download CLI", "View live schema").
+- **Spec-led headings, split italic headlines, and generated em-dashes.** Writing raw spec headings (`"256 GB RAM Tier"`), splitting headlines with `<br><em>`, or inserting em-dashes or spaced en-dashes in generated UI copy.
+  *Remedy:* Lead `<h1>` through `<h3>` with user benefits (`"Instant local reasoning"`), keep headlines whole and upright, and use commas, periods, or parentheses in generated copy while preserving user-supplied text verbatim.
 
 ### 6. Components and Data Visualization
+- **Button walls and nested card cages.** Using clusters of separate bordered buttons for mode/size/filter choices or nesting bordered cards inside cards.
+  *Remedy:* Use non-button selection controls (connected segmented toggles, tabs, radios, switches, `<select>`, or direct canvas interaction) for mode/filter/size selection, and group content with whitespace, `1px` dividers, or surface tint.
 - **Stat card bloat.** Adding decorative sparklines, mini-bars, or tallies to every statistical callout.
   *Remedy:* Restrict stat cards to clean label, large tabular figure, and anchored comparative delta.
 - **Rainbow chart series.** Multi-colored bars or series where color carries zero semantic distinction.
@@ -114,12 +120,12 @@ Review target screens against these nine domains. Every detected item constitute
   *Remedy:* Tailor footer strictly to actual site architecture, legal requirements, and real contact links.
 
 ### 7. Landing and Hero Scaffolds
-- **Centered monolithic stack.** Centering eyebrow, display heading, paragraph, two buttons, and device mockup along a single vertical axis.
-  *Remedy:* Asymmetric two-column split or edge-to-edge product scene with dedicated calm copy space.
+- **Unprompted hero banner or generic `50/50` split hero.** Pushing news, blogs, dashboards, docs, directory indexes, utility tools, or resumes behind a `100vh` marketing hero banner, or shipping a `50/50` split hero (`left H1 + long paragraph + 2 buttons + divider + 3-4 bottom stat columns` beside right media box) or eyebrow-laden boilerplate stack.
+  *Remedy:* Open content/workspace formats directly into live content; when a hero is earned, bleed a bold non-split composition to `y = 0` behind a borderless header with `<= 25` words, one primary CTA, and zero bottom KPI/spec strip.
 - **Unverified social proof.** Fake metric banners (`Trusted by 10,000+ teams`) or avatar clusters without authentic customer data.
   *Remedy:* Remove entirely or cite verifiable case studies with real logos.
-- **Stacked secondary CTA buttons.** Displaying three or four competing action buttons in the hero viewport.
-  *Remedy:* Exactly one primary action button paired with at most one quiet secondary link.
+- **Stacked secondary CTA buttons.** Automatically pairing every primary CTA with a second ghost button or underlined link, or displaying three to four competing buttons.
+  *Remedy:* Cap marketing and content sections at one primary CTA button unless the workflow genuinely requires two distinct actions.
 - **Fake terminal window.** Decorative terminal mockup displaying fabricated command output as the primary hero visual.
   *Remedy:* Provide live, executable code snippets or real interactive sandboxes.
 - **Uniform section rhythm.** Every page section repeating the identical centered headline plus 3-card grid pattern, or only varying by alternating background fill.

@@ -8,7 +8,8 @@ Read the entire user path rather than isolated strings. Flag these defects:
 - **Ambiguous nouns and verbs.** Actions or labels whose outcome is hidden behind vague words.
 - **Internal jargon.** System plumbing terminology (`Webhook payload`, `Primary key`, socket codes) exposed to end users.
 - **Missing consequences or recovery.** Confirmations or failures without impact scope, timing, or next steps.
-- **Redundant headers and intros.** Supporting text that merely repeats the heading instead of adding decision context.
+- **Redundant headers and intros.** Supporting text that merely repeats the heading instead of adding decision context, or philosophical manifestos, stacked adjectives before every noun, and fourth-wall design comments.
+- **Spec-led headings and fragmented typography.** Headings (`<h1>` to `<h3>`) leading with raw numbers or specs (`"256 GB RAM Tier"`) instead of user benefits (`"Instant local reasoning"`), `<br><em>` italic headline splits, or em-dashes and spaced en-dashes inside generated HTML/JS copy (preserve user-supplied text verbatim).
 - **Broken wrapping and translation fit.** Copy that clips at 320px or under 200% zoom, or splits sentences across fragile UI concatenations.
 - **Mismatched emotional tone.** Jokes on payment failures, deletions, access loss, or security blocks.
 
