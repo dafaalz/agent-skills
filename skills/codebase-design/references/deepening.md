@@ -1,6 +1,6 @@
 # Deepening
 
-Deepen shallow modules into cohesive units with high leverage while managing dependency boundaries across seams.
+Deepen shallow modules into cohesive units with high interface payoff while managing dependency boundaries across seams.
 
 ## Dependency categories
 
