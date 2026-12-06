@@ -80,6 +80,15 @@ export const switchThumbVariants = cva(
 );
 ```
 
+### 3.2. Tactile toggle buttons and multi-select chips
+
+Do not leave standalone toggle buttons (`aria-pressed`) or independent multi-select toggle group chips as flat color-only swaps. Pair press feedback with compositor-safe tactile physics:
+
+1. **Press compression and spring rebound.** Never over-shrink toggle buttons below `scale(0.95)`; compress to `scale(0.97)` on `:active:not(:disabled)` within `75ms` to `80ms` (`--ease-out`) and release over `160ms` (`--ease-out`) or `240ms` to `280ms` (`--spring-snappy`, low bounce).
+2. **Interior icon micro-scale.** Give child SVG icons a subtle active latch (`scale-[1.08]` to `scale-[1.12]` on `data-[state=on]`, `scale-[0.9]` on press) so state transitions feel physical without shifting button geometry.
+3. **Single-select track stillness (`UIM-INV-11`).** Inside a single-select toggle group backed by a sliding pill indicator, keep the outer button shell stationary (`enabled:active:scale-100`) so pill alignment stays pixel-locked, confining press feedback to interior icons and the sliding pill.
+4. **Reduced-motion fallback (`UIM-INV-02`).** Neutralize all transform and icon scale motion under `prefers-reduced-motion: reduce` while preserving a crisp active border or inset ring (`motion-reduce:data-[state=on]:ring-1 motion-reduce:data-[state=on]:ring-inset`).
+
 ## 4. Pointer ergonomics, hover gating, and haptics
 
 - **Hover isolation.** Wrap all `:hover` transforms in `@media (hover: hover) and (pointer: fine)` to prevent stuck hover states on touch taps.

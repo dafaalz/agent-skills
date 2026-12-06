@@ -109,13 +109,14 @@ export function buildReciprocalFlipFrames(first: DOMRect, last: DOMRect, samples
 }
 ```
 
-## 4. Dynamic sliding pill tab indicators
+## 4. Dynamic sliding pill indicators (tabs and single-select toggle groups)
 
-Implement sliding pill or underline indicators on a stationary `relative` tablist container using `MutationObserver` (for headless `data-state="active"` updates) and `ResizeObserver` with three production guards:
+Implement sliding pill or underline indicators on a stationary `relative` tablist or single-select toggle group container using `MutationObserver` (for headless `data-state="active"` or `data-state="on"` updates) and `ResizeObserver` with four production guards:
 
-1. **Zero-ms initial paint (`UIM-INV-05`).** Track first measurement with a `hasMeasuredRef` so the first paint snaps instantly (`transition-none`) and only subsequent tab changes animate (`duration-200 ease-[var(--ease-out)] motion-reduce:transition-none`).
+1. **Zero-ms initial paint (`UIM-INV-05`).** Track first measurement with a ref so the first paint snaps instantly (`transition-none`) and only subsequent selection changes animate (`duration-200 ease-[var(--ease-out)] motion-reduce:transition-none`).
 2. **SSR and zero-dimension fallback (`UIM-INV-06`).** Guard `tabRect.width <= 0 || tabRect.height <= 0` (SSR and jsdom) and expose `data-indicator-ready="false"` so CSS fallback active styling stays visible until real DOM geometry exists, and hide the sliding indicator under `forced-colors:hidden`.
 3. **Physical anchor for `translate3d` RTL parity.** Because `tabRect.left - listRect.left` measures physical offset from the left edge, anchor the sliding element with `left-0 top-0` (never logical `start-0`) so `translate3d(x, y, 0)` aligns accurately in both LTR and `dir="rtl"`.
+4. **Deselection in-place fade without ghost jump.** On optional-selection controls (such as single-select `ToggleGroup` where active state can become empty), track prior visibility in `wasVisibleRef`. Never reset the indicator to `(0, 0)` on deselect or slide from stale coordinates on re-select; preserve the last `rect` while fading `opacity` out (`transition-opacity duration-150`), and snap coordinates in place with opacity fade-in whenever `wasVisibleRef.current` was `false`.
 
 ```tsx
 export function SlidingTabs({ tabs, activeId, onSelect }: { tabs: { id: string; label: string }[]; activeId: string; onSelect: (id: string) => void }) {
