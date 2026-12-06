@@ -55,10 +55,10 @@ def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
         if GENERIC_DS_SEM_RE.search(line):
             findings.append((filename, i, "Generic --ds-semantic-* token detected. Must use scoped prefix (e.g. --agentfx-sem-*)."))
 
-        # 5. Unitless line height in skeleton
+        # 5. Unitless line height in skeleton block-size token
         m = UNITLESS_LINE_HEIGHT_RE.search(line)
         if m:
-            findings.append((filename, i, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Must declare dimension unit (px, rem, em, ch)."))
+            findings.append((filename, i, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Reserve --agentfx-line-height for skeleton block-size math with a length unit (px, rem, em, ch); keep unitless ratios on prose line-height or --line-height-body."))
 
         # 6. Contradictory janky multiplier 1.8 (must use unified 2.5x)
         if re.search(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', line, re.IGNORECASE):
@@ -94,20 +94,30 @@ def run_self_test() -> bool:
     good_code = """
     <motion.div animate={compositorTarget({ transform: "scale(1.05)" })} transition={{ type: "tween", duration: 0 }} />
     @theme inline { --color-accent: var(--agentfx-sem-accent); }
-    .preset { --agentfx-sem-bg: oklch(0.18 0.01 260); --agentfx-line-height: 1.5rem; border-radius: 1.8rem; padding: 1.8em; }
+    .preset { --agentfx-sem-bg: oklch(0.18 0.01 260); --agentfx-line-height: 1.5rem; --line-height-body: 1.55; line-height: 1.55; border-radius: 1.8rem; padding: 1.8em; }
     .subgrid { display: grid; grid-template-columns: subgrid; }
     .subgrid > .cell { contain: layout style; }
     .subgrid > .cell > .cq { container-type: inline-size; inline-size: 100%; }
     const janky = nominal * JANKY_MULTIPLIER;
     """
+    bad_html = "<style>:root { --agentfx-line-height: 1.55; }</style>"
+    good_html = "<style>:root { --agentfx-line-height: 1.5rem; --line-height-body: 1.55; } body { line-height: 1.55; }</style>"
     bad_findings = scan_text(bad_code, "fixture_bad.tsx")
     good_findings = scan_text(good_code, "fixture_good.tsx")
+    bad_html_findings = scan_text(bad_html, "fixture_bad.html")
+    good_html_findings = scan_text(good_html, "fixture_good.html")
 
     if len(bad_findings) < 4:
         print(f"FAIL self-test: expected at least 4 errors in bad fixture, got {len(bad_findings)}: {bad_findings}")
         return False
     if len(good_findings) > 0:
         print(f"FAIL self-test: expected 0 errors in good fixture, got {len(good_findings)}: {good_findings}")
+        return False
+    if len(bad_html_findings) != 1:
+        print(f"FAIL self-test: expected 1 error in bad html fixture, got {len(bad_html_findings)}: {bad_html_findings}")
+        return False
+    if len(good_html_findings) > 0:
+        print(f"FAIL self-test: expected 0 errors in good html fixture, got {len(good_html_findings)}: {good_html_findings}")
         return False
 
     # Check actual code fixtures in owner skill directories (fail-closed if missing)
@@ -172,7 +182,7 @@ def main():
     parser.add_argument(
         "targets",
         nargs="*",
-        help="File or directory paths to scan (direct files scan any existing file; directories scan .ts/.tsx/.js/.jsx/.md/.css).",
+        help="File or directory paths to scan (direct files scan any existing file; directories scan .ts/.tsx/.js/.jsx/.md/.css/.html).",
     )
     parser.add_argument(
         "--all",
@@ -212,7 +222,7 @@ def main():
         elif os.path.isdir(target):
             for root, _, files in os.walk(target):
                 for file in sorted(files):
-                    if file.endswith((".ts", ".tsx", ".js", ".jsx", ".md", ".css")):
+                    if file.endswith((".ts", ".tsx", ".js", ".jsx", ".md", ".css", ".html")):
                         path = os.path.join(root, file)
                         with open(path, "r", encoding="utf-8", errors="replace") as f:
                             content = f.read()
