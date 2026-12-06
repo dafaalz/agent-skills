@@ -45,7 +45,7 @@ Gather raw evidence before forming fix proposals:
 1. **Error inspection.** Read stack traces, exit codes, and logs in full without skipping warnings; record exact error text, failing `file.ext:line`, and initial call site.
 2. **Minimal red loop.** Build a fast, deterministic command triggering the exact user symptom (consult `references/reproduction-and-loops.md`). For flaky bugs, amplify triggers (100x loops or concurrency stress) until reproducible above 50%, then prune inputs until every remaining piece is load-bearing. If no automated loop is possible, halt and request environment access or redacted traces instead of guessing.
 3. **Change audit and boundary logging.** Run `git diff` against the last known working commit and inspect dependency or config deltas. For multi-layer faults (CI, build scripts, APIs, databases), log inputs, outputs, and env state at each component boundary using platform-native commands (never run macOS `security` or `codesign` on Linux or Windows).
-4. **Upstream data flow tracing.** Trace invalid values backward through callers via `references/root-cause-tracing.md` (and isolate heavy multi-repo log scans in a delegated subagent writing to `$DBG_RUN_DIR/investigation.md` to prevent context compaction).
+4. **Upstream data flow tracing.** Trace invalid values backward through callers via `references/root-cause-tracing.md`. Never read multi-thousand-line monoliths linearly; locate exact symbol lines first via `grep -n` or `rg -n`, read only targeted slices, and isolate heavy log scans in a delegated subagent writing to `$DBG_RUN_DIR/investigation.md`.
 
 Completion criterion. `$DBG_RUN_DIR/investigation.md` exists on disk with verbatim error text, `file.ext:line`, a confirmed red reproduction command (or documented escalation blocker), recent diff audit, and upstream origin.
 
@@ -63,7 +63,7 @@ Completion criterion. `$DBG_RUN_DIR/diff-analysis.md` exists on disk listing a v
 Test assumptions one variable at a time:
 
 1. Formulate 3 to 5 distinct, ranked falsifiable hypotheses (`If [cause], changing [variable] will [outcome]`) in `$DBG_RUN_DIR/hypotheses.md` before testing any of them.
-2. Probe the lead hypothesis with the smallest isolated check (REPL, debugger, or temporary logs tagged `[DEBUG-probeN]` for single-command cleanup). For performance regressions, capture a baseline benchmark or query plan before modifying code.
+2. Probe the lead hypothesis with the smallest isolated check (runtime trace env flag, profiler, REPL, or temporary logs tagged `[DEBUG-probeN]`). Never optimize suspected hotspots or spam unbuffered `stderr` logs inside hot loops before capturing a profiler sample (`sample`, `perf`, or query plan) and a baseline benchmark.
 3. If the lead hypothesis fails, revert the probe and test the next ranked hypothesis. In Diagnosis mode, halt once one root cause is confirmed by probe output.
 
 Completion criterion. `$DBG_RUN_DIR/hypotheses.md` exists on disk with 3 to 5 ranked hypotheses and raw probe output confirming one root cause.
@@ -89,6 +89,9 @@ Completion criterion. The regression test, original un-minimized reproduction co
 | DBG-4 | Multi-variable shotgun | Modifies several unrelated variables in one test run | Makes causal attribution impossible | Change one variable per probe and revert refuted probes |
 | DBG-5 | Unbounded fix loop | Attempts a fourth patch after three consecutive failures | Piles workarounds onto a broken architecture | Halt at 3 failed fixes, revert, and escalate for redesign |
 | DBG-6 | Orphan debug probes | Leaves temporary console logs or throwaway scripts in tracked files | Pollutes production logs and breaks CI | Tag probes `[DEBUG-probeN]` and verify zero `grep` hits in Step 4 |
+| DBG-7 | Blind monolith reading | Reads multi-thousand-line files or generated dumps sequentially | Burns context tokens and triggers repeated compaction | Locate exact symbol lines with `grep -n` first and read only bounded slices |
+| DBG-8 | Unprofiled hot-path guessing | Optimizes assumed bottlenecks or leaves unbuffered `stderr` logs in loops | Misses true CPU/IO sinks and adds synchronous syscall stalls | Capture a profiler sample (`sample`/`perf`) first and gate trace logs behind an env flag |
+| DBG-9 | Corrupted state without writer watchpoint | Traces downstream crashes or deadlocks without isolating what wrote the bad address or register | Wastes turns inspecting innocent consumers while the real writer keeps corrupting state | Instrument a write watchpoint on the corrupted address or field and verify ABI register contracts on the first writer hit |
 
 ## Boundary isolation
 

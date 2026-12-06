@@ -131,6 +131,7 @@ Completion criterion. `$FED_RUN_DIR/verification-log.json` (and `$FED_RUN_DIR/au
 | FED-10 | Unlabeled generic fallback | Defaults silently to generic styling when `DESIGN.md` is missing | Violates `AS-05` and `R-37` intentionality | Emit labeled `[INFERRED]` direction contract with restrained defaults |
 | FED-11 | Hero format mismatch | Forces a `100vh` marketing hero onto content/workspace formats or ships a 50/50 split hero with bottom KPI bar | Buries live content or traps `<h1>` inside a repetitive half-width template | Open content/workspace views directly into live content; use bold non-split hero compositions (`<= 25` words) when earned |
 | FED-12 | Type and control sprawl | Exceeds 2 font families, exceeds 3 body font sizes, puts `< 13px` text above the fold, or builds button walls and nested card cages | Fractures visual hierarchy and turns mode selection into cluttered borders | Cap at 2 fonts and 3 body sizes (`tabular-nums`), use one primary CTA per section, and use segmented/radio/tab/select controls |
+| FED-13 | Viewport-duplicate CTA and tab clipping | Places a second primary CTA inside a tab body alongside a sticky footer CTA or ships fixed-height shells without capturing every tab | Creates competing primary buttons in one viewport and silently clips lower rows in non-default tabs | Keep one primary CTA visible per viewport across body and sticky chrome, and inspect every tab at the exact default window height |
 
 ## Boundary isolation
 
