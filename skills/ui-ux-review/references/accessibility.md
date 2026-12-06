@@ -188,6 +188,7 @@ Assistive technologies determine an element's accessible name using this strict 
 
 ### Critical AccName rules
 - Do not apply `aria-label` to generic non-interactive elements (`<div>`, `<span>`) unless they carry an explicit interactive ARIA role.
+- **Focusable `role="separator"` SSR and mount fallback (`aria-required-attr`).** Never render a focusable split-pane divider (`role="separator"` with `tabIndex={0}`, such as `react-resizable-panels` `PanelResizeHandle`) without static fallback attributes `aria-valuemin={0}`, `aria-valuemax={100}`, and `aria-valuenow={50}` declared before `{...props}`. Runtime `ResizeObserver` effects overwrite them once layout measures, while SSR hydration and `jsdom` `jest-axe` audits stay compliant from frame zero.
 - **Label in Name (WCAG 2.5.3) and author-only roles.** Accessible names must contain the visible text rendered on screen. If a button displays "Send", its `aria-label` must begin with "Send" (such as "Send payment"). Because WAI-ARIA 1.2 `role="combobox"` requires author-provided naming (`nameFrom: author`) and ignores inner text content, never strip `aria-label` when no `<label>` or `aria-labelledby` exists, and never freeze `aria-label` to static `placeholder` text after an option is selected; fall back to `selectedLabel ?? placeholder` so both AccName 1.2 and Label in Name pass.
 
 <!-- rule-id: UX-A11Y-SELECT-HIGHLIGHT-TARGET -->
