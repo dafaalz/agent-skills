@@ -108,16 +108,22 @@ Completion criterion. `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verif
   --ease-quintic: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --spring-snappy: var(--ease-out);
+  --spring-expressive-fast: cubic-bezier(0.42, 1.67, 0.21, 0.90);
+  --spring-expressive-default: cubic-bezier(0.38, 1.21, 0.22, 1.00);
+  --spring-expressive-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
   :root {
     --spring-snappy: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+    --spring-expressive-fast: linear(0, 0.0693, 0.2324, 0.4331, 0.6316, 0.8032, 0.9359, 1.0272, 1.0808, 1.104, 1.1051, 1.0923, 1.0724, 1.0507, 1.0305, 1.014, 1.0019, 0.994, 0.9899, 0.9886, 0.9893, 0.9911, 0.9933, 0.9956, 0.9976, 0.9992, 1.0002, 1.0009, 1);
+    --spring-expressive-default: linear(0, 0.0513, 0.1729, 0.3262, 0.4843, 0.6304, 0.7552, 0.8551, 0.9302, 0.983, 1.0171, 1.0363, 1.0447, 1.0456, 1.0419, 1.0356, 1.0283, 1.0212, 1.0148, 1.0095, 1.0053, 1.0022, 1.0001, 0.9988, 0.9981, 0.9979, 0.9979, 0.9982, 1);
+    --spring-expressive-slow: linear(0, 0.0418, 0.1419, 0.2705, 0.4068, 0.5375, 0.6544, 0.7538, 0.8346, 0.8976, 0.9447, 0.9782, 1.0007, 1.0147, 1.0222, 1.0251, 1.025, 1.023, 1.02, 1.0166, 1.0132, 1.01, 1.0073, 1.005, 1.0032, 1.0019, 1.0009, 1.0002, 1);
   }
 }
 ```
 
-- Apply `--ease-out` or `--ease-expo` to entrances, `@supports`-gated `--spring-snappy` (fallback `--ease-out`) to stateless tactile snaps, `ease` (`400ms`) to stacked toasts, `--ease-in` to exits, `--ease-in-out` to morphs, and `linear` strictly to scroll-scrubbed timelines.
+- Separate Spatial springs from Effects curves. Apply underdamped `@supports`-gated `--spring-expressive-fast` (`400ms`), `--spring-expressive-default` (`500ms`), `--spring-expressive-slow` (`620ms`), or `--spring-snappy` to spatial properties (`transform`, `clip-path`, `border-radius`) while keeping effects (`opacity`, `color`, `background-color`) critically damped on `--ease-out` / `--ease-in` (never bounce opacity). Use `ease` (`400ms`) for stacked toasts and `linear` strictly for scroll-scrubbed timelines.
 - Cap cumulative stagger via $D(i) = D_{\max}(1-e^{-ki})$ at $D_{\max} = 450\text{ms}, k = 0.28$ (bento/lists) or $D_{\max} = 700\text{ms}, k = 0.24$ (hero display words), assigning `0ms` to offscreen items and `0ms` delay to the LCP `<h1>`.
 - Calibrate springs (`mass: 1`) to `{ stiffness: 420, damping: 41 }` (critically damped switches/tabs, $\zeta = 1.0$), `{ stiffness: 400, damping: 32 }` (tactile press/spotlight, $\zeta = 0.80$), `{ stiffness: 300, damping: 30 }` (overlays/FLIP, $\zeta = 0.87$), and `{ stiffness: 320, damping: 25 }` (flick detents, $\zeta = 0.70$).
 - Filter gesture velocity over a `40ms` ring buffer, zero after `45ms` idle, clamp to `[-3500, 3500]` px/s, project snap detents via `projected = offset + velocity * 0.12`, damp boundary overscroll with `dim * (1 - 1 / ((Math.abs(overscroll) * 0.55) / dim + 1))`, and release capture on `pointerup`, `pointercancel`, and `lostpointercapture`.
@@ -214,6 +220,7 @@ All edits obey the `<HARD-GATE>` Write-Target Boundary at the top of this file. 
 | UIM-29 | Unstoppable scroll timeline | Uses `animation-timeline: view()` without reduced-motion reset | Scroll motion keeps running under `prefers-reduced-motion: reduce` | Gate with `prefers-reduced-motion: no-preference` and reset `animation-timeline: auto !important` |
 | UIM-30 | Missing Top Layer overlay | Uses `@starting-style` with `display` but omits `overlay allow-discrete` | Clips `<dialog>` and `[popover]` exits at frame zero | Include `overlay <dur> allow-discrete` in transition list |
 | UIM-31 | Anchored trigger scaling | Applies `active:scale-*` to select, combobox, or datepicker triggers | Corrupts getBoundingClientRect measurements in Popper and flashes squished frames | Confine active scale to push buttons and transition interior chevron only |
+| UIM-32 | Timid flat ease default | Uses plain `--ease-out`, `2px` travel, or raw `animate-pulse` on expressive spatial controls, icon swaps, and loaders | Feels generic and lifeless compared to spring physics and optical focus-snap transitions | Pair `--spring-expressive-*` spatial overshoot with optical `blur(4px)` icon or modal morphs and GPU `translate3d` specular sweeps |
 
 ## Quick audit checklist
 

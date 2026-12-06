@@ -33,6 +33,22 @@ Use multi-stop `linear()` curves for tactile button snaps and tab switches witho
 }
 ```
 
+### 2.1. Material 3 Expressive dual-track springs, optical icon morphs, and GPU sweeps
+
+Never default expressive spatial controls, icon state swaps, or progress and skeleton loaders to flat `--ease-out` or generic `animate-pulse`. Separate spatial physics from optical effects so elements feel bold, weighted, and natural without opacity clipping or layout reflow:
+
+1. **Dual-track Spatial vs Effects split.** Drive `transform`, `clip-path`, and `border-radius` with underdamped CSS `linear()` springs (`--spring-expressive-fast` `k=800, z=0.58, 400ms` for icons, chevrons, dots, badges, and drag handles; `--spring-expressive-default` `k=380, z=0.70, 500ms` for modals, accordions, alerts, and progress fills; `--spring-expressive-slow` `k=200, z=0.76, 620ms` for large sheets). Keep `opacity`, `color`, and `background-color` on critically damped `--ease-out` (`200ms`) and `--ease-in` (`140ms` to `180ms`) so alpha never overshoots.
+2. **Zero-CLS optical icon cross-morph.** Stack outgoing and incoming icons inside one CSS Grid cell (`col-start-1 row-start-1`) and transition `transform`, `opacity`, and `filter` (`scale-[0.35] blur-[4px] opacity-0` to `scale-100 blur-0 opacity-100` over `380ms` to `400ms` `--spring-expressive-fast`) rather than swapping DOM nodes abruptly. Neutralize motion under `prefers-reduced-motion: reduce`.
+3. **Compositor specular sweeps for loaders.** Replace flat `animate-pulse` and banned `background-position` tweens (`UIM-09`) on `Skeleton` and indeterminate `Progress` with a `::after` or indicator `translate3d(-100%, 0, 0)` to `translate3d(100%, 0, 0)` GPU sweep inside `overflow-clip`, collapsing to a calm static surface under `prefers-reduced-motion: reduce`.
+
+```tsx
+// Compliant zero-CLS optical icon cross-morph (CopyButton / status swap)
+<span className="grid place-items-center" aria-hidden="true">
+  <Copy className={`col-start-1 row-start-1 size-4 transition-[transform,opacity,filter] duration-[380ms] ease-[var(--spring-expressive-fast,var(--spring-snappy))] motion-reduce:transition-none ${copied ? "scale-[0.35] -rotate-12 opacity-0 blur-[4px]" : "scale-100 rotate-0 opacity-100 blur-0"}`} />
+  <Check className={`col-start-1 row-start-1 size-4 text-success transition-[transform,opacity,filter] duration-[400ms] ease-[var(--spring-expressive-fast,var(--spring-snappy))] motion-reduce:transition-none ${copied ? "scale-100 rotate-0 opacity-100 blur-0" : "scale-[0.35] rotate-12 opacity-0 blur-[4px]"}`} />
+</span>
+```
+
 ## 3. Anchored form-shell stillness (INV-11)
 
 Never apply `active:scale-*` or geometric transforms to form control shells that anchor overlays (select, combobox, datepicker triggers). On `pointerdown`, `:active` scaling shrinks `getBoundingClientRect()` during Popper or Floating UI measurement, flashing a squished frame on portal mount:
