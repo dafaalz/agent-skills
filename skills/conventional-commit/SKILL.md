@@ -71,8 +71,11 @@ Completion criterion. `$CC_RUN_DIR/plan.md` exists on disk mapping every target 
 Stage explicit paths (`git add <path1> <path2>`) or split mixed files by hunk (`git add -p <path>` using `s` for smaller hunks), then inspect the exact staged diff and enforce the secret and artifact path guard:
 
 ```zsh
-git diff --cached --stat && \
-! git diff --cached --name-only | grep -Eq '(^|/)\.env(\.|$)|\.pem$|credentials\.json$|(^|/)dist/|(^|/)build/'
+git diff --cached --stat
+if git diff --cached --name-only | grep -Eq '(^|/)\.env(\.|$)|\.pem$|credentials\.json$|(^|/)dist/|(^|/)build/'; then
+  echo 'Blocked: staged secret or build artifact' >&2
+  exit 1
+fi
 ```
 
 Completion criterion. `git diff --cached --name-only` lists only paths for the current logical unit and the secret/build-artifact negative grep exits with status `0`.
@@ -102,9 +105,15 @@ Completion criterion. `git commit --file="$CC_RUN_DIR/commit-msg.txt"` exits wit
 Repeat Steps 1 through 5 until all scoped changes are committed, then verify every commit created since `CC_START_SHA` mechanically (non-zero exit on any defect):
 
 ```zsh
-git status --short && \
-! git log --format='%s' "${CC_START_SHA}..HEAD" | grep -vE '^[a-z]+(\([a-z0-9-]+\))?!?: .+$' && \
-! git log --format='%B' "${CC_START_SHA}..HEAD" | grep -iE 'co-authored-by|generated with'
+git status --short
+if git log --format='%s' "${CC_START_SHA}..HEAD" | grep -vE '^[a-z]+(\([a-z0-9-]+\))?!?: .+$'; then
+  echo 'Blocked: invalid Conventional Commits subject' >&2
+  exit 1
+fi
+if git log --format='%B' "${CC_START_SHA}..HEAD" | grep -iE 'co-authored-by|generated with'; then
+  echo 'Blocked: unwanted commit trailer detected' >&2
+  exit 1
+fi
 ```
 
 Skip the third check only when the user explicitly requested a co-author trailer.

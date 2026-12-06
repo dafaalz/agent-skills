@@ -5,7 +5,7 @@ description: Use when orchestrating an adversarial review council of independent
 
 # Council review
 
-Orchestrate three isolated reviewer threads (visual design system, interaction and motion physics, and WCAG accessibility) against a running web application, scoring reductively from `10.00` with no zero floor until every seat clears `9.00`.
+Orchestrate three isolated adversarial reviewer seats (visual, interaction, and accessibility for web apps, or domain-partitioned subsystem seats for native/runtime repos), scoring reductively from `10.00` with no zero floor until every seat clears `9.00`.
 
 <HARD-GATE>
 Write-Target Boundary. Declare `CNL_RUN_ID` before Step 1 and store all council artifacts under `$CNL_RUN_DIR` (defaulting to `.agents/state/council-review/$CNL_RUN_ID`). In Audit mode, never modify tracked repository files. In Remediation mode, edit only files directly cited by verified council findings; never alter package manifests or database schemas unless explicitly cited. Reviewer threads must never inspect sibling threads or edit repository files.
@@ -37,13 +37,13 @@ mkdir -p "$CNL_RUN_DIR"
 
 ### Step 1. Discover caller environment and target
 
-Query `orchestrator_capabilities` from `t3-code` per `references/orchestration-protocol.md`, extract `inheritedProviderInstanceId`, `inheritedModel`, and `inheritedOptions`, identify the active preview URL and source directories, and write `$CNL_RUN_DIR/discovery.json`.
+Query `orchestrator_capabilities` from `t3-code` per `references/orchestration-protocol.md`. Never hardcode unverified models; use an explicit user-named provider, model, and options when validated in capabilities, otherwise inherit `inheritedProviderInstanceId`, `inheritedModel`, and `inheritedOptions`. Identify the preview URL or native target paths and write `$CNL_RUN_DIR/discovery.json`.
 
 Completion criterion. `$CNL_RUN_DIR/discovery.json` exists on disk with `inheritedProviderInstanceId`, `inheritedModel`, `inheritedOptions`, and `target_url`.
 
 ### Step 2. Dispatch three independent reviewer threads
 
-Format three prompts from `references/council-prompts.md` (Seat 1 visual and design tokens, Seat 2 interaction and motion physics, Seat 3 WCAG 2.1 and 2.2 AA accessibility) with the target URL and source paths. Spawn all three threads in one `create_threads` call using discovered `providerInstanceId`, `model`, and `options` without sharing sibling thread context, and save the three thread IDs to `$CNL_RUN_DIR/council-session.json`.
+Format three isolated seat prompts (using `references/council-prompts.md` for web UI targets, or three disjoint subsystem scopes for native/backend repos). Dispatch all three seats in parallel via `delegate_task` (`mode: "async"`, `role: "review"`) using verified `providerInstanceId`, `model`, and `options` without sharing sibling context (use `create_threads` only when the user explicitly requests top-level threads), and save all three IDs to `$CNL_RUN_DIR/council-session.json`.
 
 Completion criterion. `$CNL_RUN_DIR/council-session.json` exists on disk with exactly three isolated reviewer thread IDs.
 
@@ -67,7 +67,8 @@ Completion criterion. `$CNL_RUN_DIR/audit-signoff.json` exists with all three se
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
 | --- | --- | --- | --- | --- |
-| CNC-1 | Provider drift | Hardcodes a provider or model instead of querying caller capabilities | Runs reviewers on mismatched or unsupported models | Inherit provider, model, and options from `orchestrator_capabilities` |
+| CNC-1 | Provider drift | Hardcodes an unverified provider or ignores a user-requested override | Runs reviewers on mismatched or unsupported models | Validate user overrides or inherited defaults against `orchestrator_capabilities` |
+| CNC-6 | Top-level thread sprawl | Calls `create_threads` for routine council seats without user request | Pollutes the top-level thread list and conflicts with delegate orchestration | Dispatch parallel council seats with `delegate_task` (`mode: "async"`) |
 | CNC-2 | Cross-thread contamination | Allows reviewer seats to read sibling thread outputs | Replaces independent adversarial review with herd bias | Enforce isolated zero-sibling-read prompts per seat |
 | CNC-3 | Inflationary scoring | Starts from `0` and adds points for working features | Masks fatal defects behind unrelated aesthetic praise | Enforce uncapped reductive scoring strictly from `10.00` |
 | CNC-4 | Premature average exit | Declares pass when the mean of three seats exceeds `9.00` | Ships fatal defects hidden in one failing seat | Gate completion strictly on `min(scores) > 9.00` |
