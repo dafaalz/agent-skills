@@ -92,6 +92,7 @@ Completion criterion. The regression test, original un-minimized reproduction co
 | DBG-7 | Blind monolith reading | Reads multi-thousand-line files or generated dumps sequentially | Burns context tokens and triggers repeated compaction | Locate exact symbol lines with `grep -n` first and read only bounded slices |
 | DBG-8 | Unprofiled hot-path guessing | Optimizes assumed bottlenecks or leaves unbuffered `stderr` logs in loops | Misses true CPU/IO sinks and adds synchronous syscall stalls | Capture a profiler sample (`sample`/`perf`) first and gate trace logs behind an env flag |
 | DBG-9 | Corrupted state without writer watchpoint | Traces downstream crashes or deadlocks without isolating what wrote the bad address or register | Wastes turns inspecting innocent consumers while the real writer keeps corrupting state | Instrument a write watchpoint on the corrupted address or field and verify ABI register contracts on the first writer hit |
+| DBG-10 | Probe-edit churn | Stacks temporary source `fprintf` edits across repeated rebuild cycles | Wastes build time and risks leaking orphan debug logs into production code | After two failed probe cycles, install one reusable env-gated watchpoint or trace flag instead |
 
 ## Boundary isolation
 

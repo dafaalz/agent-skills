@@ -81,7 +81,7 @@ diff_rc=$?
 test "$diff_rc" -le 1
 ```
 
-2. **Apply and verify.** After explicit user confirmation, verify live target `shasum -a 256` still matches `manifest.json`, atomically replace the target from `$proposed`, run `python3 "$LINT_SCRIPT" --strict "skills/$target"` and `awk 'END{exit (NR>250)}' "skills/$target/SKILL.md"`, and record `lint_exit_code`, `line_count`, and snapshot paths in `$RTS_RUN_DIR/verification.json`.
+2. **Apply and verify.** After explicit user confirmation, verify live target `shasum -a 256` still matches `manifest.json`, atomically replace the target from `$proposed`, run `python3 "$LINT_SCRIPT" --strict "skills/$target"` against the live skill directory (never an isolated staging folder whose parent lacks sibling skills, rolling back immediately from `manifest.json` snapshot if exit status is non-zero) and `awk 'END{exit (NR>250)}' "skills/$target/SKILL.md"`, and record `lint_exit_code`, `line_count`, and snapshot paths in `$RTS_RUN_DIR/verification.json`.
 
 Completion criterion. `python3 "$LINT_SCRIPT" --strict "skills/$target"` exits with status `0`, `awk 'END{exit (NR>250)}' "skills/$target/SKILL.md"` exits with status `0`, and `python3 -m json.tool "$RTS_RUN_DIR/verification.json" >/dev/null` exits with status `0`.
 

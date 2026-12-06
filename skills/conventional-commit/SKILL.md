@@ -130,6 +130,7 @@ Completion criterion. Every commit in `${CC_START_SHA}..HEAD` passes the Convent
 | CC-4 | Unexplained breaking flag | Adds `!` without a `BREAKING CHANGE:` footer | Alerts consumers without migration guidance | Pair every `!` with a `BREAKING CHANGE:` footer |
 | CC-5 | Fabricated co-author | Adds unrequested or invented `Co-authored-by` trailers | Writes permanent false attribution into git history | Omit trailers unless explicitly requested with real identity |
 | CC-6 | Mixed concerns | Bundles mechanical formatting with behavioral logic | Buries logic changes inside noisy whitespace diffs | Commit formatting (`style`) separately from behavioral changes |
+| CC-7 | Unconfirmed pre-existing dirty files | Stages and pushes pre-existing modified files outside the current request, especially in sibling repos | Ships unreviewed or unrelated work-in-progress changes without consent | Leave pre-existing dirty files unstaged and ask the user explicitly before staging or pushing them |
 
 ## Boundary isolation
 

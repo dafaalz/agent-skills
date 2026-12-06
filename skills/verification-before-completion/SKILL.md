@@ -139,6 +139,7 @@ Completion criterion. `.agents/state/verification-before-completion/perf-gate.js
 | VC-6 | Agent self-report | Forwarding subagent "success" without diff inspection | Subagent may fail silently | Inspect `git diff` and re-run verification yourself |
 | VC-7 | Passing-test completion | Claiming requirements met because tests pass | Tests may not cover the requirement | Re-read the plan or issue; verify each item with evidence |
 | VC-8 | Happy-path falsification | Claiming invariant holds after only positive test | Boundary cases untested | Run the negative test case |
+| VC-9 | Headless-as-interactive | Claiming a GUI, audio, or native desktop bridge works from headless tests or static previews alone | Real presentation, audio output, and host bridges stay unexecuted | Run a verification check against the live interactive surface before claiming completion |
 | RP-1 | Should-work | "Should work now" | Confidence without evidence | Run the verification command directly |
 | RP-2 | Confidence-as-evidence | "I'm confident it passes now" | Confidence is not evidence | Run and capture exit code |
 | RP-3 | One-time exception | "Just this once without checks" | Exceptions become the norm | Zero exceptions; always run the command |

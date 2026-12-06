@@ -23,7 +23,7 @@ Follow these four steps in sequence.
 
 ### Step 1. Stack and environment discovery
 
-Inspect manifests (`composer.json`, `package.json`, `pyproject.toml`, `Pipfile`, `requirements.txt`), live `.env` (falling back to `.env.example` strictly when `.env` is absent), live framework introspection (`php artisan db:show`, `php artisan env`), and test overrides (`phpunit.xml` in-memory SQLite test-specific overrides) to determine exact runtime version, framework, database engine, test runner, and linter. Never infer credentials or DB state without checking files or health commands directly.
+Inspect manifests (`composer.json`, `package.json`, `pyproject.toml`, `Pipfile`, `requirements.txt`), live `.env` (falling back to `.env.example` strictly when `.env` is absent), live framework introspection (`php artisan db:show`, `php artisan env`), test overrides (`phpunit.xml` in-memory SQLite test-specific overrides), and any generated or monolithic source files exceeding 5,000 lines (recording existing symbol-query helpers before deep reads) to determine exact runtime version, framework, database engine, test runner, and linter. Never infer credentials or DB state without checking files or health commands directly.
 
 Completion criterion. Runtime version, framework, database engine, test runner, and linter are recorded directly from live manifests, `.env`, or read-only CLI checks.
 
@@ -69,6 +69,7 @@ Completion criterion. Exactly one dense status bracket is output, followed direc
 | WO-3 | Multi-rule blending | Loads multiple conflicting rule files instead of top match | Causes contradictory tone and path guardrails | Bind strictly the highest-priority path in `RULE_FILE` order |
 | WO-4 | Stale doc worship | Trusts outdated `CODEBASE.md` over failing `package.json` checks | Bases fixes on phantom runtimes or wrong databases | Treat Step 1 live manifests and CLI output as ground truth |
 | WO-5 | Greeting padding | Emits polite openers before the synthesis status line | Violates cold-start anti-slop baseline from turn 1 | Emit status bracket first and dive straight into evidence |
+| WO-6 | Monolith read without lookup helper | Reads generated or monolithic files over 5,000 lines sequentially during discovery | Exhausts context budget and triggers premature compaction | Record or use a targeted symbol-query helper or `rg -n` slice before opening large files |
 
 ## Boundary isolation
 
