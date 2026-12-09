@@ -19,7 +19,7 @@ Provide a compact summary of one to two paragraphs covering framework, runtime, 
 ```markdown
 ## Project context
 Decoupled REST API for recruitment management.
-Laravel 13, PHP 8.3+, PostgreSQL, Laravel Sanctum authentication. Timezone: Asia/Jakarta.
+Laravel 13, PHP 8.3+, PostgreSQL, Laravel Sanctum authentication, and Asia/Jakarta timezone.
 ```
 
 ### 3. Documentation map

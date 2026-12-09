@@ -18,7 +18,7 @@ State the codebase name and include the mandatory staleness guardrail with curre
 ```markdown
 # Backend Codebase Reference (Laravel 13 API)
 
-Deep factual reference for AI agents and developers. **Last verified: 2026-09-24.**
+Deep factual reference for AI agents and developers. **Last verified on 2026-09-24.**
 If you modify code that alters architecture, models, routes, or services documented here, update this file in the same change.
 Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boundaries.
 
@@ -75,12 +75,12 @@ Do not maintain static tables enumerating database columns in markdown, as they 
 ```markdown
 <!-- BEGIN AUTO GENERATED: DATABASE_SCHEMA -->
 Schema source of truth:
-- Primary migrations: `database/migrations/` (or ORM schema at `prisma/schema.prisma`, `db/schema.rb`)
-- Model definitions: `app/Models/` (or `src/entities/`)
+- Primary migrations, `database/migrations/` (or ORM schema at `prisma/schema.prisma`, `db/schema.rb`)
+- Model definitions, `app/Models/` (or `src/entities/`)
 
 Introspection commands:
-- Inspect model schema: `php artisan model:show <ModelName>` (or equivalent ORM CLI)
-- Inspect database status: `php artisan db:show`
+- Inspect model schema, `php artisan model:show <ModelName>` (or equivalent ORM CLI)
+- Inspect database status, `php artisan db:show`
 <!-- END AUTO GENERATED: DATABASE_SCHEMA -->
 ```
 
@@ -90,12 +90,12 @@ Do not copy full routing tables into markdown. Direct agents to primary route de
 ```markdown
 <!-- BEGIN AUTO GENERATED: ROUTING_MATRIX -->
 Routing entrypoints:
-- API routes: `routes/api.php` (or `src/app/api/`, `controllers/`)
-- Web routes: `routes/web.php`
+- API routes, `routes/api.php` (or `src/app/api/`, `controllers/`)
+- Web routes, `routes/web.php`
 
 Discovery commands:
-- List active routes: `php artisan route:list` (or framework router CLI)
-- Filter specific endpoints: `php artisan route:list --path=api/v1/posts`
+- List active routes, `php artisan route:list` (or framework router CLI)
+- Filter specific endpoints, `php artisan route:list --path=api/v1/posts`
 <!-- END AUTO GENERATED: ROUTING_MATRIX -->
 ```
 

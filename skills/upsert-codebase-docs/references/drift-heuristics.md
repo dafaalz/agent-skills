@@ -20,7 +20,7 @@ Inspect the database migration directory:
 - For Prisma, check `prisma/schema.prisma` or `prisma/migrations/`.
 - For Go and Rust, check `migrations/` or schema definition files.
 
-If any migration file has a timestamp newer than the `Last verified: YYYY-MM-DD` date in `CODEBASE.md`, the entity schema in `CODEBASE.md` must be refreshed.
+If any migration file has a timestamp newer than the `Last verified on YYYY-MM-DD` date in `CODEBASE.md`, the entity schema in `CODEBASE.md` must be refreshed.
 
 ### 3. Route matrix divergence
 Inspect route declaration files (`routes/api.php`, `src/route.tsx`, `config/routes.rb`). If new endpoints or page routes exist that are absent from the Compact Routing Matrix in `CODEBASE.md`, the routing table requires synchronization.
@@ -31,7 +31,7 @@ Compare package manifests (`composer.json`, `package.json`, `Cargo.toml`) agains
 ### 5. Staleness rule expiration
 Parse the verification metadata at the top of `CODEBASE.md`:
 ```markdown
-Last verified: YYYY-MM-DD
+Last verified on YYYY-MM-DD
 ```
 If the elapsed time between the verified date and the current system date exceeds 28 days (4 weeks), trigger an automatic verification pass across database migrations, routes, and operational commands.
 
@@ -66,7 +66,7 @@ Extract the latest state from the codebase (e.g. running `php artisan route:list
 ### 4. Refresh the verification timestamp
 Update the header timestamp to the current ISO date:
 ```markdown
-Last verified: 2026-09-24
+Last verified on 2026-09-24
 ```
 
 ### 5. Audit line length bounds
