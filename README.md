@@ -1,10 +1,10 @@
 # Agent skills collection
 
-A collection of 37 modular skills for AI coding agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
+A collection of 37 modular skills for AI agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
 
 ## Overview
 
-Each skill packages an engineering procedure or design standard into an isolated directory that contains a `SKILL.md` entrypoint. The skills run directly across coding assistants such as Google Antigravity, Claude Code, and Cursor.
+Each skill packages an engineering procedure or design standard into an isolated directory with a `SKILL.md` entrypoint. These skills run across assistants such as Google Antigravity, Claude Code, and Cursor.
 
 ## Installation and usage
 
@@ -37,58 +37,58 @@ cp -r /path/to/agent-skills/skills/<skill-name> .gemini/skills/
 
 ### Option 3. Direct agent prompt
 
-To run a skill directly, provide the skill path to your agent:
+To run a skill directly, give the skill path to your agent:
 ```text
 Load and follow the workflow in skills/brainstorming/SKILL.md
 ```
 
 ## Skills catalog
 
-The repository provides 37 verified skills:
+This repository contains 37 skills:
 
 | Skill | Purpose and trigger context |
 |---|---|
-| `agent-planning` | Author multi-task execution plans, enforce empirical verification evidence, audit readiness checklists, and respond to audit reviews with bidirectional discipline. |
-| `brainstorming` | Scope new features, explore architectural requirements, plan refactors, or design greenfield components before you write code. |
-| `code-review` | Request reviews for code changes, evaluate review feedback, push back against incorrect suggestions, or verify review fixes. |
+| `agent-planning` | Write multi-task plans, define acceptance criteria across files, examine plan evidence, and respond to audit feedback. |
+| `brainstorming` | Scope new features, explore architecture needs, plan refactors, or design greenfield components before you write code. |
+| `code-review` | Review code changes, evaluate review feedback, push back against incorrect suggestions, or test review fixes. |
 | `codebase-design` | Design module interfaces, evaluate abstraction depth, identify code seams, or turn shallow wrappers into deep modules. |
-| `conventional-commit` | Create atomic git commits that adhere to Conventional Commits, stage selective hunks, or write commit messages. |
+| `conventional-commit` | Create atomic git commits that follow Conventional Commits 1.0.0, stage selective hunks, or write commit messages. |
 | `copy-web-design` | Reverse-engineer, deconstruct, benchmark, or replicate web designs, tokens, layout structures, and animations. |
-| `council-review` | Orchestrate an adversarial review council of independent specialized reviewer threads to stress-test designs, interactions, and accessibility. |
-| `executing-plans` | Execute written implementation plans batch by batch inline or task by task via delegated subagents. |
-| `frontend-design` | Build frontend interfaces, style layouts with Tailwind CSS, establish visual tokens, and create DESIGN.md files. |
+| `council-review` | Orchestrate an adversarial review council of independent reviewer threads to stress-test designs, interactions, and accessibility. |
+| `executing-plans` | Run written implementation plans batch by batch inline or task by task through delegated subagents. |
+| `frontend-design` | Create, style, or restructure web interfaces, landing pages, design tokens, UI components, and responsive layouts. |
 | `i18n` | Implement internationalization, localization, locale negotiation, date and number formats, ICU messages, and RTL layouts. |
 | `laravel` | Build, modify, review, test, or debug Laravel applications, Eloquent queries, Artisan commands, and queue jobs. |
-| `prototype` | Prototype divergent visual or interaction variants for a UI component, or compare interactive UI explorations. |
-| `pull-request` | Draft structured pull request descriptions with visual summaries, before-and-after verification evidence, and merge-danger risk assessments. |
-| `react` | Audit, profile, and optimize React and Next.js performance, waterfalls, bundle size, Server Components, and re-renders. |
+| `prototype` | Run isolated UI spikes, generate divergent component variants, or render interactive browser picker harnesses. |
+| `pull-request` | Draft, review, or structure pull request descriptions with visual summaries, proof of tests, and merge-danger risk notes. |
+| `react` | Profile and optimize React and Next.js performance, component waterfalls, bundle sizes, Server Actions, and re-renders. |
 | `recursive-research` | Research a topic to expert depth, tier sources by reliability, and map state of the art before a spec or plan. |
-| `reflect-to-skill` | Reflect on conversation sessions, analyze failure modes, and graft preventive rules into agent skills to prevent recurrence. |
-| `review-a-skill` | Review, audit, benchmark, or compare agent skills against AgentSkills specifications and structural guidelines. |
+| `reflect-to-skill` | Reflect on sessions, analyze failure modes or user corrections, and graft preventive rules into agent skills. |
+| `review-a-skill` | Examine, benchmark, or compare agent skills against AgentSkills rules, structural contracts, and anti-slop standards. |
 | `s13n` | Standardize inconsistent code patterns across a repository, resolve architectural divergence, or install linter guards. |
-| `schema-migration` | Author, review, test, and execute zero-downtime database schema migrations, column renames, and batched backfills. |
-| `security-audit` | Audit codebases for security vulnerabilities, conduct threat modeling, review auth boundaries, and evaluate exploitability. |
-| `skill-testing` | Empirically benchmark and refine agent skills through parallel subagents and human evaluation. |
-| `summarize` | Generate structured session execution summaries, root cause documentation, evidence tables, and session handoffs. |
-| `systematic-debugging` | Debug bugs, test failures, unexpected behaviors, and performance regressions before you propose fixes. |
-| `t3-operational-guardrail` | Enforce task boundaries, tool dispatching, worktree locking, and context pinning across multi-turn agent sessions. |
+| `schema-migration` | Write, review, test, and run zero-downtime database migrations, column renames, table splits, and batched backfills. |
+| `security-audit` | Examine codebases for security vulnerabilities, run threat models, review auth boundaries, and evaluate exploitability. |
+| `skill-testing` | Benchmark, run paired tests, stress-test against golden references, and refine agent skills through blinded subagent runs. |
+| `summarize` | Generate structured session summaries, document root causes, build evidence tables, and transfer session context. |
+| `systematic-debugging` | Debug bugs, test failures, unexpected behavior, and performance regressions before you propose fixes. |
+| `t3-operational-guardrail` | Orchestrate autonomous workflows, enforce contract boundaries, lock worktree units, and gate destructive actions behind approval. |
 | `technical-writing` | Write or review human-facing documentation, RFCs, README files, PR descriptions, and technical guides. |
-| `testing-patterns` | Write automated tests, create test fixtures, configure test mocks and containers, and implement contract tests. |
-| `ui-motion` | Add interface animations, gestures, spring physics, and audit motion performance across application routes. |
-| `ui-ux-review` | Audit user interfaces, user experience, web accessibility standards, CSS layouts, and design token compliance. |
-| `unslop` | Review text for AI patterns, edit documentation, rewrite generic AI text, and cut LLM writing habits. |
-| `upsert-codebase-docs` | Create and update AGENTS.md and CODEBASE.md documentation files, or audit documentation drift against git changes. |
-| `verification-before-completion` | Validate work through fresh command execution, scoped lint checks, and test outputs before you claim completion. |
+| `testing-patterns` | Write automated tests, create test fixtures, set up mocks or testcontainers, and build contract tests. |
+| `ui-motion` | Design, build, or examine CSS transitions, WAAPI, FLIP morphs, View Transitions, gesture physics, and reduced-motion fallbacks. |
+| `ui-ux-review` | Examine user interfaces, run UX heuristic critiques, evaluate WCAG 2.2 AA compliance, and diagnose layout defects. |
+| `unslop` | Write technical replies, examine or rewrite prose and documentation, and remove AI slop in English or Indonesian. |
+| `upsert-codebase-docs` | Create or update `AGENTS.md`, `CODEBASE.md`, and `GLOSSARY.md` files, or examine doc drift against git changes. |
+| `verification-before-completion` | Require fresh command outputs, scoped lint results, and test runs before you claim work is complete. |
 | `vibe-wise` | Design system architectures, model relational data, plan API boundaries, and learn while you build features. |
-| `web-advisor-prompt` | Package repository context and architectural trade-offs into an adversarial prompt for an external frontier reasoning model. |
-| `wizard` | Generate self-contained interactive terminal scripts that guide humans through manual setup, credential provisioning, or production cutovers. |
-| `workspace-onboarding` | Initialize work on a project, discover the active technology stack, and establish execution constraints. |
-| `writing-for-agents` | Draft and edit agent instructions, AGENTS.md, prompt runbooks, context pointers, design specs, and skill files. |
+| `web-advisor-prompt` | Package sliced repo context into XML prompts, run fresh-context local reviews, and examine reviewer outputs against local files. |
+| `wizard` | Generate self-contained interactive terminal scripts that guide humans through manual setup, credential tasks, or cutovers. |
+| `workspace-onboarding` | Start work on a project, discover the active stack, and establish execution constraints. |
+| `writing-for-agents` | Draft or edit agent instructions, `AGENTS.md`, `CLAUDE.md`, prompt runbooks, context pointers, design specs, and skill files. |
 | `writing-plans` | Create phased implementation plans with test-first tasks from a design specification before you write code. |
 
 ## Verification
 
-The repository contains an automated verification script and an AST linter to validate every skill:
+This repository includes automated linters and a verification shim to test every skill and code contract:
 
 ```bash
 # Run the structural contract verification harness
@@ -98,15 +98,23 @@ python3 scripts/verify_skills.py --all
 python3 skills/review-a-skill/scripts/lint_skill.py --all --strict
 ```
 
+To test UI and motion code contracts, run the code linter:
+
+```bash
+python3 skills/review-a-skill/scripts/lint_code.py --all
+```
+
+For full test suites and contributor rules, see [`AGENTS.md`](./AGENTS.md), [`CODEBASE.md`](./CODEBASE.md), and [`USAGE.md`](./USAGE.md).
+
 ## Contributing
 
 Follow these steps to contribute a new skill:
-1. Create a directory inside `skills/<skill-name>/` with kebab-case naming.
+1. Create a directory inside `skills/<skill-name>/` with a kebab-case name.
 2. Add a `SKILL.md` file with YAML frontmatter that contains `name` and `description`.
 3. Put reference documentation inside `references/` and executable helper scripts inside `scripts/`.
 4. Make sure that internal reference links point directly to local files.
-5. Run `python3 scripts/verify_skills.py --all` to make sure all verification checks pass.
-6. Push changes to open a pull request.
+5. To make sure all checks pass, run `python3 scripts/verify_skills.py --all`.
+6. Push your changes. Then open a pull request.
 
 ## License
 

@@ -1,6 +1,6 @@
 # Agent Skills Codebase Reference
 
-Deep factual reference for AI agents and developers. **Last verified: 2026-12-05.**
+Deep factual reference for AI agents and developers. **Last verified on 2026-12-09.**
 If you modify skills, validators, or schemas documented here, update this file in the same change.
 Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boundaries.
 
@@ -10,8 +10,9 @@ Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boun
 | Layer | Technology | Details |
 |---|---|---|
 | Specification | AgentSkills Standard | Markdown SKILL.md files, strict 250-line budget |
-| Language | Python 3.14+, Bash | BSD userland, zsh 5.9 compatibility |
-| Linter Engine | lint_skill.py | AST and markdown token parser, R9 and R13 enforcement |
+| Language | Python 3.12+ (local 3.15), Node 24+, Bash | BSD userland, zsh 5.9 compatibility |
+| Linter Engine | lint_skill.py, lint_code.py --all | AST/markdown token parser, R9/R13 enforcement, fail-closed code contract scanner |
+| CI Gate | .github/workflows/validate.yml | Strict linters, Python/Node suites, path hygiene, and Validator Independence |
 | Commit Policy | Conventional Commits 1.0.0 | Atomic commits, Validator Independence Rule |
 <!-- END AUTO GENERATED: STACK_MATRIX -->
 
@@ -46,11 +47,15 @@ skills/
 │   └── scripts/                   # Canonical linters (lint_skill.py, lint_code.py) and fixtures
 ├── unslop/                        # AI pattern stripper and register policy
 ├── web-advisor-prompt/            # Frontier model packaging and ingestion audit
+├── fixtures-env.d.ts              # Shared TypeScript declarations for UI fixtures
 └── ...                            # 37 total modular domain skills
 scripts/
 ├── verify_skills.py               # Delegator shim forwarding to lint_skill.py
 └── webkit-smoke.mjs               # WebKit visual smoke capture harness
+tests/                             # Cross-skill consolidation and behavioral suites
 docs/                              # Architecture decision records and benchmark reports
+.github/workflows/validate.yml     # CI validation workflow and per-commit independence gate
+USAGE.md                           # Human-facing installation and usage guide
 .agents/
 └── state/                         # Transient execution state per skill workflow
 ```
@@ -59,26 +64,29 @@ docs/                              # Architecture decision records and benchmark
 ## Specification source of truth and introspection
 
 Schema source of truth:
-- Canonical Skill schema: `skills/review-a-skill/SKILL.md` (Dimensional evaluation rubric)
-- Canonical Linter: `skills/review-a-skill/scripts/lint_skill.py`
-- Pre-commit Hook: `skills/review-a-skill/scripts/pre-commit-check.sh`
-- UI Craft Anti-Slop Registry: `anti-slop-rules.yaml` (`frontend-design`, `ui-ux-review`, `ui-motion`)
-- Prose Anti-Slop Rules: `skills/unslop/SKILL.md`
+- Canonical Skill schema, `skills/review-a-skill/SKILL.md` (Dimensional evaluation rubric)
+- Canonical Skill Linter, `skills/review-a-skill/scripts/lint_skill.py`
+- Code Contract Linter, `skills/review-a-skill/scripts/lint_code.py`
+- CI Validation Workflow, `.github/workflows/validate.yml`
+- Pre-commit Hook, `skills/review-a-skill/scripts/pre-commit-check.sh`
+- UI Craft Anti-Slop Registry, `anti-slop-rules.yaml` (`frontend-design`, `ui-ux-review`, `ui-motion`)
+- Prose Anti-Slop Rules, `skills/unslop/SKILL.md`
 
 Introspection commands:
-- Lint all skills: `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict`
-- Output JSON metrics: `python3 skills/review-a-skill/scripts/lint_skill.py --all --json`
-- Inspect line counts: `wc -l skills/*/SKILL.md`
+- Lint all skills, `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict`
+- Lint code contracts, `python3 skills/review-a-skill/scripts/lint_code.py --all`
+- Output JSON metrics, `python3 skills/review-a-skill/scripts/lint_skill.py --all --json`
+- Inspect line counts, `wc -l skills/*/SKILL.md`
 <!-- END AUTO GENERATED: DATABASE_SCHEMA -->
 
 <!-- BEGIN AUTO GENERATED: ROUTING_MATRIX -->
 ## Routing entrypoints and dispatch index
 
 Skill entrypoints:
-- Skill catalog: `skills/*/SKILL.md`
-- Active 37-skill registry: `tests/test_consolidation.py` (`EXPECTED_SKILLS`); `scripts/verify_skills.py` is a pass-through delegator shim forwarding to `lint_skill.py`
+- Skill catalog, `skills/*/SKILL.md`
+- Active 37-skill registry, `tests/test_consolidation.py` (`EXPECTED_SKILLS`); `scripts/verify_skills.py` is a pass-through delegator shim forwarding to `lint_skill.py`
 
 Discovery commands:
-- List all active skills: `ls -d skills/*/`
-- Check skill frontmatter: `head -n 5 skills/*/SKILL.md`
+- List all active skills, `ls -d skills/*/`
+- Check skill frontmatter, `head -n 5 skills/*/SKILL.md`
 <!-- END AUTO GENERATED: ROUTING_MATRIX -->

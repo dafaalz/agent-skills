@@ -2,7 +2,7 @@
 
 ## Project context
 Agent skills repository containing 37 modular capabilities adhering to the AgentSkills specification.
-Target environment: macOS Darwin, zsh 5.9, Python 3.14+, BSD userland. Timezone: Asia/Jakarta.
+Target environment runs on macOS Darwin, zsh 5.9, Python 3.12+ (local 3.15), Node 24+, BSD userland, and the Asia/Jakarta timezone.
 
 ## Documentation map
 - `CODEBASE.md`, deep technical reference on architecture, directory layout, and validation contracts.
@@ -19,8 +19,13 @@ python3 skills/review-a-skill/scripts/lint_code.py --all           # Lint code c
 python3 scripts/verify_skills.py --all --strict                    # Run verification delegator shim
 python3 -m unittest tests/test_consolidation.py                    # Verify 37-skill registry consolidation
 python3 skills/unslop/tests/test_unslop.py                         # Run unslop unit tests
+python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test       # Run prompt packager tests
+python3 skills/web-advisor-prompt/scripts/audit_response.py --self-test       # Run advisor audit tests
 python3 skills/verification-before-completion/scripts/run_receipt.py --verify # Verify execution receipt
-python3 -m unittest tests/test_guardrail_behavioral.py             # Local macOS-only guardrail suites
+python3 skills/verification-before-completion/scripts/test_evasion.py         # Run receipt evasion suite
+node --test skills/security-audit/scripts/validate-*.test.cjs                 # Run security-audit Node tests
+node --test skills/ui-motion/fixtures/motion-behavior.test.ts skills/frontend-design/fixtures/theme-behavior.test.ts # Run UI fixture tests
+python3 -m unittest tests/test_guardrail_behavioral.py                        # Local macOS-only guardrail suites
 ```
 
 ## Critical rules (READ FIRST)
@@ -44,5 +49,5 @@ python3 -m unittest tests/test_guardrail_behavioral.py             # Local macOS
 - Definition of Done:
   1. `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` and `lint_code.py --self-test` exit 0.
   2. `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict` and `lint_code.py --all` pass all targets with 0 errors and 0 warnings.
-  3. Portable repository test suites pass (`tests/test_consolidation.py`, `skills/unslop/tests`, `skills/writing-for-agents/tests`, `copy-web-design/scripts/test_skill.py`, `verify_motion.py --self-test`, `node --test` suites), plus `tests/test_guardrail_behavioral.py` on local macOS.
+  3. Portable repository test suites pass (`tests/test_consolidation.py`, `skills/unslop/tests`, `skills/writing-for-agents/tests`, `skills/copy-web-design/scripts/test_skill.py`, `skills/ui-motion/scripts/verify_motion.py --self-test`, `skills/web-advisor-prompt/scripts/package_prompt.py --self-test`, `skills/web-advisor-prompt/scripts/audit_response.py --self-test`, `skills/verification-before-completion/scripts/test_evasion.py`, and the `node --test` suites), plus `tests/test_guardrail_behavioral.py` on local macOS.
   4. `git diff` contains zero unintended file modifications or staged credentials.

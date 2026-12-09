@@ -17,3 +17,5 @@ Maintained to prevent synonym cycling across agent sessions.
 | **Validator Independence Rule** | A repository invariant enforced via pre-commit hook preventing commits from touching both validator scripts and skill files. |
 | **Standards-Drift Detection (R19)** | A protocol mandating a complete repository re-scan whenever validator rule thresholds or schemas are modified. |
 | **Unslop** | The elimination of artificial intelligence patterns, marketing fluff, throat-clearing openings, and decorative dashes from prose. |
+| **Code Contract Linter** | Fail-closed scanner (`skills/review-a-skill/scripts/lint_code.py`) verifying UI, motion, and anti-slop code contracts across skills. |
+| **Execution Receipt** | Cryptographic verification artifact generated and validated by `skills/verification-before-completion/scripts/run_receipt.py` to prove fresh command execution. |
