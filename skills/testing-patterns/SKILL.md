@@ -114,6 +114,8 @@ Completion criterion. Three consecutive parallel suite runs exit with status `0`
 | TST-6 | Global fetch monkey-patch | Overwrites `global.fetch` or Axios internals per test | Bypasses serialization and hides unhandled requests | Intercept at the transport layer with MSW v2 in strict mode |
 | TST-7 | Host tmpfs on macOS | Attempts host-side `tmpfs` mount on Darwin | Crashes because macOS kernel lacks Linux `tmpfs` | Use container-internal `/dev/shm` or record `disk-fallback` |
 | TST-8 | Committed auth secrets | Saves Playwright `storageState` cookies inside tracked folders | Leaks session tokens into git history | Write `storageState` strictly inside gitignored `.agents/state/testing-patterns/secrets/` |
+| TST-9 | Unchecked serializer round-trip | Asserts only non-error return on binary encode/decode | Misses field width mismatches that shift the stream until EOF | Assert every decoded field value and verify exact stream EOF |
+| TST-10 | Guessed wire layout | Hardcodes byte offsets, field widths, or record strides in tests from memory | Fails assertions or checks wrong bytes when layout differs from production | Read authoritative layout definitions or import shared constants before writing wire-format tests |
 
 ## Boundary isolation
 

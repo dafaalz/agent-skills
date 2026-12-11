@@ -65,8 +65,9 @@ Draft preventive patches using `writing-for-agents`, `unslop`, and `references/g
 
 1. Pair every negative prohibition with an immediate required positive action on the same line.
 2. Format anti-pattern additions in the 5-column schema (`ID`, `Title`, `Pattern description`, `Why it fails`, `Concrete fix`) with zero pipe characters inside cells.
-3. Anchor every rule to concrete commands, CSS classes, file paths, or exit codes, emitting zero decorative dashes, zero mid-sentence colons, and sentence case headings.
-4. Write all candidate patch snippets to `$RTS_RUN_DIR/proposed-patches.md`. Halt here in Audit mode.
+3. Anchor every rule to observable commands, exit codes, or canonical contracts, emitting zero decorative dashes, zero mid-sentence colons, and sentence case headings.
+4. Keep every global skill graft stack-agnostic and reusable across repositories; route project-specific paths, symbols, or single-language idioms to repository `AGENTS.md` or `CODEBASE.md` instead.
+5. Write all candidate patch snippets to `$RTS_RUN_DIR/proposed-patches.md`. Halt here in Audit mode.
 
 Completion criterion. `$RTS_RUN_DIR/proposed-patches.md` exists on disk covering every diagnosed failure in `$RTS_RUN_DIR/incident-log.json`; in Audit mode `git diff --name-only` reports zero modified skill files.
 
@@ -96,6 +97,7 @@ Completion criterion. `python3 "$LINT_SCRIPT" --strict "skills/$target"` exits w
 | RTS-5 | Heuristic routing | Picks a target skill by memory or keyword guess | Lands rules in the wrong skill where they stay unread | Scan `skills/*/SKILL.md` and confirm overlapping targets |
 | RTS-6 | Unsandboxed mutation | Overwrites tracked skills without snapshot or diff approval | Corrupts governing skills across sessions | Enforce two-phase snapshot, `diff.txt`, confirm, and lint |
 | RTS-7 | Validator conflict of interest | Edits `lint_skill.py` in the same commit as grafted rules | Masks invalid grafts behind a weakened validator | Separate validator edits into a decoupled commit per `AGENTS.md` |
+| RTS-8 | Project-bound rule leak | Grafts project-specific paths, symbols, or single-language idioms into global skills | Pollutes global skills with narrow advice that misfires on other repositories and stacks | Generalize skill rules to be language-agnostic and route project-specific invariants to repo `AGENTS.md` or `CODEBASE.md` |
 
 ## Boundary isolation
 
@@ -108,5 +110,6 @@ Graft rules strictly inside skill directories (`skills/` or `.agents/skills/`). 
 | Evidence grounded | `$RTS_RUN_DIR/incident-log.json` and `disambiguation.json` valid JSON |
 | Routing verified | `$RTS_RUN_DIR/target-resolution.json` grounded in live `skills/*/SKILL.md` scan |
 | Run-scoped patches | `$RTS_RUN_DIR/proposed-patches.md` and `$RTS_RUN_DIR/diff.txt` scoped under `$RTS_RUN_DIR` |
+| Global scope | Every global skill graft is stack-agnostic; project-bound invariants route to repo `AGENTS.md` or `CODEBASE.md` |
 | Budget maintained | Every modified `SKILL.md` passes `awk 'END{exit (NR>250)}'` (`<= 250`) |
 | Strict lint gate | `lint_skill.py --strict` exits `0` with verified snapshot rollback in `manifest.json` |

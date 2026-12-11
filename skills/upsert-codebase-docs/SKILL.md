@@ -84,9 +84,9 @@ Completion criterion. `CODEBASE.md` exists on disk with refreshed staleness date
 Validate line budgets, backup diffs, and documented shell gates:
 1. Run `wc -l AGENTS.md CODEBASE.md > "$UCD_RUN_DIR/verification.txt"` (in Mode 3 record existing counts plus `$UCD_RUN_DIR/drift-report.md` status) confirming `<= 150` and `<= 250`.
 2. In Mode 2, capture `diff -u` against each Step 3 backup into `$UCD_RUN_DIR/` (exit `0` or `1`, fail on `> 1`) so line-budget trimming drops zero invariants, caveats, or relocations.
-3. Verify all documented paths exist (`test -f`) and run every newly added or modified multi-branch gate script against both passing inputs and synthetic failing inputs (without masking main failures) across every conditional branch.
+3. Verify all documented paths exist (`test -f`), confirm removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield zero hits in docs (`grep -Fn` exits `1`), and run every newly added or modified multi-branch gate script against both passing inputs and synthetic failing inputs (without masking main failures) across every conditional branch.
 
-Completion criterion. Line budgets exit `0`, `$UCD_RUN_DIR/verification.txt` exists on disk, Mode 2 `diff -u` confirms zero dropped rules, and every documented gate script passes both passing and synthetic fail/branch checks.
+Completion criterion. Line budgets exit `0`, `$UCD_RUN_DIR/verification.txt` exists on disk, Mode 2 `diff -u` confirms zero dropped rules, removed-symbol grep exits `1`, and every documented gate script passes both passing and synthetic fail/branch checks.
 
 ## Anti-patterns
 
@@ -99,6 +99,7 @@ Completion criterion. Line budgets exit `0`, `$UCD_RUN_DIR/verification.txt` exi
 | UCD-5 | Codebase mutation | Edits `src/`, configs, or migrations during doc sync | Leaks doc runs into runtime behavior | Restrict edits strictly to doc and reference paths |
 | UCD-6 | Stale claim copy | Copies behavioral claims from old docs without symbol checks | Propagates false architecture assumptions | Audit every claim against live code in `$UCD_RUN_DIR/contradiction-audit.md` |
 | UCD-7 | Compression rule loss | Trims docs for line budget without checking backup diffs | Silently drops load-bearing caveats or tables | Inspect `diff -u` and relocate overflow to `.agents/references/` |
+| UCD-8 | Deleted symbol ghosts | Names removed symbols or files inside "replaced X" or "zero old_sym" prose | Pollutes repository grep and misleads downstream agents into searching dead identifiers | Describe only live architecture in positive terms and grep docs for removed symbols in Step 6 |
 
 ## Boundary isolation
 
@@ -112,4 +113,5 @@ Confine writes strictly to `AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md
 | Backups and diff guard | Step 3 `.bak` snapshots exist and Step 6 `diff -u` confirms zero dropped rules |
 | Gate fail/branch tests | Documented verification scripts reject synthetic failures with zero masked exits |
 | Line budgets and links | `AGENTS.md <= 150`, `CODEBASE.md <= 250`, and `test -f` exits `0` on all paths |
+| Zero symbol ghosts | Removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield zero hits (`grep -Fn` exits `1`) |
 | Style and punctuation | Zero dashes, zero mid-sentence colons, sentence case headings |
