@@ -93,7 +93,7 @@ Rewrite flagged spans in `$UNSLOP_TARGET` using plain words, active root verbs, 
 
 * Preserve code fences, inline code, URLs, paths, math blocks, tooling pragmas, quotes, and numeric or schema tables verbatim (`UNS-5`, `UNS-10`).
 * Delete generic marketing claims without inventing replacement metrics or components (`UNS-6`).
-* Preserve external human author voice only inside `<HARD-GATE>`, `UNS-1`, `UNS-2`, and `UNS-13` boundaries.
+* Preserve external human author voice and explicit user lexical overrides (such as keeping `menganalisa` or `antrian` over prescriptive dictionary swaps across follow-up `edit` passes) only inside `<HARD-GATE>`, `UNS-1`, `UNS-2`, and `UNS-13` boundaries.
 
 Completion criterion. `bash "$UNSLOP_SCRIPT" --check-boundaries "$UNSLOP_TARGET" --before "$UNSLOP_RUN_DIR/before.bak" --register "$UNSLOP_REGISTER"` exits with status `0`.
 
@@ -103,6 +103,7 @@ Verify local sentence clarity across edited passages:
 
 * Keep causal preconditions in the same or immediately preceding sentence before any ordered or destructive command.
 * Match clause length to technical density and split comma splices or nested conjunction chains with periods.
+* When editing structured containers (`.pptx`, `.docx`, `.html`), extract visible prose to `$UNSLOP_RUN_DIR/extracted.txt` and run `verify_unslop.sh --check-hygiene` against it instead of skipping hygiene checks.
 
 Completion criterion. `bash "$UNSLOP_SCRIPT" --check-hygiene "$UNSLOP_TARGET" --register "$UNSLOP_REGISTER"` exits with status `0`.
 
@@ -134,6 +135,7 @@ Completion criterion. In `detect` and `edit` modes, `bash "$UNSLOP_SCRIPT" --ver
 | UNS-12 | Domain term corruption | Replaces literal engineering terms (`vector`, `evacuate`, `harness`) | Destroys precise systems, security, and cloud terminology | Keep literal engineering terms and cut only marketing metaphors |
 | UNS-13 | Colloquial cringe | Emits `nih`, `deh`, `dong`, `kan`, `kok`, `sih`, `nah`, or empathy padding | Triggers forced-intimacy dissonance and AI persona slop | Delete colloquial stance particles and empathy clauses |
 | UNS-14 | Sycophantic compliance | Validates flawed premises or praises proposals before auditing | Masks structural defects behind agreeableness loops | Lead with verified defects via `ADV-1` and `ADV-2` |
+| UNS-15 | Literal calque and hybrid affix | Emits broken Indonesian dev calques (`pekerjaan kode yang berulang`, `data setengah tersimpan`, `menjalankan simpan data`) or fuses affixes onto English verbs (`dioverwrite`, `ter-cascade`, `me-return`, `mengupdate`) | Reads unnaturally to engineers and introduces morphological hybrids across revisions | Use natural active Indonesian or bare English dev terms (`return`, `update`, `business logic`) and hyphenated `di-<verb>` (`di-overwrite`) |
 
 ## Boundary isolation
 
@@ -141,7 +143,7 @@ Apply edits strictly to unquoted human-facing prose, headings, and prose-only do
 
 * Protect code tokens (`UNS-5`), including backticked symbols, CLI flags, `camelCase`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE_CASE` identifiers, paths, URLs, inline math (`$O(n)$`), uppercase SQL keywords, HTTP headers (`X-Request-ID`), Conventional Commit prefixes, and JSON or YAML keys.
 * Preserve literal engineering terms (`UNS-12`), including `vector`, `evacuate`, `ratchet`, `bedrock`, `substrate`, `scaffolding`, `harness`, `robust`, `resilient`, `programming paradigm`, and `API surface`.
-* Preserve standard technical loanwords in Indonesian prose (`payload`, `token JWT`, `endpoint`, `middleware`, `controller`, `pipeline CI`, `cluster Kubernetes`).
+* Preserve standard technical loanwords in Indonesian prose (`payload`, `token JWT`, `endpoint`, `middleware`, `controller`, `pipeline CI`, `cluster Kubernetes`), and never fuse Indonesian prefixes directly onto English verbs (`dioverwrite`, `me-return`, `mengupdate`); use bare loanwords or hyphenated `di-<verb>` (`di-overwrite`) instead.
 
 ## Quick audit checklist
 

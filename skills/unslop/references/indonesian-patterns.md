@@ -80,4 +80,16 @@ Muat katalog ini hanya pada mode `detect` atau `edit` saat teks target memuat pr
 2. Pertahankan prasyarat kausal pada kalimat yang sama atau satu kalimat sebelum perintah eksekusi; pecah anak kalimat bertingkat (`meskipun`, `sehingga`, `karena`) dengan titik.
 3. Pasangkan setiap larangan dengan padanan aktif penggantinya pada kalimat yang sama.
 4. Ikuti pedoman verifikasi Dewan Pers 1/2025 dengan menghapus konsensus anonim (`para ahli sepakat`, `penelitian membuktikan`) dan mencantumkan sumber primer terverifikasi atau menghapus klaim tanpa bukti.
-5. Pertahankan istilah pinjaman teknis baku (`payload`, `token JWT`, `endpoint`, `middleware`, `controller`, `pipeline CI`, `cluster Kubernetes`) dan token backtick secara utuh.
+5. Pertahankan istilah pinjaman teknis baku (`payload`, `token JWT`, `endpoint`, `middleware`, `controller`, `pipeline CI`, `cluster Kubernetes`) dan token backtick secara utuh; jangan menggabungkan prefiks Indonesia langsung ke verba Inggris (`dioverwrite`, `me-return`, `mengupdate`) dan gunakan bentuk dasar atau tanda hubung `di-<verba>` (`di-overwrite`).
+
+## 6. Kalka terjemahan literal dan afiks hibrida
+
+Hapus kalka terjemahan kaku dan afiks hibrida pada prosa teknis Indonesia.
+
+| Pola terlarang | Pengganti konkret |
+|---|---|
+| `pekerjaan kode yang berulang` / `data setengah tersimpan` | `task boilerplate` / `data corrupt` atau `data parsial` |
+| `berjalan utuh` / `menjalankan simpan data` | `berjalan end-to-end` / `menyimpan data` |
+| `dioverwrite` / `ter-cascade` / `me-return` / `mengupdate` | `di-overwrite` / `ikut cascade delete` / `return` / `update` |
+
+Untuk dokumen engineering berbahasa campuran atau saat pengguna meminta istilah mix-English (bukan dokumen formal non-teknis di bawah `REG-3`), gunakan istilah developer yang lazim (`business logic`, `screenshot`, `preview`, `export`, `pagination`, `tools`, `frontend`, `stage history`) daripada terjemahan kaku (`aturan bisnis`, `tangkapan layar`, `pratinjau`, `ekspor`, `paginasi`, `perangkat kerja`, `tampilan web`, `histori tahap`).
