@@ -42,7 +42,7 @@ Follow these steps in sequence:
 
 ### Step 1. Command identification
 
-Identify the deterministic command that validates the exact claim, including test runners, linters, and type checkers.
+Identify the deterministic command that validates the exact claim, including test runners, linters, and type checkers. For slides, PDFs, or styled UI, select the target renderer or exporter CLI (`soffice`, `pdftoppm`, presentation exporter CLI, or target browser) instead of XML bounds, OS thumbnails, or custom HTML proxies, and declare layout unverified when the target engine is unavailable.
 
 Completion criterion. An exact terminal command selected that directly inspects the modified code or behavior.
 
@@ -140,6 +140,7 @@ Completion criterion. `.agents/state/verification-before-completion/perf-gate.js
 | VC-7 | Passing-test completion | Claiming requirements met because tests pass | Tests may not cover the requirement | Re-read the plan or issue; verify each item with evidence |
 | VC-8 | Happy-path falsification | Claiming invariant holds after only positive test | Boundary cases untested | Run the negative test case |
 | VC-9 | Headless-as-interactive | Claiming a GUI, audio, or native desktop bridge works from headless tests or static previews alone | Real presentation, audio output, and host bridges stay unexecuted | Run a verification check against the live interactive surface before claiming completion |
+| VC-10 | Proxy-renderer verification | Claiming slide, PDF, or font layout passes from XML bounds, OS thumbnailers (`qlmanage`), or custom HTML approximations | Proxy engines substitute fallback fonts and different line-wrapping metrics, hiding text drift and orphan wraps | Render and inspect output from the target viewer or exporter CLI, or report layout as unverified and request a target-engine export when unavailable |
 | RP-1 | Should-work | "Should work now" | Confidence without evidence | Run the verification command directly |
 | RP-2 | Confidence-as-evidence | "I'm confident it passes now" | Confidence is not evidence | Run and capture exit code |
 | RP-3 | One-time exception | "Just this once without checks" | Exceptions become the norm | Zero exceptions; always run the command |
