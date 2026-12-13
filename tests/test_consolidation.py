@@ -15,6 +15,7 @@ EXPECTED_SKILLS = {
     "frontend-design",
     "i18n",
     "laravel",
+    "product-research-advisor",
     "prototype",
     "pull-request",
     "react",
@@ -62,6 +63,8 @@ REQUIRED_REFERENCES = [
     ("i18n", "references/intl-language.md"),
     ("summarize", "SKILL.md"),
     ("security-audit", "references/baas-and-fullstack-frameworks.md"),
+    ("product-research-advisor", "references/interview-protocol-and-profiles.md"),
+    ("product-research-advisor", "references/verdict-audit-rubric.md"),
 ]
 
 

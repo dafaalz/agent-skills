@@ -52,6 +52,7 @@ jobs:
           python3 skills/ui-motion/scripts/verify_motion.py --self-test
           python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test
           python3 skills/web-advisor-prompt/scripts/audit_response.py --self-test
+          python3 skills/product-research-advisor/scripts/validate_prompt.py --self-test
 
       - name: Run sequential receipt bootstrap, verification, and adversarial evasion suite
         run: |
