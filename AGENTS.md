@@ -1,7 +1,7 @@
 # Agent Instructions (Agent Skills Repository)
 
 ## Project context
-Agent skills repository containing 37 modular capabilities adhering to the AgentSkills specification.
+Agent skills repository containing 38 modular capabilities adhering to the AgentSkills specification.
 Target environment runs on macOS Darwin, zsh 5.9, Python 3.12+ (local 3.15), Node 24+, BSD userland, and the Asia/Jakarta timezone.
 
 ## Documentation map
@@ -12,15 +12,16 @@ Target environment runs on macOS Darwin, zsh 5.9, Python 3.12+ (local 3.15), Nod
 ## Commands cheatsheet
 ```bash
 python3 skills/review-a-skill/scripts/lint_skill.py --self-test    # Run linter fixture self-tests
-python3 skills/review-a-skill/scripts/lint_skill.py --all --strict # Strict lint across all 37 skills
+python3 skills/review-a-skill/scripts/lint_skill.py --all --strict # Strict lint across all 38 skills
 python3 skills/review-a-skill/scripts/lint_skill.py <skill-name>   # Lint a specific skill
 python3 skills/review-a-skill/scripts/lint_code.py --self-test     # Run UI/motion code linter self-tests
 python3 skills/review-a-skill/scripts/lint_code.py --all           # Lint code contracts across all skills
 python3 scripts/verify_skills.py --all --strict                    # Run verification delegator shim
-python3 -m unittest tests/test_consolidation.py                    # Verify 37-skill registry consolidation
+python3 -m unittest tests/test_consolidation.py                    # Verify 38-skill registry consolidation
 python3 skills/unslop/tests/test_unslop.py                         # Run unslop unit tests
 python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test       # Run prompt packager tests
 python3 skills/web-advisor-prompt/scripts/audit_response.py --self-test       # Run advisor audit tests
+python3 skills/product-research-advisor/scripts/validate_prompt.py --self-test # Run product research prompt validator tests
 python3 skills/verification-before-completion/scripts/run_receipt.py --verify # Verify execution receipt
 python3 skills/verification-before-completion/scripts/test_evasion.py         # Run receipt evasion suite
 node --test skills/security-audit/scripts/validate-*.test.cjs                 # Run security-audit Node tests
@@ -49,5 +50,5 @@ python3 -m unittest tests/test_guardrail_behavioral.py                        # 
 - Definition of Done:
   1. `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` and `lint_code.py --self-test` exit 0.
   2. `python3 skills/review-a-skill/scripts/lint_skill.py --all --strict` and `lint_code.py --all` pass all targets with 0 errors and 0 warnings.
-  3. Portable repository test suites pass (`tests/test_consolidation.py`, `skills/unslop/tests`, `skills/writing-for-agents/tests`, `skills/copy-web-design/scripts/test_skill.py`, `skills/ui-motion/scripts/verify_motion.py --self-test`, `skills/web-advisor-prompt/scripts/package_prompt.py --self-test`, `skills/web-advisor-prompt/scripts/audit_response.py --self-test`, `skills/verification-before-completion/scripts/test_evasion.py`, and the `node --test` suites), plus `tests/test_guardrail_behavioral.py` on local macOS.
+  3. Portable repository test suites pass (`tests/test_consolidation.py`, `skills/unslop/tests`, `skills/writing-for-agents/tests`, `skills/copy-web-design/scripts/test_skill.py`, `skills/ui-motion/scripts/verify_motion.py --self-test`, `skills/web-advisor-prompt/scripts/package_prompt.py --self-test`, `skills/web-advisor-prompt/scripts/audit_response.py --self-test`, `skills/product-research-advisor/scripts/validate_prompt.py --self-test`, `skills/verification-before-completion/scripts/test_evasion.py`, and the `node --test` suites), plus `tests/test_guardrail_behavioral.py` on local macOS.
   4. `git diff` contains zero unintended file modifications or staged credentials.

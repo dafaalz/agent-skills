@@ -43,12 +43,13 @@ skills/
 ├── brainstorming/                 # Greenfield design and architectural exploration
 ├── code-review/                   # Dual-axis review and adversarial critique
 ├── conventional-commit/           # Atomic git commit generation and formatting
+├── product-research-advisor/      # Multi-wave product and decision prompts for web models
 ├── review-a-skill/                # Quality audit engine and dimensional rubric
 │   └── scripts/                   # Canonical linters (lint_skill.py, lint_code.py) and fixtures
 ├── unslop/                        # AI pattern stripper and register policy
 ├── web-advisor-prompt/            # Frontier model packaging and ingestion audit
 ├── fixtures-env.d.ts              # Shared TypeScript declarations for UI fixtures
-└── ...                            # 37 total modular domain skills
+└── ...                            # 38 total modular domain skills
 scripts/
 ├── verify_skills.py               # Delegator shim forwarding to lint_skill.py
 └── webkit-smoke.mjs               # WebKit visual smoke capture harness
@@ -84,7 +85,7 @@ Introspection commands:
 
 Skill entrypoints:
 - Skill catalog, `skills/*/SKILL.md`
-- Active 37-skill registry, `tests/test_consolidation.py` (`EXPECTED_SKILLS`); `scripts/verify_skills.py` is a pass-through delegator shim forwarding to `lint_skill.py`
+- Active 38-skill registry, `tests/test_consolidation.py` (`EXPECTED_SKILLS`); `scripts/verify_skills.py` is a pass-through delegator shim forwarding to `lint_skill.py`
 
 Discovery commands:
 - List all active skills, `ls -d skills/*/`

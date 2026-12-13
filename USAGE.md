@@ -1,6 +1,6 @@
 # Skill usage guide
 
-Run the 37 skills in this repository across the software delivery lifecycle.
+Run the 38 skills in this repository across the software delivery lifecycle.
 
 ## Overview
 
@@ -47,6 +47,7 @@ Resolve domain contracts before you write code. Check how data scales. Prevent a
 | Skill | Directory | Primary purpose | Command invocation |
 |---|---|---|---|
 | `web-advisor-prompt` | `skills/web-advisor-prompt` | Package zero-context adversarial prompts for external reasoning models | `$web-advisor-prompt` |
+| `product-research-advisor` | `skills/product-research-advisor` | Generate and audit multi-wave product or service research prompts for external web AI models | `$product-research-advisor` |
 
 ### Frontend architecture, layout, and motion
 | Skill | Directory | Primary purpose | Command invocation |

@@ -1,6 +1,6 @@
 # Agent skills collection
 
-A collection of 37 modular skills for AI agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
+A collection of 38 modular skills for AI agents. Each skill follows the open Agent Skills Specification (`agentskills.io`).
 
 ## Overview
 
@@ -44,7 +44,7 @@ Load and follow the workflow in skills/brainstorming/SKILL.md
 
 ## Skills catalog
 
-This repository contains 37 skills:
+This repository contains 38 skills:
 
 | Skill | Purpose and trigger context |
 |---|---|
@@ -59,6 +59,7 @@ This repository contains 37 skills:
 | `frontend-design` | Create, style, or restructure web interfaces, landing pages, design tokens, UI components, and responsive layouts. |
 | `i18n` | Implement internationalization, localization, locale negotiation, date and number formats, ICU messages, and RTL layouts. |
 | `laravel` | Build, modify, review, test, or debug Laravel applications, Eloquent queries, Artisan commands, and queue jobs. |
+| `product-research-advisor` | Craft multi-wave product or service research interrogation prompts for external frontier web AI models, or audit 3-candidate verdicts. |
 | `prototype` | Run isolated UI spikes, generate divergent component variants, or render interactive browser picker harnesses. |
 | `pull-request` | Draft, review, or structure pull request descriptions with visual summaries, proof of tests, and merge-danger risk notes. |
 | `react` | Profile and optimize React and Next.js performance, component waterfalls, bundle sizes, Server Actions, and re-renders. |
