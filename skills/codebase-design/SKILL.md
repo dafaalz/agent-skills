@@ -102,6 +102,7 @@ Completion criterion. `$CBD_RUN_DIR/handoff.json` exists on disk with non-empty 
 | CBD-5 | Lingering internal shim | Leaves forwarding aliases for deprecated internal APIs | Fragments call sites and doubles maintenance burden | Migrate all in-tree callers and delete legacy APIs in one wave |
 | CBD-6 | Premature code write | Edits production source files during design exploration | Bypasses user review and violates `<HARD-GATE>` | Emit specs to `$CBD_RUN_DIR` and hand off to `writing-plans` |
 | CBD-7 | Ambient mutable state | Stores mutable state in global singletons, module-level variables, or function-local statics instead of an owning instance | Leaks state across concurrent instances and breaks isolated public-seam tests | Move mutable state into an owning instance and pass dependencies explicitly via constructor, arguments, or closure binding |
+| CBD-8 | Duplicated policy across adapters | Copying non-trivial transformation math, state decoding, or business policy into each platform or backend adapter instead of a shared platform-neutral module | Bug fixes and edge-case patches diverge across adapters and multiply maintenance cost | Extract shared policy and transformation logic into one platform-neutral module and keep each adapter strictly to thin device, OS, or transport glue |
 
 ## Boundary isolation
 

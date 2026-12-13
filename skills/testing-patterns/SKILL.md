@@ -116,6 +116,7 @@ Completion criterion. Three consecutive parallel suite runs exit with status `0`
 | TST-8 | Committed auth secrets | Saves Playwright `storageState` cookies inside tracked folders | Leaks session tokens into git history | Write `storageState` strictly inside gitignored `.agents/state/testing-patterns/secrets/` |
 | TST-9 | Unchecked serializer round-trip | Asserts only non-error return on binary encode/decode | Misses field width mismatches that shift the stream until EOF | Assert every decoded field value and verify exact stream EOF |
 | TST-10 | Guessed wire layout | Hardcodes byte offsets, field widths, or record strides in tests from memory | Fails assertions or checks wrong bytes when layout differs from production | Read authoritative layout definitions or import shared constants before writing wire-format tests |
+| TST-11 | Container-only cross-platform contracts | Relying solely on heavy cross-platform containers to verify portable contracts such as shader or schema compilation, cross-adapter action parity, manifest keys, or archive sanitization | Exhausts host disk space and slows edit loops while leaving regressions undetected whenever containers are absent | Assert cross-platform contracts directly on the host with fast native validators and static parity tests, reserving containers strictly for OS-kernel or driver integration gates and pruning build caches afterward |
 
 ## Boundary isolation
 
