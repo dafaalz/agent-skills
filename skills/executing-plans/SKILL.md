@@ -154,6 +154,7 @@ Execute changes strictly within plan `write_allowlist` paths, `- [x]` checkbox u
 | EXP-3 | Unverified self-report | Skips independent spec or code quality review when subagent reports DONE | Subtle spec omissions ship without inspection | Dispatch fresh zero-history reviewers via `prompts/` |
 | EXP-4 | Speculative ADR purge | Infers spec filenames or deletes `artifact_type: adr` documents | Destroys permanent architectural decision records | Purge only paths explicitly declaring `artifact_type: component-spec` |
 | EXP-5 | Narration preamble | Opens turn with `"I am using the executing-plans skill..."` | Emits zero-value boilerplate violating `unslop` | Open directly with Pre-execution verification checks |
+| EXP-6 | Assumed cross-file contract in parallel fan-out | Dispatches concurrent subagents on disjoint files without grepping exact live signatures, signal arities, or macro-generated accessors on disk | Parallel edits compile in isolation but collide or fail type-checking during workspace integration | Grep and quote verbatim shared signatures, arities, and macro-generated symbols from disk into every sibling subagent envelope before dispatch, and run a unified workspace build after fan-in |
 
 ## Quick audit checklist
 

@@ -93,6 +93,7 @@ Completion criterion. The regression test, original un-minimized reproduction co
 | DBG-8 | Unprofiled hot-path guessing | Optimizes assumed bottlenecks or leaves unbuffered `stderr` logs in loops | Misses true CPU/IO sinks and adds synchronous syscall stalls | Capture a profiler sample (`sample`/`perf`) first and gate trace logs behind an env flag |
 | DBG-9 | Corrupted state without writer watchpoint | Traces downstream crashes or deadlocks without isolating what wrote the bad address or register | Wastes turns inspecting innocent consumers while the real writer keeps corrupting state | Instrument a write watchpoint on the corrupted address or field and verify ABI register contracts on the first writer hit |
 | DBG-10 | Probe-edit churn | Stacks temporary source `fprintf` edits across repeated rebuild cycles | Wastes build time and risks leaking orphan debug logs into production code | After two failed probe cycles, install one reusable env-gated watchpoint or trace flag instead |
+| DBG-11 | State-resetting clamp or lifecycle hook | Re-initializes mutable state inside a recurring clamp, sync, or post-transition hook that runs after mutations | Silently reverts runtime updates back to defaults on the next tick or state transition | Separate one-time initialization on entity or resource switch from idempotent bounds clamping, and assert state persistence across at least two update ticks in tests |
 
 ## Boundary isolation
 
