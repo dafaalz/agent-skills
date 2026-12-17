@@ -98,6 +98,7 @@ Completion criterion. `python3 "$LINT_SCRIPT" --strict "skills/$target"` exits w
 | RTS-6 | Unsandboxed mutation | Overwrites tracked skills without snapshot or diff approval | Corrupts governing skills across sessions | Enforce two-phase snapshot, `diff.txt`, confirm, and lint |
 | RTS-7 | Validator conflict of interest | Edits `lint_skill.py` in the same commit as grafted rules | Masks invalid grafts behind a weakened validator | Separate validator edits into a decoupled commit per `AGENTS.md` |
 | RTS-8 | Project-bound rule leak | Grafts project-specific paths, symbols, or single-language idioms into global skills | Pollutes global skills with narrow advice that misfires on other repositories and stacks | Generalize skill rules to be language-agnostic and route project-specific invariants to repo `AGENTS.md` or `CODEBASE.md` |
+| RTS-9 | Handoff-only shallow reflection | Extracts incidents solely from the latest compacted summary or recent turns without scanning full conversation history, earlier user corrections, and git history | Misses recurring behavioral root causes and repeats previously rejected anti-patterns or edge-case cheatsheet bloat | Read full thread history and git commits before logging incidents, and distill only recurring cross-project behavioral classes into global skills while routing engine or repo specifics to `AGENTS.md` |
 
 ## Boundary isolation
 
