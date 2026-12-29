@@ -131,6 +131,14 @@ Completion criterion. Active manifest ground truth remains pinned post-compactio
 | T3G-4 | Blanket commit staging | Runs `git commit -a` or `git add .` bypassing manifest paths | Sweeps unapproved or secret files into commits | Stage explicit manifest targets only |
 | T3G-5 | Reused approval token | Attempts to replay an approval token across commands | Violates single-use destructive authorization | Mint fresh Keychain tokens consumed via atomic CAS |
 | T3G-6 | Overclaiming host security | Treats Python userland dispatchers as adversarial OS sandboxes | Same-UID child processes can bypass userland checks | Isolate untrusted execution inside Docker or microVMs |
+| T3G-7 | Unbounded subagent fan-out | Launches 6 to 8 concurrent subagents on one shared model quota pool | Triggers `503` capacity storms, client delegation timeouts, and wasted partial runs | Cap concurrency at `<= 4` per pool and probe availability and auth before dispatch |
+| T3G-8 | Blind retry on quota or auth failure | Retries `401` token errors or `429` zero-quota models on short fixed intervals | Burns turns and latency against unavailable providers for hours | Trip the circuit immediately on `401` or `429` reset windows and route read-only work to fallback |
+
+## Compute and quota guardrails
+
+- Probe model availability and auth before dispatching parallel batches; route to fallback or halt fail-closed when a provider returns `401`, `429` quota exhaustion, or repeated `503` errors.
+- Cap parallel subagent fan-out at `<= 4` workers per shared model pool and batch file reads in one turn to avoid delegation timeouts and retry storms.
+- Bound adversarial review loops to 2 rounds before escalating unresolved trade-offs to the user instead of churning across 30+ turns.
 
 ## Boundary isolation
 
