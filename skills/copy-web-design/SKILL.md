@@ -1,6 +1,6 @@
 ---
 name: copy-web-design
-description: Use when reverse-engineering, deconstructing, benchmarking, or replicating web designs, design tokens, layout structures, animations, or components from URLs or screenshots. Don't use for backend architecture (use codebase-design) or database design (use schema-migration).
+description: Use when reverse-engineering, deconstructing, benchmarking, or replicating web designs, design tokens, layout structures, animations, or components from URLs or screenshots. Don't use for greenfield UI styling without a reference (use frontend-design), backend architecture (use codebase-design), or database design (use schema-migration).
 ---
 
 # Copy web design
