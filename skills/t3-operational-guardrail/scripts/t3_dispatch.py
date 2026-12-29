@@ -172,7 +172,14 @@ SECRET_PATHS = (
 )
 
 
+_REPO_ROOT_CACHE: dict[str, Path] = {}
+
+
 def get_repo_root() -> Path:
+    cache_key = os.path.realpath(os.getcwd())
+    cached = _REPO_ROOT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         # Harden rev-parse by scrubbing environment and overriding git hooks (R-1)
         safe_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -188,13 +195,17 @@ def get_repo_root() -> Path:
         )
         out = res.stdout.strip()
         if out:
-            return Path(out).resolve()
+            resolved = Path(out).resolve()
+            _REPO_ROOT_CACHE[cache_key] = resolved
+            return resolved
     except Exception:
         pass
     cur = Path.cwd().resolve()
     for p in [cur] + list(cur.parents):
         if (p / ".git").exists():
+            _REPO_ROOT_CACHE[cache_key] = p
             return p
+    _REPO_ROOT_CACHE[cache_key] = cur
     return cur
 
 
