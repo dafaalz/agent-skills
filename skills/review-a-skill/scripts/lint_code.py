@@ -23,6 +23,11 @@ SPRING_DURATION_ZERO_RE = re.compile(r'transition\s*=\s*\{\{\s*(?:type:\s*["\']s
 ANIMATE_LAYOUT_RE = re.compile(r'\banimate\s*=\s*\{\{\s*(?:[^}]*\b)?(?:width|height|top|left|margin|padding)\b', re.IGNORECASE)
 TAILWIND_INITIAL_RE = re.compile(r'--color-[a-z0-9_-]+:\s*initial\s*;', re.IGNORECASE)
 GENERIC_DS_SEM_RE = re.compile(r'--(?:ds-semantic|ds-sem)-[a-z0-9_-]+', re.IGNORECASE)
+JANKY_18_RE = re.compile(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', re.IGNORECASE)
+FENCE_BLOCK_RE = re.compile(r'```(?:css|tsx?|jsx?|html)?\n([\s\S]*?)```')
+SUBGRID_CQ_RE = re.compile(r'grid-template-columns\s*:\s*subgrid[^}]*?container-type\s*:', re.IGNORECASE)
+BACKDROP_SPRING_RE = re.compile(r'backdrop-filter:[^;]+;[^}]*?type:\s*["\']spring["\']', re.IGNORECASE)
+ANCESTOR_OPEN_TAG_RE = re.compile(r'<(?:div|section|aside|main|header|card)\b([^>]*)>', re.IGNORECASE)
 
 DISTILLED_REF_MAX = {
     "style-presets-and-surfaces.md": 200,
@@ -61,26 +66,34 @@ def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
             findings.append((filename, i, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Reserve --agentfx-line-height for skeleton block-size math with a length unit (px, rem, em, ch); keep unitless ratios on prose line-height or --line-height-body."))
 
         # 6. Contradictory janky multiplier 1.8 (must use unified 2.5x)
-        if re.search(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', line, re.IGNORECASE):
+        if JANKY_18_RE.search(line):
             findings.append((filename, i, "Contradictory janky multiplier 1.8 detected. Must use unified JANKY_MULTIPLIER = 2.5."))
 
     # In markdown files, inspect within fenced code blocks for multi-line CSS rules
     code_content = content
     if filename.endswith(".md"):
-        blocks = re.findall(r'```(?:css|tsx?|jsx?|html)?\n([\s\S]*?)```', content)
+        blocks = FENCE_BLOCK_RE.findall(content)
         code_content = "\n".join(blocks)
 
     # Multi-line checks: container-type directly inside same rule as subgrid
-    if re.search(r'grid-template-columns\s*:\s*subgrid[^}]*?container-type\s*:', code_content, re.IGNORECASE):
+    if SUBGRID_CQ_RE.search(code_content):
         findings.append((filename, 1, "Direct container-type declared on subgrid container. Move containment to nested cell."))
 
     # Multi-line checks: backdrop-filter combined with spring transition on same component
-    if re.search(r'backdrop-filter:[^;]+;[^}]*?type:\s*["\']spring["\']', code_content, re.IGNORECASE):
+    if BACKDROP_SPRING_RE.search(code_content):
         findings.append((filename, 1, "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
 
-    # Ancestor backdrop-blur/filter wrapping motion components
-    if re.search(r'<(?:div|section|aside|main|header|card)[^>]*?(?:backdrop-blur|backdrop-filter)[^>]*>[\s\S]*?<motion\.', code_content, re.IGNORECASE):
-        findings.append((filename, 1, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
+    # Ancestor backdrop-blur/filter wrapping motion components (linear scan to avoid O(n^2) backtracking)
+    lower_code = code_content.lower()
+    motion_idx = lower_code.rfind("<motion.")
+    if motion_idx != -1 and ("backdrop-blur" in lower_code or "backdrop-filter" in lower_code):
+        for m in ANCESTOR_OPEN_TAG_RE.finditer(code_content):
+            if m.end() > motion_idx:
+                break
+            attrs_lower = m.group(1).lower()
+            if "backdrop-blur" in attrs_lower or "backdrop-filter" in attrs_lower:
+                findings.append((filename, 1, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
+                break
 
     return findings
 
@@ -102,10 +115,14 @@ def run_self_test() -> bool:
     """
     bad_html = "<style>:root { --agentfx-line-height: 1.55; }</style>"
     good_html = "<style>:root { --agentfx-line-height: 1.5rem; --line-height-body: 1.55; } body { line-height: 1.55; }</style>"
+    bad_backdrop = '<div className="backdrop-blur-md"><motion.div /></div>'
+    good_backdrop = '<motion.div /><div className="backdrop-blur-md">static</div>'
     bad_findings = scan_text(bad_code, "fixture_bad.tsx")
     good_findings = scan_text(good_code, "fixture_good.tsx")
     bad_html_findings = scan_text(bad_html, "fixture_bad.html")
     good_html_findings = scan_text(good_html, "fixture_good.html")
+    bad_backdrop_findings = scan_text(bad_backdrop, "fixture_bad_backdrop.tsx")
+    good_backdrop_findings = scan_text(good_backdrop, "fixture_good_backdrop.tsx")
 
     if len(bad_findings) < 4:
         print(f"FAIL self-test: expected at least 4 errors in bad fixture, got {len(bad_findings)}: {bad_findings}")
@@ -118,6 +135,12 @@ def run_self_test() -> bool:
         return False
     if len(good_html_findings) > 0:
         print(f"FAIL self-test: expected 0 errors in good html fixture, got {len(good_html_findings)}: {good_html_findings}")
+        return False
+    if len(bad_backdrop_findings) != 1:
+        print(f"FAIL self-test: expected 1 error in bad backdrop fixture, got {len(bad_backdrop_findings)}: {bad_backdrop_findings}")
+        return False
+    if len(good_backdrop_findings) > 0:
+        print(f"FAIL self-test: expected 0 errors in good backdrop fixture, got {len(good_backdrop_findings)}: {good_backdrop_findings}")
         return False
 
     # Check actual code fixtures in owner skill directories (fail-closed if missing)
