@@ -100,14 +100,16 @@ Completion criterion. `t3_worktree_queue.py register` exits with status `0` for 
 
 ### Step 3. Destructive action approval gating
 
-Keep `git push` and `git reset` blocked fail-closed (Exit `75`) until human approval mints and verifies a single-use macOS Keychain HMAC token:
+Keep `git push` and `git reset` blocked fail-closed (Exit `75`) until human approval mints a single-use macOS Keychain HMAC token bound to the exact full command string (for example `"git push origin feat/users"`, not bare `"git push"`):
 
 ```zsh
-python3 "$T3G_SKILL_DIR/scripts/t3_approval.py" mint <session_id> "git push"
-python3 "$T3G_SKILL_DIR/scripts/t3_approval.py" verify <session_id> "git push"
+python3 "$T3G_SKILL_DIR/scripts/t3_approval.py" mint <session_id> "git push origin feat/users"
+python3 "$T3G_SKILL_DIR/scripts/t3_dispatch.py" --tool run_command --payload "git push origin feat/users" --session <session_id>
 ```
 
-Completion criterion. Destructive commands run only after `t3_approval.py verify` exits with status `0` and atomically consumes the single-use token.
+Do not run `t3_approval.py verify` manually before dispatching, because `t3_dispatch.py` calls `t3_approval.py verify` internally and atomically consumes the single-use CAS token (manual pre-verification burns the token and forces Exit `75`).
+
+Completion criterion. The dispatched destructive command exits with status `0` only after `t3_dispatch.py` verifies and atomically consumes the single-use exact-command token.
 
 ### Step 4. Compaction context retention and guardrail check
 
