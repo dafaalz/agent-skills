@@ -99,6 +99,7 @@ Completion criterion. The regression test, original un-minimized reproduction co
 | DBG-14 | Silent embedded-script exit code | Treats exit code 0 from an embedded script runner as success even when the runner swallows script exceptions by default | Broken generation or export scripts appear green while emitting stale or missing outputs | Enable the runner strict non-zero exit flag and assert explicit output sentinel lines or file timestamps |
 | DBG-15 | Assumed source boundaries | Writes dependent values, offsets, or contracts from estimates instead of reading actual dimensions, bounds, or schemas from the source artifact | Causes silent misalignment, buried elements, or mismatched assumptions while builds remain green | Read exact dimensions, bounds, or schemas directly from the source artifact before authoring dependent values |
 | DBG-16 | Outer-only guard on nested async calls | Wraps only an outer entrypoint with a timeout or error guard while inner awaits remain unbounded | Leaves leaf runtime or I/O calls free to hang indefinitely after a partial fix | Trace the full async call chain to leaf boundaries and bound every blocking operation before retesting |
+| DBG-17 | Single-runtime optimization benchmark | Measures a speedup on one runtime, engine, or fixture size while callers invoke another runtime or workload shape | Typed-array, I/O, or JIT cost differences invert speedups into hidden regressions | Benchmark before and after on every runtime and representative workload callers invoke before keeping an optimization |
 
 ## Boundary isolation
 
