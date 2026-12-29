@@ -105,6 +105,15 @@ FUZZY_PATTERNS = [
     r"\bmanual\s+(?:check|verification)\b",
     r"\bif\s+needed\b",
 ]
+FUZZY_PATTERN_RES = [(p, re.compile(p, re.IGNORECASE)) for p in FUZZY_PATTERNS]
+LIST_PREFIX_RE = re.compile(r"^(?:[-*+]|\d+\.)\s+")
+DOUBLE_QUOTED_RE = re.compile(r'"[^"]*"')
+AP_HEADING_RE = re.compile(r"^##\s+Anti-patterns\b", re.IGNORECASE)
+STEP_HEADING_RE = re.compile(r"^###\s+(?:(?:Audit\s+)?Step|Phase)\b", re.IGNORECASE)
+ANY_HEADING_RE = re.compile(r"^#{1,3}\s+")
+MODES_HEADING_RE = re.compile(r"^##\s+(?:Operating\s+)?Modes\b", re.IGNORECASE)
+BOUNDARY_HEADING_RE = re.compile(r"^##\s+(?:Boundary isolation|Boundaries)\b", re.IGNORECASE)
+CHECKLIST_HEADING_RE = re.compile(r"^##\s+.*checklist\b", re.IGNORECASE)
 
 
 @dataclass
@@ -306,7 +315,7 @@ def check_r13(
     findings: list[Finding] = []
     ap_start = -1
     for idx, line in enumerate(lines):
-        if prose_mask[idx] and re.match(r"^##\s+Anti-patterns\b", line.strip(), re.IGNORECASE):
+        if prose_mask[idx] and AP_HEADING_RE.match(line.strip()):
             ap_start = idx
             break
 
@@ -482,8 +491,8 @@ def scan_fuzzy_criterion_line(text: str, line_num: int) -> list[Finding]:
         lambda m: m.group(0) if m.group(1).lower() in FUZZY_WORDS else "",
         text,
     )
-    for pattern in FUZZY_PATTERNS:
-        if re.search(pattern, prose_part, re.IGNORECASE):
+    for pattern, pattern_re in FUZZY_PATTERN_RES:
+        if pattern_re.search(prose_part):
             findings.append(
                 Finding(
                     "r9",
@@ -528,7 +537,7 @@ def check_steps_and_r9(
         for l_num, c_txt in step_lines[criterion_start:]:
             if l_num > prev_ln + 1 and prev_ln >= step_lines[criterion_start][0]:
                 break
-            if prev_ln >= step_lines[criterion_start][0] and re.match(r"^(?:[-*+]|\d+\.)\s+", c_txt):
+            if prev_ln >= step_lines[criterion_start][0] and LIST_PREFIX_RE.match(c_txt):
                 break
             findings.extend(scan_fuzzy_criterion_line(c_txt, l_num))
             prev_ln = l_num
@@ -539,13 +548,13 @@ def check_steps_and_r9(
         stripped = raw_line.strip()
         line_num = idx + 1
 
-        if re.match(r"^###\s+(?:(?:Audit\s+)?Step|Phase)\b", stripped, re.IGNORECASE):
+        if STEP_HEADING_RE.match(stripped):
             flush_step()
             step_heading = stripped
             step_line = line_num
             step_lines = []
             step_count += 1
-        elif re.match(r"^#{1,3}\s+", stripped) and step_heading is not None:
+        elif ANY_HEADING_RE.match(stripped) and step_heading is not None:
             flush_step()
             step_heading = None
             step_line = 0
@@ -572,15 +581,14 @@ def check_structural_sections(
     ]
 
     modes_line = next(
-        (ln for ln, h in prose_headings if re.match(r"^##\s+(?:Operating\s+)?Modes\b", h, re.IGNORECASE)),
+        (ln for ln, h in prose_headings if MODES_HEADING_RE.match(h)),
         None,
     )
     first_step_line = next(
         (
             idx + 1
             for idx in range(len(lines))
-            if prose_mask[idx]
-            and re.match(r"^###\s+(?:(?:Audit\s+)?Step|Phase)\b", lines[idx].strip(), re.IGNORECASE)
+            if prose_mask[idx] and STEP_HEADING_RE.match(lines[idx].strip())
         ),
         None,
     )
@@ -601,17 +609,13 @@ def check_structural_sections(
             Finding("boundary", "Missing explicit '<HARD-GATE>...</HARD-GATE>' boundary block")
         )
 
-    has_boundary = any(
-        re.match(r"^##\s+(?:Boundary isolation|Boundaries)\b", h, re.IGNORECASE) for _, h in prose_headings
-    )
+    has_boundary = any(BOUNDARY_HEADING_RE.match(h) for _, h in prose_headings)
     if not has_boundary:
         findings.append(
             Finding("boundary", "Missing explicit '## Boundary isolation' or '## Boundaries' section")
         )
 
-    has_checklist = any(
-        re.match(r"^##\s+.*checklist\b", h, re.IGNORECASE) for _, h in prose_headings
-    )
+    has_checklist = any(CHECKLIST_HEADING_RE.match(h) for _, h in prose_headings)
     if not has_checklist:
         findings.append(Finding("checklist", "Missing '## Quick audit checklist' or equivalent checklist section"))
 
@@ -666,7 +670,7 @@ def scan_prose_rules(
             )
 
         prose_line = clean_line.lstrip()
-        prose_line = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", prose_line)
+        prose_line = LIST_PREFIX_RE.sub("", prose_line)
         if " - " in prose_line:
             findings.append(
                 Finding("punctuation", f"{path_prefix}Contains forbidden hyphen dash (' - ')", line_num)
@@ -701,7 +705,7 @@ def scan_prose_rules(
             if is_table_row and not is_table_header and not is_table_sep and skip_col0_slop:
                 row_cols = split_gfm_row(clean_line)
                 slop_source = " | ".join(row_cols[1:]) if len(row_cols) > 1 else ""
-            prose_without_quotes = re.sub(r'"[^"]*"', "", slop_source)
+            prose_without_quotes = DOUBLE_QUOTED_RE.sub("", slop_source)
             match = BANNED_WORD_RE.search(prose_without_quotes)
             if match:
                 findings.append(
@@ -802,7 +806,7 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
     return findings
 
 
-def lint_target(target: Path) -> tuple[str, list[Finding]]:
+def _lint_target_with_count(target: Path) -> tuple[str, list[Finding], int]:
     findings: list[Finding] = []
 
     if target.is_file():
@@ -817,15 +821,16 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
         is_standalone = False
         if not skill_file.exists():
             findings.append(Finding("structure", f"Missing SKILL.md in {skill_dir}"))
-            return target_name, findings
+            return target_name, findings, 0
 
     try:
         content = skill_file.read_text(encoding="utf-8")
     except Exception as exc:
         findings.append(Finding("read", f"Failed to read {skill_file.name}: {exc}"))
-        return target_name, findings
+        return target_name, findings, 0
 
     lines = content.splitlines()
+    line_count = len(lines)
 
     if is_standalone and (not lines or lines[0].strip() != "---"):
         prose_mask = compute_outside_fence_mask(lines, start_line_1idx=1)
@@ -833,11 +838,11 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
         findings.extend(check_r13(lines, prose_mask, require_section=False))
         step_findings, _ = check_steps_and_r9(lines, prose_mask, require_step_existence=False)
         findings.extend(step_findings)
-        return target_name, findings
+        return target_name, findings, line_count
 
-    if len(lines) > BUDGET_LIMIT:
+    if line_count > BUDGET_LIMIT:
         findings.append(
-            Finding("line_budget", f"SKILL.md exceeds {BUDGET_LIMIT} lines (found {len(lines)})")
+            Finding("line_budget", f"SKILL.md exceeds {BUDGET_LIMIT} lines (found {line_count})")
         )
 
     body_start_line, fm_fields, fm_findings = parse_frontmatter(lines)
@@ -873,6 +878,11 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
     findings.extend(check_references(skill_dir, prose_text))
     findings.extend(check_r13(lines, prose_mask, require_section=True))
 
+    return target_name, findings, line_count
+
+
+def lint_target(target: Path) -> tuple[str, list[Finding]]:
+    target_name, findings, _ = _lint_target_with_count(target)
     return target_name, findings
 
 
@@ -1032,7 +1042,7 @@ def main() -> int:
     total_errors = 0
     total_warnings = 0
     failed_target_count = 0
-    all_results: list[tuple[Path, str, list[Finding]]] = []
+    all_results: list[tuple[Path, str, list[Finding], int]] = []
 
     if not args.json:
         print("=" * 70)
@@ -1040,8 +1050,8 @@ def main() -> int:
         print("=" * 70)
 
     for item in target_items:
-        t_name, findings = lint_target(item)
-        all_results.append((item, t_name, findings))
+        t_name, findings, line_count = _lint_target_with_count(item)
+        all_results.append((item, t_name, findings, line_count))
         errors = [f for f in findings if f.level == "ERROR"]
         warnings = [f for f in findings if f.level == "WARNING"]
         total_errors += len(errors)
@@ -1069,10 +1079,9 @@ def main() -> int:
     if args.json:
         line_counts: dict[str, int] = {}
         cat_errors: dict[str, int] = {}
-        for item, _, item_findings in all_results:
-            sk_file = item / "SKILL.md" if item.is_dir() else item
-            if sk_file.is_file():
-                line_counts[item.name] = len(sk_file.read_text(encoding="utf-8").splitlines())
+        for item, _, item_findings, line_count in all_results:
+            if line_count > 0:
+                line_counts[item.name] = line_count
             for f in item_findings:
                 if f.level == "ERROR":
                     cat_errors[f.category] = cat_errors.get(f.category, 0) + 1
