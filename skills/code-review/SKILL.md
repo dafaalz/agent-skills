@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Use when reviewing code changes, standalone scripts, or isolated functions, evaluating review feedback, pushing back on incorrect suggestions, or verifying review fixes. Don't use for automated test suites (use testing-patterns) or lint fixing (run the project linter directly).
+description: Use when reviewing code changes, standalone scripts, or isolated functions, evaluating review feedback, pushing back on incorrect suggestions, or verifying review fixes. Don't use for security vulnerability or exploitability audits (use security-audit), automated test suites (use testing-patterns), or lint fixing (run the project linter directly).
 ---
 
 # Code review
