@@ -53,7 +53,7 @@ Completion criterion. `python3 "$LINT_SCRIPT" --self-test` exits with status `0`
 Audit the target skill across structure, execution contracts, and prose hygiene:
 
 1. Run `python3 "$LINT_SCRIPT" --strict "$TARGET_SKILL"` (and `python3 "$RAS_SKILL_DIR/scripts/lint_code.py" "$TARGET_SKILL"` when auditing UI, frontend, or motion skills) and capture raw stdout, stderr, and exit code.
-2. Audit structural compliance against `writing-for-agents` (frontmatter positive triggers and sibling exclusions, mode declaration before Step 1, numbered steps, binary completion criteria, positive alternatives paired with bans, boundary isolation).
+2. Audit structural compliance against `writing-for-agents` (frontmatter positive triggers and sibling exclusions, mode declaration before Step 1, numbered steps, binary completion criteria, positive alternatives paired with bans, boundary isolation, and a `## Quick audit checklist` section on the target skill).
 3. Audit prose against `unslop` (zero banned puffery, zero em or en or spaced-hyphen dashes, colons only before lists, tables, or code, mechanical grounding, clean Indonesian syntax).
 4. Write the defect catalog with exact `file.ext:line` citations, raw command evidence (`R16`), and offending spans into `$RAS_RUN_DIR/report.md`.
 
@@ -74,7 +74,7 @@ Completion criterion. `$RAS_RUN_DIR/report.md` is finalized and `$RAS_RUN_DIR/ve
 | Dimension | Passing standard | Failing tell |
 | --- | --- | --- |
 | 1. Frontmatter and discovery | Kebab-case name, `Use when` triggers, `Don't use for` sibling bounds, length at most 500 chars | Vague summary, missing negative bounds, internal workflow leaks |
-| 2. Workflow and state machine | Numbered sequential steps, deterministic `## Modes` declared before Step 1 | Unordered bullets, missing modes, mode branch buried inside a step |
+| 2. Workflow and state machine | Numbered sequential steps, deterministic `## Modes` declared before Step 1, and target `## Quick audit checklist` section | Unordered bullets, missing modes, missing checklist section, or mode branch buried inside a step |
 | 3. Completion criteria | Binary, exhaustive termination per step anchored to path, exit code, or commit hash; `lint_skill.py` exits `0` | Fuzzy verbs (`ensure`, `should`, `as needed`) or missing artifact anchor |
 | 4. Language and context budget | `SKILL.md` at most 250 lines (`<= 250`), one-hop references with load triggers | Monolithic `SKILL.md` exceeding 250 lines or multi-hop reference chains |
 | 5. Boundary isolation | Explicit `<HARD-GATE>` and `## Boundary isolation` protecting code, schemas, and CLI commands | Persona or prose rules mutating code syntax or schemas |
