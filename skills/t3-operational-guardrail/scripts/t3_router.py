@@ -9,15 +9,19 @@ Features:
 """
 import sys
 import os
+import fcntl
 import json
+import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
-STATE_FILE = Path("/tmp/t3_router_state.json")
+STATE_FILE = Path(os.environ.get("T3_ROUTER_STATE_FILE", "/tmp/t3_router_state.json"))
 CIRCUIT_THRESHOLD = 3
 COOLDOWN_SECONDS = 60
-AUTH_COOLDOWN_SECONDS = 900
+AUTH_COOLDOWN_SECONDS = 120
+MAX_COOLDOWN_SECONDS = 3600
 TIMEOUT_CODES = {408, 504}
 TRANSIENT_CODES = {429, 502, 503} | TIMEOUT_CODES
 AUTH_CODES = {401}
@@ -56,67 +60,90 @@ def save_state(state: dict):
             pass
         raise
 
+@contextmanager
+def state_lock():
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = STATE_FILE.with_name(f".{STATE_FILE.name}.lock")
+    with open(lock_path, "a+", encoding="utf-8") as lock_f:
+        fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
+
+def clamp_cooldown(seconds: int | None, default: int) -> int:
+    if seconds is None:
+        return default
+    if seconds > MAX_COOLDOWN_SECONDS:
+        print(f"[ROUTER] Clamping cooldown {seconds}s to MAX_COOLDOWN_SECONDS ({MAX_COOLDOWN_SECONDS}s).")
+        return MAX_COOLDOWN_SECONDS
+    return seconds
+
 def record_error(model: str, error_code: int, cooldown_seconds: int | None = None):
-    state = load_state()
-    circ = state["circuits"].setdefault(model, {"failures": 0, "open_until": 0, "state": "CLOSED"})
-    if error_code in AUTH_CODES:
-        wait = cooldown_seconds if cooldown_seconds is not None else AUTH_COOLDOWN_SECONDS
-        circ["failures"] += 1
-        circ["state"] = "OPEN"
-        circ["open_until"] = time.time() + wait
-        state["stats"]["tripped_count"] += 1
-        print(f"[CIRCUIT OPENED] Model {model} hit auth error {error_code}. Cooldown {wait}s.")
-    elif error_code == 429 and cooldown_seconds is not None:
-        circ["failures"] += 1
-        circ["state"] = "OPEN"
-        circ["open_until"] = time.time() + cooldown_seconds
-        state["stats"]["tripped_count"] += 1
-        print(f"[CIRCUIT OPENED] Model {model} exhausted quota (429). Cooldown {cooldown_seconds}s.")
-    elif error_code in TRANSIENT_CODES:
-        wait = cooldown_seconds if cooldown_seconds is not None else COOLDOWN_SECONDS
-        circ["failures"] += 1
-        if circ["failures"] >= CIRCUIT_THRESHOLD:
+    with state_lock():
+        state = load_state()
+        circ = state["circuits"].setdefault(model, {"failures": 0, "open_until": 0, "state": "CLOSED"})
+        if error_code in AUTH_CODES:
+            wait = clamp_cooldown(cooldown_seconds, AUTH_COOLDOWN_SECONDS)
+            circ["failures"] += 1
             circ["state"] = "OPEN"
             circ["open_until"] = time.time() + wait
             state["stats"]["tripped_count"] += 1
-            print(f"[CIRCUIT OPENED] Model {model} exceeded {CIRCUIT_THRESHOLD} errors (last {error_code}). Cooldown {wait}s.")
-    save_state(state)
+            print(f"[CIRCUIT OPENED] Model {model} hit auth error {error_code}. Cooldown {wait}s.")
+        elif error_code == 429 and cooldown_seconds is not None:
+            wait = clamp_cooldown(cooldown_seconds, COOLDOWN_SECONDS)
+            circ["failures"] += 1
+            circ["state"] = "OPEN"
+            circ["open_until"] = time.time() + wait
+            state["stats"]["tripped_count"] += 1
+            print(f"[CIRCUIT OPENED] Model {model} exhausted quota (429). Cooldown {wait}s.")
+        elif error_code in TRANSIENT_CODES:
+            wait = clamp_cooldown(cooldown_seconds, COOLDOWN_SECONDS)
+            circ["failures"] += 1
+            if circ["failures"] >= CIRCUIT_THRESHOLD:
+                circ["state"] = "OPEN"
+                circ["open_until"] = time.time() + wait
+                state["stats"]["tripped_count"] += 1
+                print(f"[CIRCUIT OPENED] Model {model} exceeded {CIRCUIT_THRESHOLD} errors (last {error_code}). Cooldown {wait}s.")
+        save_state(state)
 
 def record_success(model: str):
-    state = load_state()
-    circ = state["circuits"].setdefault(model, {"failures": 0, "open_until": 0, "state": "CLOSED"})
-    circ["failures"] = 0
-    circ["state"] = "CLOSED"
-    circ["open_until"] = 0
-    save_state(state)
+    with state_lock():
+        state = load_state()
+        circ = state["circuits"].setdefault(model, {"failures": 0, "open_until": 0, "state": "CLOSED"})
+        circ["failures"] = 0
+        circ["state"] = "CLOSED"
+        circ["open_until"] = 0
+        save_state(state)
 
 def select_model(task_type: str = "mutation") -> dict:
     """
     Selects model based on task risk and circuit state.
     task_type: 'mutation' | 'read_only' | 'search'
     """
-    state = load_state()
-    primary = state["circuits"].get(PRIMARY_MODEL, {})
-    now = time.time()
+    with state_lock():
+        state = load_state()
+        primary = state["circuits"].get(PRIMARY_MODEL, {})
+        now = time.time()
 
-    # Check Primary Circuit
-    if primary.get("state") == "OPEN":
-        if now < primary.get("open_until", 0):
-            print(f"[ROUTER] Primary {PRIMARY_MODEL} circuit is OPEN (cooldown active).")
-            if task_type in ["read_only", "search"]:
-                state["stats"]["routed_fallback"] += 1
-                save_state(state)
-                return {"model": FALLBACK_MODEL, "mode": "fallback_read_only", "max_turns": 8}
+        # Check Primary Circuit
+        if primary.get("state") == "OPEN":
+            if now < primary.get("open_until", 0):
+                print(f"[ROUTER] Primary {PRIMARY_MODEL} circuit is OPEN (cooldown active).")
+                if task_type in ["read_only", "search"]:
+                    state["stats"]["routed_fallback"] += 1
+                    save_state(state)
+                    return {"model": FALLBACK_MODEL, "mode": "fallback_read_only", "max_turns": 8}
+                else:
+                    # Fatal/Closed: Do not delegate mutation to unverified free tier
+                    sys.stderr.write(f"[ROUTER HALT] Primary {PRIMARY_MODEL} unavailable and task requires mutation. Fail-closed.\n")
+                    sys.exit(78)
             else:
-                # Fatal/Closed: Do not delegate mutation to unverified free tier
-                sys.stderr.write(f"[ROUTER HALT] Primary {PRIMARY_MODEL} unavailable and task requires mutation. Fail-closed.\n")
-                sys.exit(78)
-        else:
-            print(f"[ROUTER] Primary {PRIMARY_MODEL} entering HALF-OPEN probe.")
+                print(f"[ROUTER] Primary {PRIMARY_MODEL} entering HALF-OPEN probe.")
 
-    state["stats"]["routed_primary"] += 1
-    save_state(state)
-    return {"model": PRIMARY_MODEL, "mode": "primary", "max_turns": None}
+        state["stats"]["routed_primary"] += 1
+        save_state(state)
+        return {"model": PRIMARY_MODEL, "mode": "primary", "max_turns": None}
 
 
 def probe_model(model: str):
@@ -151,21 +178,46 @@ def run_self_test() -> int:
             except SystemExit as exc:
                 assert exc.code == 78
 
-            # 3. 401 auth failure trips immediately with long default cooldown
+            # 3. 401 auth failure trips immediately with short default cooldown (120s)
             record_success(PRIMARY_MODEL)
             record_error(PRIMARY_MODEL, 401)
             st = load_state()["circuits"][PRIMARY_MODEL]
             assert st["state"] == "OPEN"
-            assert 890 <= st["open_until"] - time.time() <= 905
+            assert 110 <= st["open_until"] - time.time() <= 125
 
-            # 4. Explicit quota cooldown on 429 trips immediately with caller window
+            # 4. Explicit quota cooldown on 429 trips immediately and clamps above MAX_COOLDOWN_SECONDS
             record_success(PRIMARY_MODEL)
-            record_error(PRIMARY_MODEL, 429, cooldown_seconds=3600)
+            record_error(PRIMARY_MODEL, 429, cooldown_seconds=86400)
             st = load_state()["circuits"][PRIMARY_MODEL]
             assert st["state"] == "OPEN"
             assert 3590 <= st["open_until"] - time.time() <= 3605
 
-            # 5. Atomic temp files cleaned up
+            # 5. Concurrent 4-process read-modify-write stress test (zero lost updates under flock)
+            record_success(PRIMARY_MODEL)
+            env = os.environ.copy()
+            env["T3_ROUTER_STATE_FILE"] = str(STATE_FILE)
+            script_path = str(Path(__file__).resolve())
+            workers = [
+                subprocess.Popen(
+                    [
+                        sys.executable, "-c",
+                        (
+                            "import sys, subprocess; "
+                            f"[subprocess.run([sys.executable, {script_path!r}, 'error', {PRIMARY_MODEL!r}, '503'], check=True) "
+                            "for _ in range(5)]"
+                        ),
+                    ],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                )
+                for _ in range(4)
+            ]
+            for w in workers:
+                assert w.wait() == 0
+            final_failures = load_state()["circuits"][PRIMARY_MODEL]["failures"]
+            assert final_failures == 20, f"Lost update detected: expected 20 failures, got {final_failures}"
+
+            # 6. Atomic temp files cleaned up
             assert list(Path(tmpdir).glob(".t3_router_*.tmp")) == []
         finally:
             STATE_FILE = orig_state
