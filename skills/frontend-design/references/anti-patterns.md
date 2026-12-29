@@ -74,6 +74,30 @@ Applying action-button clearance padding (`pe-*`, `pr-*`) to a flex-row trigger 
 
 **Fix.** Keep trigger inline padding uniform (`px-3`), pass width and layout classes to the shared wrapper or use an in-flow flex shell, and place logical clearance padding (`pe-*`) exclusively on the inner `<span>` wrapping `{children}`. Use logical properties (`pe-*`, `end-*`) so RTL layouts mirror cleanly.
 
+### Middle-dot meta strings and decorative button arrows
+
+Joining unrelated metadata with middle dots (`A · B · C`) or placing trailing arrow glyphs (`↗`, `→`) inside routine primary and secondary buttons.
+
+**Why it fails.** Dense delimiter chains slow horizontal scanning and read as generated template copy, while repeated button arrows compete visually with labels that already name the action.
+
+**Fix.** Replace middle-dot strings with aligned columns, whitespace, or parenthetical dates, and omit trailing arrows from standard verb-object buttons (reserving direction glyphs strictly for navigation or external links).
+
+### Uniform SemiBold weight inflation in Operate views
+
+Setting page titles, KPI numerals, table rows, badges, and buttons all at `font-weight: 600` across dense workspace screens.
+
+**Why it fails.** When every tier shouts at the same weight, primary focal points disappear and the interface reads cramped and synthetic rather than calm and scannable.
+
+**Fix.** Default Operate headings and large KPI figures to weight `400`, body and interactive controls to `400` or `500`, and reserve `600` strictly for subtle disambiguation where size or color alone cannot separate levels.
+
+### Unchecked programmatic render bounds and default fills
+
+Accepting exit code `0` from headless design, SVG, PDF, or canvas generators without visually inspecting exported frames.
+
+**Why it fails.** Headless renderers frequently assign opaque default fills when `fill` is omitted, wrap or clip text inside narrow fixed-width containers, and shift vector paths by their internal bounding-box minimum coordinates.
+
+**Fix.** Set transparent fills explicitly (`"none"`), compute proportional text-width budgets before emission, normalize vector coordinates relative to their declared box origin, and inspect every exported frame image plus a fresh-context visual critique before claiming completion.
+
 ## Audit reporting format
 
 Emit findings compactly with CSS macrostructure stamp verification:

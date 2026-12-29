@@ -108,3 +108,10 @@ Build mobile-first with `min-width` content-driven breakpoints (commonly `640`, 
   1. **Primary gesture.** Tap and drag with the target input mechanism; confirm the drag completes cleanly rather than stalling mid-track.
   2. **Scroll conflict isolation.** Swipe along the page scroll axis across the control (page scrolls cleanly without unintended value jumps) and drag along the control axis (moves the control without dragging the page).
   3. **Honest evidence labeling.** State explicitly in `$UXR_RUN_DIR/report.md` what produced the observation (`emulated viewport`, `synthesized touch`, rendering engine such as WebKit vs Chromium, or `physical device`) and move any unreachable hardware/touch gap to `uninspected`.
+
+### Rendered dark hairline delta and quantitative fidelity
+
+Hex math alone misses two recurring failure modes in dense workspaces and analytical mockups:
+
+- **Antialiased dark hairlines (`AA-35`).** A `1px` dark-theme divider loses roughly `60%` of its theoretical contrast to antialiasing and reads as borderless on rendered output. Measure actual rendered gray-level delta against the adjacent background (`>= 40` gray levels target) and test every muted text token against secondary tinted chrome surfaces (muted cards, side rails, headers), not only primary `#FFFFFF`.
+- **Quantitative and chart truthfulness (`AA-34`).** Before approving any ERP, finance, or analytics view, audit every visible number and chart together. Confirm line items sum to totals and percentages match the stated base, anchor bar/line charts at a zero baseline (or label truncation explicitly), verify X-axis dates match the active period filter, confirm sparkline peak/endpoint direction matches summary captions with labeled Y bounds, and reconcile navigation badges/KPI counts against visible rows or explicit pagination cues.

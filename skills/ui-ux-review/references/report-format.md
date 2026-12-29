@@ -20,10 +20,10 @@ Keep deterministic violations strictly separated from subjective craft observati
 
 | Channel | Allowed evidence tags | Blocks merge | Markdown cap | Scope |
 | --- | --- | --- | --- | --- |
-| `blocking` | `[measured]`, `[operated]` | Yes | 12 | `AA-1` to `AA-33`, WCAG 2.2 AA failures, unrecoverable data loss, production `AS-01` and `AS-02` |
+| `blocking` | `[measured]`, `[operated]` | Yes | 12 | `AA-1` to `AA-35`, WCAG 2.2 AA failures, unrecoverable data loss, production `AS-01` and `AS-02` |
 | `advisory` | `[seen]`, `[inferred]`, `[measured]` | No | Unlimited | `AS-03` to `AS-05`, scaffold-waived `AS-01` and `AS-02`, `VIS-01` to `VIS-06`, taste polish |
 
-Every `blocking` finding must cite an exact rule code (`AA-1` to `AA-33`, production `AS-01`/`AS-02`, or WCAG SC), exact `file.ext:line`, and a `[measured]` or `[operated]` probe. Unclassified findings default to `advisory`.
+Every `blocking` finding must cite an exact rule code (`AA-1` to `AA-35`, production `AS-01`/`AS-02`, or WCAG SC), exact `file.ext:line`, and a `[measured]` or `[operated]` probe. Unclassified findings default to `advisory`.
 
 ### Scaffold mode waiver (`AS-01` and `AS-02`)
 
@@ -40,7 +40,7 @@ Write every detected finding without truncation to `$UXR_RUN_DIR/blocking-findin
 ### Severity mapping and fresh-context verification
 
 Map UI findings into three severity tiers cleanly:
-- **Blocker.** Hard-gate violations (`blocking` channel: `AA-1` to `AA-33`, WCAG 2.2 AA contrast or focus ring loss, 320px breakage, CLS, production `AS-01`/`AS-02`, unrecoverable data loss).
+- **Blocker.** Hard-gate violations (`blocking` channel: `AA-1` to `AA-35`, WCAG 2.2 AA contrast or focus ring loss, 320px breakage, CLS, production `AS-01`/`AS-02`, unrecoverable data loss).
 - **Warning.** Usability or cognitive regressions (`advisory` or purpose-gate: non-concentric radii, touch reachability gaps, premature validation, missing empty states, `AS-03` to `AS-05`).
 - **Nit.** Minor typographic polish, slight spacing imbalance, or microcopy consistency tweaks (`advisory`).
 

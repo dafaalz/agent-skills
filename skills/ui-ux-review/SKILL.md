@@ -94,7 +94,7 @@ Completion criterion. `$UXR_RUN_DIR/findings-draft.md` contains cited cognitive,
 
 Emit the final two-channel report and machine-readable sidecar per `references/report-format.md`:
 
-1. Split findings strictly into `blocking` (WCAG `AA-1` to `AA-33`, unrecoverable data loss, production `AS-01`/`AS-02`; capped at 12 rows in markdown) and `advisory` (`AS-03` to `AS-05`, scaffold-waived `AS-01`/`AS-02`, `VIS-01` to `VIS-06`).
+1. Split findings strictly into `blocking` (WCAG `AA-1` to `AA-35`, unrecoverable data loss, production `AS-01`/`AS-02`; capped at 12 rows in markdown) and `advisory` (`AS-03` to `AS-05`, scaffold-waived `AS-01`/`AS-02`, `VIS-01` to `VIS-06`).
 2. Write the un-truncated JSON inventory (`finding_id`, `rule_code`, `channel`, `severity`, `file`, `line`, `evidence_tag`, `remediation_patch`) to `$UXR_RUN_DIR/blocking-findings.json`.
 3. Write `$UXR_RUN_DIR/report.md` with YAML `evidence_basis` and `uninspected` headers plus sections `## Verdict`, `## Findings`, `## Scope`, and `## Evidence`, storing any Playwright screenshots under `$UXR_RUN_DIR/screenshots/` (`R-40`).
 4. Route visual restyling handoffs to `frontend-design` (`UXR_REPORT_PATH="$UXR_RUN_DIR/report.md"`) and motion fixes to `ui-motion`.
@@ -139,6 +139,8 @@ Completion criterion. `$UXR_RUN_DIR/report.md` and `$UXR_RUN_DIR/blocking-findin
 | AA-31 | Dead scroll zones | Pins content across `> 300px` scroll with zero visual change | Reads as a frozen viewport | Provide continuous scroll feedback or remove dead pinning |
 | AA-32 | Dynamic canvas text contrast | Renders text over video or canvas without multi-frame checks | Text becomes illegible when background frames brighten | Add localized scrims passing WCAG AA across all frames |
 | AA-33 | False sequence numbering | Adds decorative `01 / 02 / 03` markers to unordered sections | Implies false chronological ordering | Omit ordinal markers unless sequence is mandatory |
+| AA-34 | Data and chart fidelity drift | Ships mockups or dashboards with broken arithmetic, non-zero baselines without disclosure, filter-to-axis period mismatch, reversed sparklines, or unreconciled badge counts | Destroys user trust in analytical and financial tools | Verify every subtotal, percentage, and balance ties out, plot zero-baseline axes matching active filter periods, align sparkline peaks with captions, and reconcile counts against visible rows or pagination |
+| AA-35 | Rendered contrast blind spot | Checks contrast solely via hex math on primary white surfaces without verifying muted text on secondary tints or rendered dark-mode hairlines | Antialiased dark `1px` hairlines drop up to 60% contrast and muted text slips below `4.5:1` on tinted panels | Check muted text tokens against every background surface they touch and measure rendered-pixel delta (`>= 40` gray levels) on dark `1px` hairlines |
 | AS-01 | Dead interactive control | Renders buttons, links, or menus with zero handler or state change | Violates functional completeness (`C-2`) | Wire real handler, or mark `data-scaffold="true"` and `aria-disabled="true"` in scaffold mode |
 | AS-02 | Ghost navigation target | Links to routes or anchors absent from `ROUTE_MANIFEST.md` | Breaks navigation trust | Restrict links to manifest routes, or declare in `SCAFFOLD.md` |
 | AS-03 | Fabricated proof claims | Invents metrics, testimonials, or certifications without sources | Violates evidence integrity (`C-5`) | Display verified data or explicit `[LOGO]` / `[REAL DATA]` placeholders |

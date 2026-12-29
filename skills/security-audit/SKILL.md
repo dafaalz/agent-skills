@@ -135,6 +135,7 @@ Rate confirmed findings strictly by observed impact:
 | SEC-6 | Scoping skip | Launches hunter waves before Phase 2 user confirmation | Wastes subagent budget on unapproved scope | Persist user confirmation in `$SEC_OUT_DIR/scope-approval.md` first |
 | SEC-7 | Prose-only finding | Emits markdown claims without structured JSON evidence | Fails schema validation and automated re-testing | Back every finding with validated `$SEC_OUT_DIR/findings.json` records |
 | SEC-8 | Target mutation | Writes audit state or patches inside the target repository | Corrupts the audit baseline and breaks `<HARD-GATE>` | Keep target read-only and confine all writes to `$SEC_OUT_DIR` |
+| SEC-9 | Unchecked archive extraction | Extracts untrusted archives directly into live directories without entry validation | Allows path traversal (`..`), symlink escapes, or partial overwrite of live state | Preflight archive entries against traversal and symlinks, extract to an isolated staging directory, and verify resolved paths stay within the target root before atomic swap (e.g. `bsdtar -tvf` or `tarfile` inspection and symlink checks) |
 
 ## Boundary isolation
 
