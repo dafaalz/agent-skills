@@ -28,6 +28,10 @@ FORBIDDEN_DUMMY_COMMANDS = {
 }
 ALLOWED_EXECUTABLES = {"python3", "python", "git", "shasum", "wc", "grep"}
 ALLOWED_PYTHON_FLAGS = {"--all", "--json", "--strict", "--self-test"}
+ALLOWED_UNITTEST_FLAGS = {"-s", "-p", "-v", "-f", "-b", "-q", "-k", "--verbose", "--failfast", "--buffer"}
+UNITTEST_DOTTED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+UNITTEST_PATTERN_RE = re.compile(r"^[A-Za-z0-9_*?\[\].-]+$")
+UNITTEST_FILTER_RE = re.compile(r"^[A-Za-z0-9_.*?\[\]-]+$")
 FORBIDDEN_PYTHON_INLINE_FLAGS = {"-c", "-m", "-e", "-O", "-W"}
 FORBIDDEN_SHELL_META = {";", "&", "|", "$", "`"}
 EXPECTED_RULE_IDS = {
@@ -371,6 +375,26 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
     return 0
 
 
+def _is_safe_repo_rel_path(raw: str, repo_root: Path) -> bool:
+    if not raw or "\x00" in raw or "\\" in raw:
+        return False
+    p = Path(raw)
+    if p.is_absolute() or ".." in p.parts:
+        return False
+    root_resolved = repo_root.resolve()
+    cur = root_resolved
+    for part in p.parts:
+        if part in {"", "."}:
+            continue
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    try:
+        return cur.resolve().is_relative_to(root_resolved)
+    except ValueError:
+        return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Trusted Verification Receipt Executor")
     parser.add_argument("--claim", help="Assertion claim text for receipt")
@@ -423,18 +447,51 @@ def main() -> int:
         if len(argv) < 2:
             print("Error: python invocation requires a script path.", file=sys.stderr)
             return 1
-        for a in argv[1:]:
-            if a in FORBIDDEN_PYTHON_INLINE_FLAGS:
+        is_unittest = len(argv) >= 3 and argv[1] == "-m" and argv[2] == "unittest"
+        for idx, a in enumerate(argv[1:], start=1):
+            if a in FORBIDDEN_PYTHON_INLINE_FLAGS and not (is_unittest and idx == 1 and a == "-m"):
                 print(f"Error: Inline execution flag '{a}' is forbidden. Only script paths under the workspace are permitted.", file=sys.stderr)
                 return 1
-        script_file = Path(argv[1])
-        if not script_file.is_file() or not script_file.name.endswith(".py"):
-            print(f"Error: python script target '{argv[1]}' must be an existing .py file.", file=sys.stderr)
-            return 1
-        for a in argv[2:]:
-            if a.startswith("-") and a not in ALLOWED_PYTHON_FLAGS:
-                print(f"Error: Forbidden or unknown argument '{a}' passed to python. Permitted: {ALLOWED_PYTHON_FLAGS}", file=sys.stderr)
+        if is_unittest:
+            repo_root = Path.cwd()
+            i = 3
+            while i < len(argv):
+                tok = argv[i]
+                if tok.startswith("-"):
+                    if tok not in ALLOWED_UNITTEST_FLAGS:
+                        print(f"Error: Forbidden or unknown unittest flag '{tok}'. Permitted: {sorted(ALLOWED_UNITTEST_FLAGS)}", file=sys.stderr)
+                        return 1
+                    if tok in {"-s", "-p", "-k"}:
+                        i += 1
+                        if i >= len(argv):
+                            print(f"Error: Flag '{tok}' requires an argument.", file=sys.stderr)
+                            return 1
+                        val = argv[i]
+                        if tok == "-s" and not _is_safe_repo_rel_path(val, repo_root):
+                            print(f"Error: Unsafe unittest start directory '{val}'. Must stay inside repo root with no '..' or symlinks.", file=sys.stderr)
+                            return 1
+                        if tok == "-p" and ("/" in val or "\\" in val or ".." in val or not UNITTEST_PATTERN_RE.match(val)):
+                            print(f"Error: Unsafe unittest pattern '{val}'.", file=sys.stderr)
+                            return 1
+                        if tok == "-k" and ("/" in val or "\\" in val or ".." in val or not UNITTEST_FILTER_RE.match(val)):
+                            print(f"Error: Unsafe unittest filter '{val}'.", file=sys.stderr)
+                            return 1
+                elif tok != "discover":
+                    is_dotted = bool(UNITTEST_DOTTED_RE.match(tok))
+                    is_safe_py = tok.endswith(".py") and _is_safe_repo_rel_path(tok, repo_root)
+                    if not (is_dotted or is_safe_py):
+                        print(f"Error: Invalid unittest target '{tok}'.", file=sys.stderr)
+                        return 1
+                i += 1
+        else:
+            script_file = Path(argv[1])
+            if not script_file.is_file() or not script_file.name.endswith(".py"):
+                print(f"Error: python script target '{argv[1]}' must be an existing .py file.", file=sys.stderr)
                 return 1
+            for a in argv[2:]:
+                if a.startswith("-") and a not in ALLOWED_PYTHON_FLAGS:
+                    print(f"Error: Forbidden or unknown argument '{a}' passed to python. Permitted: {ALLOWED_PYTHON_FLAGS}", file=sys.stderr)
+                    return 1
 
     # Shell metacharacter check
     for arg in argv:
@@ -469,8 +526,12 @@ def main() -> int:
     stderr_hash = compute_sha256(proc.stderr)
 
     stdout_text = proc.stdout.decode("utf-8", errors="replace")
+    stderr_text = proc.stderr.decode("utf-8", errors="replace")
+    combined_text = f"{stdout_text}\n{stderr_text}"
     linter_data = parse_linter_json(stdout_text)
 
+    effective_rc = proc.returncode
+    zero_target_err = b""
     line_counts = {}
     if linter_data:
         passed_count = linter_data.get("targets_passed", 0)
@@ -478,12 +539,29 @@ def main() -> int:
         rules = linter_data.get("rules", [])
         rules_executed = linter_data.get("rules_executed", [])
         line_counts = linter_data.get("line_counts", {})
+        if linter_data.get("targets_checked", passed_count + failed_count) == 0:
+            passed_count, failed_count, effective_rc = 0, 1, 1
+            zero_target_err = b"Error: Linter checked 0 targets. Fail-closed.\n"
     else:
         lint_match = re.search(r"Summary:\s*(\d+)\s*targets checked\.\s*(\d+)\s*errors", stdout_text)
+        ran_match = re.search(r"(?m)^Ran\s+(\d+)\s+tests?\b", combined_text)
         if lint_match:
             total = int(lint_match.group(1))
             errors = int(lint_match.group(2))
-            passed_count, failed_count = total - errors, errors
+            if total == 0:
+                passed_count, failed_count, effective_rc = 0, 1, 1
+                zero_target_err = b"Error: Linter checked 0 targets. Fail-closed.\n"
+            else:
+                passed_count, failed_count = total - errors, errors
+        elif ran_match:
+            ran_total = int(ran_match.group(1))
+            if ran_total == 0:
+                passed_count, failed_count, effective_rc = 0, 1, 1
+                zero_target_err = b"Error: Test command executed 0 tests (Ran 0 tests). Fail-closed.\n"
+            elif proc.returncode == 0:
+                passed_count, failed_count = ran_total, 0
+            else:
+                passed_count, failed_count = 0, ran_total
         elif proc.returncode == 0:
             passed_count, failed_count = 1, 0
         else:
@@ -494,7 +572,7 @@ def main() -> int:
     lc_sha = compute_file_sha256(lc_path) if lc_path.is_file() else None
 
     claim_text = args.claim or (
-        f"argv={argv} exited {proc.returncode}; "
+        f"argv={argv} exited {effective_rc}; "
         f"{passed_count} targets passed; "
         f"rules length {len(rules)} with failed {failed_count}; "
         f"worktree_clean {worktree_clean}; "
@@ -521,7 +599,7 @@ def main() -> int:
         "stdout_capture_path": str(stdout_path.as_posix()),
         "start_time_iso8601": start_iso,
         "end_time_iso8601": end_iso,
-        "exit_code": proc.returncode,
+        "exit_code": effective_rc,
         "stdout_sha256": stdout_hash,
         "stderr_sha256": stderr_hash,
         "test_count_passed": passed_count,
@@ -535,15 +613,15 @@ def main() -> int:
     hash_path.write_text(f"{receipt_sha}  {receipt_path.as_posix()}\n")
 
     print(f"EXECUTED: {cmd_str}")
-    print(f"EXIT CODE: {proc.returncode} (passed: {passed_count}, failed: {failed_count})")
+    print(f"EXIT CODE: {effective_rc} (passed: {passed_count}, failed: {failed_count})")
     print(f"STDOUT SHA256: {stdout_hash}")
     print(f"RECEIPT WRITTEN: {receipt_path} (hash: {receipt_sha})")
 
     # Mirror child process stdout to terminal
     sys.stdout.buffer.write(proc.stdout)
-    sys.stderr.buffer.write(proc.stderr)
+    sys.stderr.buffer.write(proc.stderr + zero_target_err)
 
-    return proc.returncode
+    return effective_rc
 
 
 if __name__ == "__main__":

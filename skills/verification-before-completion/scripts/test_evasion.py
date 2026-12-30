@@ -202,6 +202,45 @@ def main() -> int:
     else:
         print(f"[FAIL] Evasion 12: R9 backticked fuzzy identifier was NOT detected (exit {code})")
 
+    # 13. Unittest path traversal and symlink escapes rejected by run_receipt.py
+    unittest_evasions = [
+        ("Evasion 13: unittest -s ../.. traversal rejected", "python3 -m unittest discover -s ../..", "unsafe unittest start directory"),
+        ("Evasion 14: unittest -s /tmp absolute path rejected", "python3 -m unittest discover -s /tmp", "unsafe unittest start directory"),
+        ("Evasion 15: unittest target with .. rejected", "python3 -m unittest ../evil.py", "invalid unittest target"),
+        ("Evasion 16: unittest -p ../test_*.py traversal rejected", "python3 -m unittest discover -p ../test_*.py", "unsafe unittest pattern"),
+        ("Evasion 17: unittest -k ../../foo traversal rejected", "python3 -m unittest discover -k ../../foo", "unsafe unittest filter"),
+    ]
+    for label, cmd_str, expected_msg in unittest_evasions:
+        tests_run += 1
+        code, out, err = run_cmd([sys.executable, str(run_receipt), "--command", cmd_str], repo_root)
+        if code != 0 and expected_msg in (out + err).lower():
+            print(f"[PASS] {label}")
+            tests_passed += 1
+        else:
+            print(f"[FAIL] {label} (exit {code}, out={err.strip()!r})")
+
+    # 18. Unittest -s symlink escaping repo root rejected
+    tests_run += 1
+    with tempfile.TemporaryDirectory() as ext_dir:
+        sym_path = repo_root / ".agents" / "_tmp_evasion_sym"
+        sym_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if sym_path.exists() or sym_path.is_symlink():
+                sym_path.unlink()
+            sym_path.symlink_to(ext_dir)
+            code, out, err = run_cmd(
+                [sys.executable, str(run_receipt), "--command", "python3 -m unittest discover -s .agents/_tmp_evasion_sym"],
+                repo_root,
+            )
+            if code != 0 and "unsafe unittest start directory" in (out + err).lower():
+                print("[PASS] Evasion 18: unittest -s symlink escape rejected")
+                tests_passed += 1
+            else:
+                print(f"[FAIL] Evasion 18: unittest -s symlink escape NOT rejected (exit {code})")
+        finally:
+            if sym_path.is_symlink():
+                sym_path.unlink()
+
     print("=" * 70)
     print(f"ADVERSARIAL EVASION TEST RESULTS: {tests_passed}/{tests_run} passed")
     print("=" * 70)

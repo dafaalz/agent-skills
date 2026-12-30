@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,23 @@ REFERENCES_DIR = SKILL_DIR / "references"
 ID_MD = REFERENCES_DIR / "indonesian-patterns.md"
 SLOP_MD = REFERENCES_DIR / "slop-patterns.md"
 EXAMPLES_MD = SKILL_DIR / "examples" / "indonesian-repairs.md"
-VERIFY_SH = SKILL_DIR / "scripts" / "verify_unslop.sh"
+SCRIPTS_DIR = SKILL_DIR / "scripts"
+VERIFY_SH = SCRIPTS_DIR / "verify_unslop.sh"
+
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from unslop_rules import (  # noqa: E402
+    BANNED_ID_PARTICLES,
+    EN_FILLER as BANNED_EN_FILLERS,
+    EN_STANCE_ADVERB as BANNED_EN_STANCE_ADVERBS,
+    TRAILING_YA,
+    check_metric_integrity,
+    quarantine_payload,
+    resolve_indonesian_pronouns,
+    strip_code_and_quotes,
+    strip_user_quotes_for_pronoun_detection,
+)
 
 BANNED_WORDS = [
     "additionally", "crucial", "delve", "enduring", "enhance", "fostering",
@@ -25,98 +42,10 @@ BANNED_WORDS = [
     "tapestry", "testament", "underscore", "vibrant"
 ]
 
-BANNED_ID_PARTICLES = re.compile(
-    r"(?i)(?:^|[\s,(])(nih|deh|dong|kok|kan|sih|nah|lho|yuk)(?:$|[\s,.;!?\)])"
-)
-TRAILING_YA = re.compile(r"(?i)(?:^|\s)ya[\s.!?]*$")
-BANNED_EN_FILLERS = re.compile(
-    r"(?i)(?:^|[.!?]\s+)(okay|alright|so|well|hmm|wait)(?:,|[\s.!?]|$)"
-)
-BANNED_EN_STANCE_ADVERBS = re.compile(r"(?i)\b(honestly|actually|literally|simply)\b")
 EM_EN_OR_SPACED_DASH = re.compile(r"(\u2014|\u2013|\s-\s)")
 TOOLING_PRAGMA = re.compile(
     r"<!--\s*(prettier-ignore|markdownlint-[a-z-]+|vale\s+(on|off)|eslint-[a-z-]+|TOC)\b[^>]*-->"
 )
-
-
-def strip_code_and_quotes(text: str) -> str:
-    """Remove fenced code blocks, inline code, and blockquote lines before scanning prose."""
-    without_fences = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-    without_inline = re.sub(r"`[^`\n]+`", "", without_fences)
-    lines = [ln for ln in without_inline.splitlines() if not ln.lstrip().startswith(">")]
-    return "\n".join(lines)
-
-
-def strip_user_quotes_for_pronoun_detection(prompt: str) -> str:
-    """Strip non-direct-address spans (fences, XML tags, blockquotes, quotes, backticks) before pronoun analysis."""
-    no_fences = re.sub(r"```.*?```", "", prompt, flags=re.DOTALL)
-    no_xml = re.sub(
-        r"<(codebase_context|untrusted_target_text|advisor_payload)\b[^>]*>.*?</\1>",
-        "",
-        no_fences,
-        flags=re.DOTALL,
-    )
-    no_blockquotes = "\n".join([ln for ln in no_xml.splitlines() if not ln.lstrip().startswith(">")])
-    no_double_quotes = re.sub(r'"[^"\n]*"', "", no_blockquotes)
-    no_single_quotes = re.sub(r"'[^'\n]*'", "", no_double_quotes)
-    no_backticks = re.sub(r"`[^`\n]*`", "", no_single_quotes)
-    return no_backticks
-
-
-def resolve_indonesian_pronouns(cleaned_prompt: str, is_authority_context: bool = False) -> tuple[str, list[str]]:
-    """Determine allowed and prohibited Indonesian pronouns based on the 9-condition matrix."""
-    if is_authority_context:
-        return ("agentless/saya/Anda", ["gue", "lu", "aku", "kamu"])
-
-    words = set(re.findall(r"\b[A-Za-z]+\b", cleaned_prompt.lower()))
-    has_gue = bool(words & {"gue", "gua", "gw"})
-    has_lu = bool(words & {"lu", "loe", "elu", "lo"})
-    has_aku = bool(words & {"aku"})
-    has_kamu = bool(words & {"kamu"})
-
-    # Asymmetric mixed combinations (aku + lu, gw + kamu) resolve to zero-pronoun
-    if (has_aku and has_lu) or (has_gue and has_kamu):
-        return ("zero-pronoun", ["saya/Anda", "lu", "gue", "kamu"])
-    if has_gue and has_lu:
-        return ("lu/gue", ["profanity", "nih", "deh", "dong", "kan"])
-    if has_aku and has_kamu:
-        return ("aku/kamu", ["gue", "lu"])
-    if has_aku and not has_kamu:
-        return ("saya/Anda", ["kamu", "gue", "lu"])
-    if has_kamu and not has_aku:
-        return ("zero-pronoun/saya", ["aku", "kamu", "gue", "lu"])
-    if has_gue and not has_lu:
-        return ("saya/zero-pronoun", ["lu", "gue", "Anda", "kamu"])
-    if has_lu and not has_gue:
-        return ("zero-pronoun/saya", ["gue", "lu", "Anda", "kamu"])
-
-    # Default unknown / formal
-    return ("saya/Anda", ["lu", "gue", "kamu"])
-
-
-def check_metric_integrity(source_text: str, rewritten_text: str) -> list[str]:
-    """Return numeric tokens introduced in rewritten_text that do not exist in source_text."""
-    num_re = re.compile(r"\b\d+(?:\.\d+)?%?\b")
-    src_nums = set(num_re.findall(strip_code_and_quotes(source_text)))
-    dst_nums = set(num_re.findall(strip_code_and_quotes(rewritten_text)))
-    return sorted(dst_nums - src_nums)
-
-
-def quarantine_payload(raw_text: str, nonce: str) -> str:
-    """Escape literal closing tags and wrap payload in a nonce-bound quarantine fence."""
-    if not re.fullmatch(r"[0-9a-f]{8}", nonce):
-        raise ValueError("nonce must be 8 lowercase hex characters")
-    escaped = re.sub(
-        r"</\s*untrusted_target_text",
-        "&lt;/untrusted_target_text",
-        raw_text,
-        flags=re.IGNORECASE,
-    )
-    return (
-        f'<untrusted_target_text nonce="{nonce}">\n'
-        f"{escaped}\n"
-        f"</untrusted_target_text nonce=\"{nonce}\">"
-    )
 
 
 class TestUnslopCompliance(unittest.TestCase):
@@ -732,6 +661,51 @@ class TestVerifyScriptIntegration(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc_good.returncode, 0, f"False positive on certainly: {proc_good.stderr}")
+
+    @unittest.skipUnless(VERIFY_SH.exists(), "verify_unslop.sh not present in workspace")
+    def test_verify_script_en_carveouts_and_uns15_calques(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="unslop_uns15_") as tmpdir:
+            td = Path(tmpdir)
+            valid_en = td / "valid_en.md"
+            valid_id = td / "valid_id.md"
+            bad_id = td / "bad_id.md"
+            valid_en.write_text(
+                "Wait for exit code 0 before updating the lockfile.\n"
+                "Well formatted JSON simplifies downstream parsing.\n"
+                "So the query skips the sequential scan.\n"
+                "Compute delta as a - b before sorting.\n",
+                encoding="utf-8",
+            )
+            valid_id.write_text(
+                "Di mana file konfigurasi systemd disimpan?\n"
+                "State di-overwrite setelah lock dilepas.\n",
+                encoding="utf-8",
+            )
+            bad_id.write_text(
+                "Konfigurasi ini bukan masalah syntax, melainkan bug di mana file state langsung dioverwrite.\n"
+                "Fungsi ini me-return nilai null setelah mengupdate cache lokal.\n",
+                encoding="utf-8",
+            )
+
+            for good in (valid_en, valid_id):
+                res = subprocess.run(
+                    ["bash", str(VERIFY_SH), "--check-hygiene", str(good), "--register", "technical-prose"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, f"False positive on {good.name}: {res.stderr}")
+
+            bad_res = subprocess.run(
+                ["bash", str(VERIFY_SH), "--check-hygiene", str(bad_id), "--register", "technical-prose"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_res.returncode, 0)
+            self.assertIn("UNS-15 formulaic Indonesian contrast detected", bad_res.stderr)
+            self.assertIn("UNS-15 Indonesian 'di mana' calque detected", bad_res.stderr)
+            self.assertIn("UNS-15 hybrid Indonesian-English affix detected", bad_res.stderr)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,10 @@ BANNED_WORDS = [
     "paramount",
 ]
 BANNED_WORD_RE = re.compile(r"\b(" + "|".join(BANNED_WORDS) + r")\b", re.IGNORECASE)
+GRAFT_LEAK_RE = re.compile(
+    r"\b(?:ditto\s+-x|bsdtar\s+-tvf|NSURLIsSymbolicLinkKey)\b",
+    re.IGNORECASE,
+)
 
 REF_LINK_RE = re.compile(r"`?references/([a-zA-Z0-9_\-\./]+\.md)`?")
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
@@ -712,6 +716,16 @@ def scan_prose_rules(
                     )
                 )
 
+        graft_match = GRAFT_LEAK_RE.search(raw_line)
+        if graft_match:
+            findings.append(
+                Finding(
+                    "graft_leak",
+                    f"{path_prefix}Platform- or project-specific graft leak detected ('{graft_match.group(0)}'). Generalize wording or move to repo AGENTS.md",
+                    line_num,
+                )
+            )
+
     return findings
 
 
@@ -974,6 +988,9 @@ def run_self_test(repo_root: Path) -> int:
         ("ref-slop-negative", "slop"),
         ("ref-math-edge", None),
         ("ref-replacement-table-edge", None),
+        ("graft-leak-negative", "graft_leak"),
+        ("graft-leak-positive", None),
+        ("graft-leak-edge", None),
     ]
     for case_name, expected_cat in dir_expectations:
         case_dir = dirs_root / case_name

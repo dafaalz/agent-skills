@@ -45,92 +45,12 @@ done
 [ -n "$MODE" ] && [ -n "$TARGET" ] || usage
 [ -f "$TARGET" ] || { printf 'Target file missing: %s\n' "$TARGET" >&2; exit 1; }
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
 check_hygiene() {
   local file="$1"
   local reg="$2"
-  python3 - "$file" "$reg" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-register = sys.argv[2]
-raw = path.read_text(encoding="utf-8")
-
-# Isolate unquoted prose by stripping fenced code, inline code, and blockquotes.
-no_fences = re.sub(r"```.*?```", "", raw, flags=re.DOTALL)
-no_inline = re.sub(r"`[^`\n]+`", "", no_fences)
-prose_lines = [
-    (idx, ln)
-    for idx, ln in enumerate(no_inline.splitlines(), start=1)
-    if not ln.lstrip().startswith(">")
-]
-
-errors = []
-id_particle_re = re.compile(
-    r"(?i)(?:^|[\s,(])(nih|deh|dong|kok|kan|sih|nah|lho|yuk)(?:$|[\s,.;:!?\)])"
-)
-id_stance_adverb_re = re.compile(
-    r"(?i)\b(sebenarnya|sejujurnya|pada dasarnya|secara harfiah)\b"
-)
-trailing_ya_re = re.compile(r"(?i)(?:^|\s)ya[\s.!?]*$")
-en_filler_re = re.compile(
-    r"(?i)(?:^|[.!?]\s+)(okay|alright|so|well|hmm|wait)(?:,|[\s.!?]|$)"
-)
-en_stance_adverb_re = re.compile(
-    r"(?i)\b(honestly|actually|literally|simply)\b"
-)
-praise_re = re.compile(
-    r"(?i)(?:\b(?:certainly|great question|tentu saja)!|\b(?:good job|nice work|looks great|semoga membantu|sudah rapi dan jelas)\b)"
-)
-meta_opener_re = re.compile(
-    r"(?i)\b(berikut\s+(?:adalah|ini\s+adalah)|di\s+bawah\s+ini\s+adalah)\b"
-)
-url_re = re.compile(r"https?://[^\s)\]`'\"<>]+|file://[^\s)\]`'\"<>]+", re.I)
-file_line_re = re.compile(r"[\w./\\-]+:\d+(?::\d+)?")
-timestamp_re = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
-ratio_re = re.compile(r"\b\d+:\d+\b")
-math_re = re.compile(r"\$[^$\n]+\$")
-cc_re = re.compile(
-    r"^(?:[-*+]\s+)?(?:feat|fix|refactor|test|docs|chore|style|perf|ci|build)(?:\([^)]+\))?:\s+",
-    re.I,
-)
-
-for lineno, line in prose_lines:
-    stripped = line.strip()
-    if not stripped:
-        continue
-    prose_line = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", stripped)
-    if "\u2014" in line or "\u2013" in line or " - " in prose_line:
-        errors.append(f"{path}:{lineno} UNS-1 decorative dash detected")
-    if id_particle_re.search(line) or trailing_ya_re.search(line):
-        errors.append(f"{path}:{lineno} UNS-13 banned Indonesian colloquial particle detected")
-    if id_stance_adverb_re.search(line):
-        errors.append(f"{path}:{lineno} UNS-13 banned Indonesian stance adverb detected")
-    if en_filler_re.search(line):
-        errors.append(f"{path}:{lineno} UNS-13 banned English filler marker detected")
-    if en_stance_adverb_re.search(line):
-        errors.append(f"{path}:{lineno} UNS-13 banned English stance adverb detected")
-    if praise_re.search(line) or meta_opener_re.search(line):
-        errors.append(f"{path}:{lineno} UNS-3 chatbot filler or meta-opener detected")
-
-    if not (stripped.startswith("|") and stripped.endswith("|")) and not stripped.endswith(":"):
-        cleaned = math_re.sub("", stripped)
-        cleaned = url_re.sub("", cleaned)
-        cleaned = file_line_re.sub("", cleaned)
-        cleaned = timestamp_re.sub("", cleaned)
-        cleaned = ratio_re.sub("", cleaned)
-        cleaned = cc_re.sub("", cleaned)
-        if ":" in cleaned:
-            errors.append(f"{path}:{lineno} UNS-2 mid-sentence colon detected")
-
-if register not in ("conversational", "technical-prose"):
-    errors.append(f"Invalid register value: {register}")
-
-if errors:
-    sys.stderr.write("\n".join(errors) + "\n")
-    sys.exit(1)
-PY
+  python3 "$SCRIPT_DIR/unslop_rules.py" --check-hygiene "$file" --register "$reg"
 }
 
 check_boundaries() {
