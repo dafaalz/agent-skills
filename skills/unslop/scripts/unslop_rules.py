@@ -46,17 +46,57 @@ CC_RE = re.compile(
 )
 
 
+INLINE_BACKTICK_RE = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1", re.DOTALL)
+
+
+def strip_fenced_blocks(text: str) -> str:
+    """Remove CommonMark fenced code blocks (backtick or tilde, dynamic fence length)."""
+    kept: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip(" ")
+        indent = len(line) - len(stripped)
+        if not in_fence:
+            if indent <= 3 and (stripped.startswith("```") or stripped.startswith("~~~")):
+                ch = stripped[0]
+                run = len(stripped) - len(stripped.lstrip(ch))
+                info = stripped[run:].strip()
+                if ch == "`" and "`" in info:
+                    kept.append(line)
+                    continue
+                in_fence = True
+                fence_char = ch
+                fence_len = run
+                continue
+            kept.append(line)
+        else:
+            body = stripped.rstrip("\r\n")
+            if (
+                indent <= 3
+                and body.startswith(fence_char * fence_len)
+                and body.strip(fence_char).strip(" \t") == ""
+            ):
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+
+    return "".join(kept)
+
+
 def strip_code_and_quotes(text: str) -> str:
     """Remove fenced code blocks, inline code, and blockquote lines before scanning prose."""
-    without_fences = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-    without_inline = re.sub(r"`[^`\n]+`", "", without_fences)
+    without_fences = strip_fenced_blocks(text)
+    without_inline = INLINE_BACKTICK_RE.sub(" ", without_fences)
     lines = [ln for ln in without_inline.splitlines() if not ln.lstrip().startswith(">")]
     return "\n".join(lines)
 
 
 def strip_user_quotes_for_pronoun_detection(prompt: str) -> str:
     """Strip non-direct-address spans before evaluating Indonesian pronouns."""
-    no_fences = re.sub(r"```.*?```", "", prompt, flags=re.DOTALL)
+    no_fences = strip_fenced_blocks(prompt)
     no_xml = re.sub(
         r"<(codebase_context|untrusted_target_text|advisor_payload)\b[^>]*>.*?</\1>",
         "",
@@ -128,8 +168,8 @@ def quarantine_payload(raw_text: str, nonce: str) -> str:
 
 def check_hygiene(raw: str, register: str, label: str = "<input>") -> list[str]:
     """Run deterministic prose hygiene checks (UNS-1, UNS-2, UNS-3, UNS-13, UNS-15)."""
-    no_fences = re.sub(r"```.*?```", "", raw, flags=re.DOTALL)
-    no_inline = re.sub(r"`[^`\n]+`", "", no_fences)
+    no_fences = strip_fenced_blocks(raw)
+    no_inline = INLINE_BACKTICK_RE.sub(" ", no_fences)
     prose_lines = [
         (idx, ln)
         for idx, ln in enumerate(no_inline.splitlines(), start=1)
