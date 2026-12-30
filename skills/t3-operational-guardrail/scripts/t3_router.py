@@ -147,7 +147,13 @@ def select_model(task_type: str = "mutation") -> dict:
 
 
 def probe_model(model: str):
-    approved = {"gemini-3.8-flash-high", "deepseek-v4.1-flash-free"}
+    approved = {
+        "gemini-3.8-flash-high",
+        "deepseek-v4.1-flash-free",
+        "gemini-helium",
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
+    }
     if model not in approved:
         sys.stderr.write(f"[ROUTER DENIED 83] Model '{model}' unavailable or unapproved at probe.\n")
         sys.exit(83)
