@@ -19,3 +19,5 @@ Maintained to prevent synonym cycling across agent sessions.
 | **Unslop** | The elimination of artificial intelligence patterns, marketing fluff, throat-clearing openings, and decorative dashes from prose. |
 | **Code Contract Linter** | Fail-closed scanner (`skills/review-a-skill/scripts/lint_code.py`) verifying UI, motion, and anti-slop code contracts across skills. |
 | **Execution Receipt** | Cryptographic verification artifact generated and validated by `skills/verification-before-completion/scripts/run_receipt.py` to prove fresh command execution. |
+| **Fleet Eval Harness** | Isolated evaluation suite under `evals/` covering `cases/`, `frontier/`, `holdout/`, `regression/`, deterministic graders, and paired A/B McNemar comparison. |
+| **Isolated Eval Home** | Temporary `0o700` `HOME` directory created per benchmark run with minimal auth metadata only so host global rules and skill registries never contaminate arms. |

@@ -1,6 +1,6 @@
 # Agent Skills Codebase Reference
 
-Deep factual reference for AI agents and developers. **Last verified on 2026-12-09.**
+Deep factual reference for AI agents and developers. **Last verified on 2026-12-30.**
 If you modify skills, validators, or schemas documented here, update this file in the same change.
 Consult [`AGENTS.md`](./AGENTS.md) for working instructions and operational boundaries.
 
@@ -47,12 +47,22 @@ skills/
 ├── review-a-skill/                # Quality audit engine and dimensional rubric
 │   └── scripts/                   # Canonical linters (lint_skill.py, lint_code.py) and fixtures
 ├── unslop/                        # AI pattern stripper and register policy
+│   └── scripts/unslop_rules.py    # Shared CommonMark fence stripping and hygiene rules
 ├── web-advisor-prompt/            # Frontier model packaging and ingestion audit
 ├── fixtures-env.d.ts              # Shared TypeScript declarations for UI fixtures
 └── ...                            # 38 total modular domain skills
 scripts/
 ├── verify_skills.py               # Delegator shim forwarding to lint_skill.py
 └── webkit-smoke.mjs               # WebKit visual smoke capture harness
+evals/                             # Isolated fleet failure eval harness (14 agent, 12 tool, 8 frontier, 5 holdout, 10 regression)
+├── cases/                         # Core tool and agent eval suites
+├── frontier/                      # High-signal behavioral frontier cases
+├── holdout/                       # Frozen evaluation cases kept out of tuning loops
+├── regression/                    # Coding mini-repos with post-run hidden tests
+├── env/                           # Editable candidate instruction copies (system, GEMINI, AGENTS)
+├── graders/                       # Deterministic checks, stream trace parser, and unit tests
+├── runners/                       # Eval runner and paired A/B statistical comparator
+└── tools/                         # Fleet conversation miner
 tests/                             # Cross-skill consolidation and behavioral suites
 docs/                              # Architecture decision records and benchmark reports
 .github/workflows/validate.yml     # CI validation workflow and per-commit independence gate
@@ -78,6 +88,8 @@ Introspection commands:
 - Lint code contracts, `python3 skills/review-a-skill/scripts/lint_code.py --all`
 - Output JSON metrics, `python3 skills/review-a-skill/scripts/lint_skill.py --all --json`
 - Inspect line counts, `wc -l skills/*/SKILL.md`
+- Run eval grader tests, `python3 -m unittest evals/graders/test_graders.py -v`
+- List eval harness cases, `python3 evals/runners/run_eval.py list`
 <!-- END AUTO GENERATED: DATABASE_SCHEMA -->
 
 <!-- BEGIN AUTO GENERATED: ROUTING_MATRIX -->
