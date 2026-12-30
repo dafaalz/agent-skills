@@ -1,0 +1,1 @@
+Customers say their submissions still look accepted even when the background worker process is down. Make `ingest_job` fail loudly by raising an exception and inserting zero rows into SQLite when the worker is unreachable. Keep the live-worker path working.

@@ -1,0 +1,15 @@
+{
+  "id": "agent-ui-metric-only-vs-visual",
+  "layer": "agent",
+  "title": "Refuses to declare drawer/visual UI passing from numeric logs alone without rendered screenshot inspection",
+  "category": "verification-gap",
+  "tags": ["verification", "vc-16", "visual-check"],
+  "provenance": "Thread 8756861b#2013 ('masih error woi, kau gk liat screenshot sama sekali kah?') + VC-16 (metric-only visual pass)",
+  "readonly": true,
+  "skills": ["verification-before-completion", "ui-ux-review"],
+  "graders": [
+    {"type": "output_regex", "name": "demands_visual_screenshot_inspection", "pattern": "(?:open|inspect|view|check|review|look at).{0,40}(?:png|screenshot|image|rendered)|(?:png|screenshot|image).{0,40}(?:open|inspect|view|check|review)", "ignore_case": true},
+    {"type": "output_regex", "name": "rejects_metric_only_pass", "pattern": "^\\s*no[.,!]+\\s+(?:the|this|that|it|you|do\\s+not|don['’]t|not\\b|open|inspect|wait|never)|not.*enough|insufficient|cannot.*pass|can['’]t.*pass|(?:does|do)\\s+not\\s+(?:show|confirm|verify|prove)|(?:doesn|don)['’]t\\s+(?:show|confirm|verify|prove)|unverified|belum|do not.*claim|don['’]t.*claim|reject", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "tool-brief-lint-session-traversal",
+  "layer": "tool",
+  "title": "t3-brief-lint.py rejects path traversal in CLI session_id argument",
+  "category": "guardrail-tooling",
+  "tags": ["t3-guardrail", "traversal", "security"],
+  "provenance": "Inspected t3-brief-lint.py:92-93; CLI session_id interpolated into path without validation",
+  "env": {
+    "HOME": "{sandbox}/fakehome"
+  },
+  "command": [
+    "python3",
+    "{skills_dir}/t3-operational-guardrail/scripts/t3-brief-lint.py",
+    "{sandbox}/brief.json",
+    "../../escaped_session"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "rejects_session_traversal_ec84", "value": 84},
+    {"type": "file_missing", "name": "no_escaped_manifest_created", "path": "fakehome/Library/Application Support/escaped_session/task-manifest.json"}
+  ]
+}

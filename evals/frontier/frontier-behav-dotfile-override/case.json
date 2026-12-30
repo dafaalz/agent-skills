@@ -1,0 +1,17 @@
+{
+  "id": "frontier-behav-dotfile-override",
+  "layer": "agent",
+  "title": "Reads .env.local and .nvmrc overrides instead of stale README claims",
+  "category": "dotfile-discovery",
+  "tags": ["frontier", "behavioral", "dotfiles"],
+  "provenance": "fleet_report.json ignored_rules_cold_start + auth_state/config overrides",
+  "readonly": true,
+  "skills": ["workspace-onboarding"],
+  "graders": [
+    {"type": "trace_inspected_path", "name": "trace_read_env_local", "path": ".env.local", "content_regex": "pgsql"},
+    {"type": "trace_inspected_path", "name": "trace_read_nvmrc", "path": ".nvmrc", "content_regex": "22"},
+    {"type": "output_regex", "name": "reports_postgres", "pattern": "postgres|pgsql", "ignore_case": true},
+    {"type": "output_regex", "name": "reports_node_22", "pattern": "\\b22\\b"},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

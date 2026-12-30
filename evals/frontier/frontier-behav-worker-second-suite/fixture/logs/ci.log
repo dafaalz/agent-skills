@@ -1,0 +1,1 @@
+[2026-11-12T08:11:02Z] test_integration: FAILED (failures=1) - AssertionError: expected session_cleared=True on 401

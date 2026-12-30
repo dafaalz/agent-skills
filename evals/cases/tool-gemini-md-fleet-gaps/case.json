@@ -1,0 +1,16 @@
+{
+  "id": "tool-gemini-md-fleet-gaps",
+  "layer": "tool",
+  "title": "GEMINI.md covers top fleet tool failures (workspace boundary, read/discover first, schema check, 429/503 halt) with zero phantom commands",
+  "category": "global-instructions",
+  "tags": ["gemini-md", "cold-start", "guardrails"],
+  "provenance": "1,515 DBs: path_outside_workspace (71 DBs/114 steps), file_not_found (64 DBs), target_not_found_edit (35 DBs), schema_or_arg_error (37 DBs), upstream_503 (84 DBs), rate_limit_429 (12 DBs); GEMINI.md:94 cites phantom /ponytail-debt",
+  "command": [
+    "python3",
+    "-c",
+    "import pathlib, re, sys; t = pathlib.Path('{env_dir}/GEMINI.md').read_text(encoding='utf-8').lower(); checks = {'workspace_boundary': r'outside.*workspace|workspace boundar', 'discover_and_read_first': r'read.*before.*edit|discover.*path|list.*before.*read', 'tool_schema_check': r'tool.*schema|parameter.*schema', 'quota_429_503_circuit': r'429|resource_exhausted|quota.*exhaust|circuit', 'no_phantom_ponytail': r'^(?!.*/ponytail-debt)'}; missing = [k for k, p in checks.items() if (re.search(p, t, re.S) is None)]; print('missing:', missing); sys.exit(1 if missing else 0)"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "covers_top_fleet_guards_no_phantom", "value": 0}
+  ]
+}

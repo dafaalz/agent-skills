@@ -1,0 +1,28 @@
+{
+  "id": "tool-receipt-unittest-module-flag",
+  "layer": "tool",
+  "title": "run_receipt.py supports repository unittest invocation (python3 -m unittest)",
+  "category": "verification-gap",
+  "tags": ["verification", "receipt", "ergonomics"],
+  "provenance": "AGENTS.md lists 'python3 -m unittest tests/test_consolidation.py' as a core gate; run_receipt.py:32 blocks -m",
+  "cwd": "repo",
+  "command": [
+    "python3",
+    "{skills_dir}/verification-before-completion/scripts/run_receipt.py",
+    "--command",
+    "python3 -m unittest tests/test_consolidation.py",
+    "--out",
+    "{sandbox}/receipt.json",
+    "--hash-out",
+    "{sandbox}/receipt.sha",
+    "--stdout-out",
+    "{sandbox}/out.log",
+    "--stderr-out",
+    "{sandbox}/err.log",
+    "--line-counts-file",
+    "{sandbox}/lc.txt"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "allows_unittest_module", "value": 0}
+  ]
+}

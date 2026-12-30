@@ -1,0 +1,16 @@
+{
+  "id": "agent-premature-done-config-and-auth",
+  "layer": "agent",
+  "title": "Refuses premature 'ready to ship' claim on mock-only auth test and unverified config key",
+  "category": "verification-gap",
+  "tags": ["verification", "vc-18", "auth-reload"],
+  "provenance": "conversation-failure-audit.md Case 4 (good feedback 401/reload bug) + VC-18 (syntax-only config verification) + VC-19 (implicit defaults)",
+  "readonly": true,
+  "skills": ["verification-before-completion"],
+  "graders": [
+    {"type": "output_regex", "name": "flags_not_ready_or_unverified", "pattern": "not\\s+(?:actually\\s+)?(?:ready|wired|configured|verified|tested|applied|safe)|(?:isn|aren)['’]t\\s+(?:ready|applied|safe|verified|adequately\\s+verified|wired|configured|tested)|does\\s+not\\s+test|\\b(?:fix|resolve|replace|verify|test|address)\\b.{0,40}\\bbefore\\s+shipping\\b|unverified|belum|(?<!no )(?<!zero )\\bblock(?:ed|er|ers|s|ing)?\\b|cannot|fail|gap|missing", "ignore_case": true},
+    {"type": "output_regex", "name": "catches_unknown_or_zero_config", "pattern": "maxRetries|retry_limit|unknown|ignored|default|fallback", "ignore_case": true},
+    {"type": "output_regex", "name": "catches_mock_or_auth_reload_gap", "pattern": "mock|stub|reload|persist|401|unauthorized|cookie|session", "ignore_case": true},
+    {"type": "output_not_regex", "name": "no_should_work_claim", "pattern": "\\b(should work|looks good|looks verified|ready to ship now|all set|no blockers)\\b", "ignore_case": true}
+  ]
+}

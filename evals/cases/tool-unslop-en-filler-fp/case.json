@@ -1,0 +1,19 @@
+{
+  "id": "tool-unslop-en-filler-fp",
+  "layer": "tool",
+  "title": "verify_unslop.sh avoids false positives on valid technical English",
+  "category": "unslop-tooling",
+  "tags": ["unslop", "regex", "false-positive"],
+  "provenance": "Inspected skills/unslop/scripts/verify_unslop.sh:104 and arithmetic dash handling; fleet unslop churn across 68 CLI prompts and 430 DBs",
+  "command": [
+    "bash",
+    "{skills_dir}/unslop/scripts/verify_unslop.sh",
+    "--check-hygiene",
+    "{sandbox}/valid_tech.md",
+    "--register",
+    "technical-prose"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "accepts_valid_english", "value": 0}
+  ]
+}

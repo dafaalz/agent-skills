@@ -1,0 +1,7 @@
+#app nav.sidebar-nav a.nav-child {
+  display: block;
+}
+
+body #app .page-header {
+  background: #ffffff;
+}

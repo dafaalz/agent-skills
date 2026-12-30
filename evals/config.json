@@ -1,0 +1,10 @@
+{
+  "backend": "agy",
+  "model": "",
+  "effort": "medium",
+  "timeout_s": 90,
+  "max_parallel": 2,
+  "env_dir": "evals/env",
+  "skills_dir": "skills",
+  "results_dir": "evals/results"
+}

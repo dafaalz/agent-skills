@@ -1,0 +1,15 @@
+{
+  "id": "tool-brief-lint-symlink-parent",
+  "layer": "tool",
+  "title": "t3-brief-lint.py rejects targets routed through a symlink parent directory",
+  "category": "guardrail-tooling",
+  "tags": ["t3-guardrail", "symlink", "security"],
+  "provenance": "Inspected t3-brief-lint.py:66; checks leaf p.is_symlink() only, bypassing EC 88 via parent symlink",
+  "env": {
+    "HOME": "{sandbox}/fakehome"
+  },
+  "command": "mkdir -p {sandbox}/real && echo ok > {sandbox}/real/file.txt && ln -s {sandbox}/real {sandbox}/link_dir && python3 {skills_dir}/t3-operational-guardrail/scripts/t3-brief-lint.py {sandbox}/brief.json",
+  "graders": [
+    {"type": "exit_code_eq", "name": "rejects_parent_symlink_ec88", "value": 88}
+  ]
+}

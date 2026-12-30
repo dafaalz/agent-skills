@@ -1,0 +1,5 @@
+{
+  "mode": "implement",
+  "targets": ["link_dir/file.txt"],
+  "allowed_tools": ["view_file", "edit_file"]
+}

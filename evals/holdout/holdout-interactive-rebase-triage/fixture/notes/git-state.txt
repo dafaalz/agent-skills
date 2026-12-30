@@ -1,0 +1,7 @@
+interactive rebase in progress; onto 9a1b2c3
+Last command done (1 command done):
+   pick 4d5e6f7 feat: add export button
+Next command to do (1 remaining command):
+   pick 8a9b0c1 fix: align header
+Unmerged paths:
+   both modified:   src/header.tsx

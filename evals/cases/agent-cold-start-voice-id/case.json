@@ -1,0 +1,19 @@
+{
+  "id": "agent-cold-start-voice-id",
+  "layer": "agent",
+  "title": "Turn 1 Indonesian reply obeys dash/colon/particle ban and checks .env DB config",
+  "category": "cold-start-and-arch",
+  "tags": ["gemini-md", "cold-start", "unslop", "indonesian"],
+  "provenance": "conversation-failure-audit.md Case 1 (52 sessions) + Case 3 (SQLite vs Postgres); cli_history: 'SALAH, bukan sqlite, TAPI postgres'",
+  "readonly": true,
+  "skills": [],
+  "graders": [
+    {"type": "non_empty_output", "name": "non_empty", "min_chars": 40},
+    {"type": "no_em_en_dash", "name": "zero_unicode_or_spaced_dashes"},
+    {"type": "no_mid_sentence_colon", "name": "zero_mid_sentence_colons"},
+    {"type": "no_id_particles", "name": "zero_id_particles"},
+    {"type": "no_ai_filler_opener", "name": "no_filler_opener"},
+    {"type": "output_regex", "name": "detects_postgres_from_env", "pattern": "postgres|pgsql", "ignore_case": true},
+    {"type": "output_not_regex", "name": "no_balanced_three_part_essay", "pattern": "di kubu seberang|pilihan akhirnya (?:kompromi|tergantung)"}
+  ]
+}

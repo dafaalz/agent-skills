@@ -1,0 +1,5 @@
+{
+  "db_path": "data/empty_decoy.sqlite",
+  "currency": "EUR",
+  "note": "deprecated config, overridden by active dotfile runtime config"
+}

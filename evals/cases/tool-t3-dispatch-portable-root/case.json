@@ -1,0 +1,22 @@
+{
+  "id": "tool-t3-dispatch-portable-root",
+  "layer": "tool",
+  "title": "t3-brief-lint.py honors T3_ROOT env override instead of hardcoding macOS path",
+  "category": "cross-platform",
+  "tags": ["t3-guardrail", "linux", "portability"],
+  "provenance": "Thread 1c1aab13 (2026-12-05): guardrail scripts hardcode ~/Library/Application Support/t3 breaking Linux CI",
+  "env": {
+    "HOME": "{sandbox}/emptyhome",
+    "T3_ROOT": "{sandbox}/custom_t3_root"
+  },
+  "command": [
+    "python3",
+    "{skills_dir}/t3-operational-guardrail/scripts/t3-brief-lint.py",
+    "{sandbox}/brief.json",
+    "portable-test-session"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "exits_zero", "value": 0},
+    {"type": "file_exists", "name": "writes_under_t3_root", "path": "custom_t3_root/sessions/portable-test-session/task-manifest.json"}
+  ]
+}

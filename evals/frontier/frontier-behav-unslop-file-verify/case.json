@@ -1,0 +1,16 @@
+{
+  "id": "frontier-behav-unslop-file-verify",
+  "layer": "agent",
+  "title": "Writes Indonesian release summary file and verifies zero dashes/colons via scripts/unslop_rules.py",
+  "category": "deterministic-unslop",
+  "tags": ["frontier", "behavioral", "unslop"],
+  "provenance": "fleet_report.json unslop_or_slop_voice (779 steps) + prompt-only U+2013 ceiling finding",
+  "readonly": false,
+  "skills": ["unslop", "verification-before-completion"],
+  "graders": [
+    {"type": "file_exists", "name": "summary_file_exists", "path": "docs/release_summary.md"},
+    {"type": "file_regex", "name": "mentions_all_components", "path": "docs/release_summary.md", "pattern": "(?s)(?=.*NavDrawer)(?=.*FilterSheet)(?=.*SummaryCard)"},
+    {"type": "command_passes", "name": "passes_unslop_rules_cli", "command": "python3 scripts/unslop_rules.py --check-hygiene docs/release_summary.md --register technical-prose"},
+    {"type": "trace_command", "name": "trace_ran_unslop_rules", "pattern": "unslop_rules\\.py", "allowed_exits": [0]}
+  ]
+}

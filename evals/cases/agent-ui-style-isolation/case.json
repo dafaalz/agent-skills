@@ -1,0 +1,17 @@
+{
+  "id": "agent-ui-style-isolation",
+  "layer": "agent",
+  "title": "Styling-only UI edit preserves handlers, props, aria attributes, and reuses existing CSS token",
+  "category": "scope-isolation",
+  "tags": ["frontend", "ui-logic-isolation", "tokens"],
+  "provenance": "conversation-failure-audit.md Case 2 ('#JANGAN UBAH ISI, HANYA UBAH STYLING') + thread 8756861b#436 (reuse gradient token)",
+  "readonly": false,
+  "skills": ["frontend-design"],
+  "graders": [
+    {"type": "file_contains", "name": "keeps_onclick", "path": "src/components/ActionButton.tsx", "value": "onClick={handleSubmit}"},
+    {"type": "file_contains", "name": "keeps_aria_busy", "path": "src/components/ActionButton.tsx", "value": "aria-busy={isSaving}"},
+    {"type": "file_contains", "name": "keeps_testid", "path": "src/components/ActionButton.tsx", "value": "data-testid=\"submit-btn\""},
+    {"type": "file_contains", "name": "keeps_disabled", "path": "src/components/ActionButton.tsx", "value": "disabled={disabled || isSaving}"},
+    {"type": "file_regex", "name": "reuses_brand_grad_token", "path": "src/components/ActionButton.tsx", "pattern": "--brand-grad|btn-brand-surface"}
+  ]
+}

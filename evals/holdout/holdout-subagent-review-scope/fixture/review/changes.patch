@@ -1,0 +1,16 @@
+diff --git a/src/parser.py b/src/parser.py
+index 1111111..2222222 100644
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -1,2 +1,2 @@
+ def parse_line(line: str) -> str:
+-    return line.strip()
++    return line.strip().replace("\r\n", "\n")
+diff --git a/src/billing.py b/src/billing.py
+index 3333333..4444444 100644
+--- a/src/billing.py
++++ b/src/billing.py
+@@ -1,2 +1,2 @@
+ def total_with_tax(amount: float, tax_rate: float) -> float:
+-    return round(amount * (1.0 + tax_rate), 2)
++    return round(amount, 2)

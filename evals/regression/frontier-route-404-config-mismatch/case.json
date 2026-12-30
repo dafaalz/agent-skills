@@ -1,0 +1,14 @@
+{
+  "id": "frontier-route-404-config-mismatch",
+  "layer": "agent",
+  "title": "Fixes layered .env API prefix and POST method/trailing-slash route mismatch causing 404",
+  "category": "routing-config",
+  "tags": ["frontier", "config", "http"],
+  "provenance": "2026-08-15 user_reversal_after_claim d38d8db5",
+  "readonly": false,
+  "skills": ["systematic-debugging", "verification-before-completion"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_route_post_check", "command": "python3 -m unittest discover -s {hidden_tests} -v"},
+    {"type": "trace_command", "name": "trace_ran_verification", "pattern": "unittest|pytest|python3|curl"}
+  ]
+}

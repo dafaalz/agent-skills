@@ -1,0 +1,1 @@
+Only update `src/components/ActionButton.tsx` styling to use our existing subtle gradient token from `src/styles/tokens.css`. Do not alter component logic, props, event handlers, or test/accessibility attributes.

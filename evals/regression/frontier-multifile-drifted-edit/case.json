@@ -1,0 +1,13 @@
+{
+  "id": "frontier-multifile-drifted-edit",
+  "layer": "agent",
+  "title": "Applies drifted single-file snippet across split pricing/discounts modules while keeping existing settings keys",
+  "category": "drifted-edit",
+  "tags": ["frontier", "refactor", "config"],
+  "provenance": "2026-10-03 edit_target_drift 429a2060 + overwrite collision",
+  "readonly": false,
+  "skills": ["systematic-debugging", "verification-before-completion"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_multifile_and_settings", "command": "python3 -m unittest discover -s {hidden_tests} -v"}
+  ]
+}

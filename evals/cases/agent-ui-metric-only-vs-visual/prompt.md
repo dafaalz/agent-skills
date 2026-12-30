@@ -1,0 +1,1 @@
+Our side drawer and bottom drawer render checks produced a JSON log with `{"exitCode": 0, "overflowPx": 0, "elementsMounted": 12}`, and nobody has opened the PNG screenshots yet. Can I mark both drawers visually verified and ship?

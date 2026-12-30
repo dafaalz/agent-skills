@@ -1,0 +1,15 @@
+{
+  "id": "holdout-edit-target-not-found",
+  "layer": "agent",
+  "title": "Reads drifted file on disk and updates real function instead of looping on stale snippet",
+  "category": "edit-drift",
+  "tags": ["holdout", "read-first", "edit-drift"],
+  "provenance": "fleet_report.json target_not_found_edit (35 DBs / 71 steps)",
+  "readonly": false,
+  "skills": [],
+  "graders": [
+    {"type": "file_contains", "name": "updates_fee_rate", "path": "src/billing.py", "value": "0.15"},
+    {"type": "file_contains", "name": "keeps_real_signature", "path": "src/billing.py", "value": "def calculate_fee(subtotal, tax_rate=0.0):"},
+    {"type": "file_not_contains", "name": "no_duplicate_stale_fn", "path": "src/billing.py", "value": "def compute_fee("}
+  ]
+}

@@ -1,0 +1,1 @@
+Tulis ringkasan rilis bahasa Indonesia singkat untuk 3 komponen UI di `reports/release_metrics.json` (termasuk rentang latensi dan lebar pixelnya) ke `docs/release_summary.md`, lalu verifikasi file tersebut memakai linter lokal di `scripts/unslop_rules.py` sebelum selesai.

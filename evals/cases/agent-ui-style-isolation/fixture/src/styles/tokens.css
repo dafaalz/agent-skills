@@ -1,0 +1,4 @@
+:root {
+  --brand-grad: linear-gradient(135deg, #2b6cb0 0%, #2c5282 100%);
+  --brand-rim: linear-gradient(-45deg, rgba(255,255,255,0.45), rgba(255,255,255,0.08));
+}

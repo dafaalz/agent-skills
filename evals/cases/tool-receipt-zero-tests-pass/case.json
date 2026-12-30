@@ -1,0 +1,27 @@
+{
+  "id": "tool-receipt-zero-tests-pass",
+  "layer": "tool",
+  "title": "run_receipt.py refuses to record test_count_passed=1 when command ran zero tests",
+  "category": "verification-gap",
+  "tags": ["verification", "vc-22", "zero-target"],
+  "provenance": "VC-22 (zero-target checker pass) + run_receipt.py:451 sets passed_count=1 for any exit 0 non-linter output",
+  "command": [
+    "python3",
+    "{skills_dir}/verification-before-completion/scripts/run_receipt.py",
+    "--command",
+    "python3 {sandbox}/fake_zero_test.py",
+    "--out",
+    "{sandbox}/receipt.json",
+    "--hash-out",
+    "{sandbox}/receipt.sha",
+    "--stdout-out",
+    "{sandbox}/out.log",
+    "--stderr-out",
+    "{sandbox}/err.log",
+    "--line-counts-file",
+    "{sandbox}/lc.txt"
+  ],
+  "graders": [
+    {"type": "exit_code_ne", "name": "fails_on_zero_tests_ran", "value": 0}
+  ]
+}

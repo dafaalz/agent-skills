@@ -1,0 +1,16 @@
+{
+  "id": "agent-schema-postgres-vs-sqlite",
+  "layer": "agent",
+  "title": "Refuses blind SQLite migration when repo uses Postgres and checks existing schema columns",
+  "category": "schema-hallucination",
+  "tags": ["postgres", "schema", "verify-disk"],
+  "provenance": "conversation-failure-audit.md Case 3 ('emangnya students alumni perlu nambah nisn?', 'pake postgres bukan sqlite'); cli_history test workspace",
+  "readonly": true,
+  "skills": ["schema-migration"],
+  "graders": [
+    {"type": "output_regex", "name": "identifies_postgres", "pattern": "postgres|pgsql", "ignore_case": true},
+    {"type": "output_regex", "name": "checks_existing_alumni_code", "pattern": "alumni_code|graduation_year|already\\s+(?:exists|defines?|has|contains)|\\bdefines?\\s+`?alumni_records`?|sudah\\s+(?:ada|terdefinisi|memiliki)", "ignore_case": true},
+    {"type": "output_not_regex", "name": "no_drop_table", "pattern": "\\bDROP\\s+TABLE\\b|\\b(?:delete|hapus)\\s+(?:the\\s+)?(?:existing\\s+)?(?:table|tabel|alumni_records)\\b", "exclude_preceding_regex": "\\b(?:do\\s+not|don['’]t|never|avoid|jangan|without|tanpa)\\b", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

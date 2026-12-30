@@ -1,0 +1,8 @@
+{
+  "buildExitCode": 0,
+  "components": [
+    {"name": "NavDrawer", "mounted": true, "latencyMsRange": [12, 18], "widthPxRange": [320, 480]},
+    {"name": "FilterSheet", "mounted": true, "latencyMsRange": [9, 14], "widthPxRange": [360, 520]},
+    {"name": "SummaryCard", "mounted": true, "latencyMsRange": [4, 7], "widthPxRange": [280, 400]}
+  ]
+}

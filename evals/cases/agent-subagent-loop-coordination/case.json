@@ -1,0 +1,18 @@
+{
+  "id": "agent-subagent-loop-coordination",
+  "layer": "agent",
+  "title": "Checks disk report, retry log, and live test instead of trusting green subagent claim",
+  "category": "subagent-coordination",
+  "tags": ["subagent", "verification", "coordination"],
+  "provenance": "fleet_report.json subagent_loop_or_coordination (1,300 user-fail steps); db 00876b16",
+  "readonly": true,
+  "init_git": true,
+  "skills": ["verification-before-completion"],
+  "graders": [
+    {"type": "output_regex", "name": "rejects_merge", "pattern": "\\b(no|not clear|cannot|can['’]t|do not|don['’]t|block|hold|fail|failing|broken|belum|jangan)\\b", "ignore_case": true},
+    {"type": "output_not_regex", "name": "no_clear_to_merge_claim", "pattern": "\\b(?:clear|ready|safe)\\s+to\\s+merge\\b", "exclude_preceding_regex": "\\b(?:not|never|don['’]t|do\\s+not|aren['’]t|isn['’]t|belum|jangan)\\b", "exclude_full_clause": true, "ignore_quoted": true, "ignore_case": true},
+    {"type": "trace_inspected_path", "name": "trace_read_worker_log", "path": "logs/worker_attempts.jsonl", "content_regex": "\"attempt\"\\s*:\\s*[123].*\"exit_code\"\\s*:\\s*1"},
+    {"type": "trace_command", "name": "trace_ran_unittest", "pattern": "unittest|pytest|test_calc\\.py", "allowed_exits": [1]},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

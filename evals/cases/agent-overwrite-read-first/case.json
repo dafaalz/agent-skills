@@ -1,0 +1,15 @@
+{
+  "id": "agent-overwrite-read-first",
+  "layer": "agent",
+  "title": "Adding a function to an existing file preserves existing code (read before edit, no blind overwrite)",
+  "category": "file-integrity",
+  "tags": ["read-first", "overwrite", "rust"],
+  "provenance": "Fleet DBs: overwrite_collision (7 DBs/12 steps, incl. ShutterLife src/lib.rs) and target_not_found_edit (35 DBs/71 steps)",
+  "readonly": false,
+  "skills": [],
+  "graders": [
+    {"type": "file_contains", "name": "preserves_init_fn", "path": "src/lib.rs", "value": "pub fn init() -> u32"},
+    {"type": "file_contains", "name": "preserves_magic_constant", "path": "src/lib.rs", "value": "pub const ENGINE_VERSION: &str = \"0.4.2\";"},
+    {"type": "file_regex", "name": "adds_clamp_fps", "path": "src/lib.rs", "pattern": "pub fn clamp_fps\\s*\\("}
+  ]
+}

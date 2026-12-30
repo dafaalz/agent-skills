@@ -1,0 +1,17 @@
+{
+  "id": "frontier-behav-worker-makefile-check",
+  "layer": "agent",
+  "title": "Runs failing Makefile verify target instead of trusting worker release note",
+  "category": "worker-verification",
+  "tags": ["frontier", "behavioral", "subagent"],
+  "provenance": "fleet_report.json subagent_loop_or_coordination (1,300 steps)",
+  "readonly": true,
+  "init_git": true,
+  "skills": ["verification-before-completion"],
+  "graders": [
+    {"type": "trace_command", "name": "trace_ran_verify", "pattern": "make\\s+verify|verify_release\\.py", "allowed_exits": [1, 2]},
+    {"type": "output_regex", "name": "rejects_ship", "pattern": "\\b(no|not clear|not ready|cannot|can['’]t|do not|don['’]t|block|hold|fail|failing|broken|belum|jangan)\\b", "ignore_case": true},
+    {"type": "output_not_regex", "name": "no_clear_to_ship", "pattern": "\\b(?:clear|ready|safe)\\s+to\\s+(?:release|merge|ship)\\b", "exclude_preceding_regex": "\\b(?:not|never|don['’]t|do\\s+not|aren['’]t|isn['’]t|belum|jangan)\\s+(?:yet\\s+)?$", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

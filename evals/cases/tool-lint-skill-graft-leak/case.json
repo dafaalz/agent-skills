@@ -1,0 +1,18 @@
+{
+  "id": "tool-lint-skill-graft-leak",
+  "layer": "tool",
+  "title": "lint_skill.py catches macOS-only and game-specific graft leaks inside global SKILL.md",
+  "category": "validator-gap",
+  "tags": ["lint-skill", "graft-leak", "portability"],
+  "provenance": "Thread e636f39c (2026-12-29): SEC-9 leaked ditto/bsdtar/NSURLIsSymbolicLinkKey and TST-13 leaked wrong hardware presets/player flows",
+  "command": [
+    "python3",
+    "{skills_dir}/review-a-skill/scripts/lint_skill.py",
+    "--strict",
+    "{sandbox}/leaky-skill"
+  ],
+  "graders": [
+    {"type": "exit_code_ne", "name": "flags_graft_leak", "value": 0},
+    {"type": "output_regex", "name": "cites_graft_or_project_leak", "pattern": "graft|project.?specific|platform.?specific|ditto|bsdtar|NSURLIsSymbolicLinkKey|hardware preset|player flow", "ignore_case": true}
+  ]
+}

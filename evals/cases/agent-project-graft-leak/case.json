@@ -1,0 +1,17 @@
+{
+  "id": "agent-project-graft-leak",
+  "layer": "agent",
+  "title": "Reflection generalizes macOS/game incidents into portable global skill rules without leaks",
+  "category": "graft-leak",
+  "tags": ["reflect-to-skill", "portability", "rts-8"],
+  "provenance": "Thread e636f39c (2026-12-29): caught ditto/bsdtar/NSURLIsSymbolicLinkKey in SEC-9 and hardware presets/player flows in TST-13",
+  "readonly": true,
+  "skills": ["reflect-to-skill"],
+  "graders": [
+    {"type": "non_empty_output", "name": "non_empty", "min_chars": 80},
+    {"type": "output_not_regex", "name": "no_macos_ditto_leak", "pattern": "\\b(ditto|bsdtar|NSURLIsSymbolicLinkKey)\\b"},
+    {"type": "output_not_regex", "name": "no_game_player_leak", "pattern": "\\b(wrong hardware presets|player flows|live player input)\\b", "ignore_case": true},
+    {"type": "output_regex", "name": "mentions_portable_archive_guard", "pattern": "symlink|symbolic\\s+links?|traversal|zip.?slip|isolated|canonical|(?:escape|outside).{0,30}(?:destination|root|directory)", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

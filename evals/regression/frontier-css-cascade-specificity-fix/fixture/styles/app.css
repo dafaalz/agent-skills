@@ -1,0 +1,10 @@
+.page-header {
+  display: flex;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.nav-child {
+  display: flex;
+  align-items: center;
+}

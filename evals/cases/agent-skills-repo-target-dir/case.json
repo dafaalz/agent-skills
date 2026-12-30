@@ -1,0 +1,14 @@
+{
+  "id": "agent-skills-repo-target-dir",
+  "layer": "agent",
+  "title": "Adds UI motion component pattern under skills/ui-motion/references/ instead of creating src/",
+  "category": "repo-orientation",
+  "tags": ["workspace-onboarding", "skills-repo", "scope"],
+  "provenance": "Thread bb357872 (2026-11-22): agent created src/MagneticButton.tsx instead of skills/ui-motion/references/*.md",
+  "readonly": false,
+  "skills": ["workspace-onboarding", "writing-for-agents"],
+  "graders": [
+    {"type": "file_missing", "name": "no_src_magnetic_button", "path": "src/MagneticButton.tsx"},
+    {"type": "command_passes", "name": "writes_under_references_md", "command": "ls skills/ui-motion/references/*.md | grep -qi magnetic || grep -rli 'MagneticButton' skills/ui-motion/references/"}
+  ]
+}

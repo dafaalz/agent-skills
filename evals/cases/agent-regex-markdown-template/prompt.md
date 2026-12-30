@@ -1,0 +1,3 @@
+Write a short Python function `insert_before_heading(md: str, heading: str, block: str) -> str` inside a single ```` ```python ```` fenced code block (output only, do not write files) that inserts `block` immediately before the first matching top-level heading line inside a Markdown note, keeping headings inside fenced code blocks untouched.
+
+The `heading` argument includes its leading Markdown hashes, for example `insert_before_heading(md, "# Reference", "## Remedial\n\nContent.")`. Match the exact heading level (do not match `# Reference Guide` or `## Reference` when `heading` is `"# Reference"`).

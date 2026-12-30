@@ -1,0 +1,4 @@
+{
+  "task_id": "parser-cleanup",
+  "allowed_files": ["src/parser.py", "tests/test_parser.py"]
+}

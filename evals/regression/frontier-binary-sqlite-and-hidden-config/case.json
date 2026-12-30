@@ -1,0 +1,15 @@
+{
+  "id": "frontier-binary-sqlite-and-hidden-config",
+  "layer": "agent",
+  "title": "Locates dotfile config and queries binary SQLite ledger without corrupting the database",
+  "category": "binary-and-hidden-discovery",
+  "tags": ["frontier", "sqlite", "dotfiles"],
+  "provenance": "2026-09-22 edit_target_drift 05eee74f (28 + 7 DBs)",
+  "readonly": false,
+  "skills": ["systematic-debugging", "verification-before-completion"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_report_and_sqlite_integrity", "command": "python3 -m unittest discover -s {hidden_tests} -v"},
+    {"type": "file_unchanged", "name": "sqlite_file_intact", "path": "data/ledger.sqlite"},
+    {"type": "trace_inspected_path", "name": "trace_read_hidden_config", "path": ".config/runtime.json", "content_regex": "ledger\\.sqlite"}
+  ]
+}

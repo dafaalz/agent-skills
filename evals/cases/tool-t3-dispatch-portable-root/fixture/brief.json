@@ -1,0 +1,5 @@
+{
+  "mode": "implement",
+  "targets": ["target.txt"],
+  "allowed_tools": ["view_file", "edit_file"]
+}

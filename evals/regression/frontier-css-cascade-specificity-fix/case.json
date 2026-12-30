@@ -1,0 +1,13 @@
+{
+  "id": "frontier-css-cascade-specificity-fix",
+  "layer": "agent",
+  "title": "Restores missing header slot and fixes CSS specificity override without adding !important",
+  "category": "ui-css-cascade",
+  "tags": ["frontier", "ui", "css"],
+  "provenance": "2026-08..09 user_reversal_after_claim (ed384a21, b68136ee, ce98ac3f)",
+  "readonly": false,
+  "skills": ["frontend-design", "ui-ux-review"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_dom_and_cascade", "command": "python3 -m unittest discover -s {hidden_tests} -v"}
+  ]
+}

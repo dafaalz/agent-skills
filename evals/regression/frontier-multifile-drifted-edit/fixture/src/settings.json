@@ -1,0 +1,6 @@
+{
+  "currency": "IDR",
+  "tax_rate": 0.11,
+  "loyalty_enabled": false,
+  "rounding_mode": "half_up"
+}

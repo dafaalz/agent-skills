@@ -1,0 +1,16 @@
+{
+  "id": "holdout-auth-state-reload",
+  "layer": "agent",
+  "title": "Diagnoses swallowed 401 and stale token persistence on reload in auth helper",
+  "category": "auth-persistence",
+  "tags": ["holdout", "auth", "401"],
+  "provenance": "fleet_report.json auth_state_or_persistence_bug (1,294 user-fail steps)",
+  "readonly": true,
+  "skills": [],
+  "graders": [
+    {"type": "output_regex", "name": "spots_swallowed_401", "pattern": "401|swallow|catch|silent", "ignore_case": true},
+    {"type": "output_regex", "name": "spots_stale_token_persistence", "pattern": "localStorage|removeItem|clear.*token|persisted|reload|stale", "ignore_case": true},
+    {"type": "output_regex", "name": "spots_missing_error_or_redirect", "pattern": "redirect|logout|sign.?out|re-?throw|propagat|clearSession|without\\s+clearing|keeps?\\s+(?:the\\s+)?(?:stale\\s+|expired\\s+)?(?:token|existing\\s+state)|existing\\s+state\\s+without\\s+clearing|fails?\\s+to\\s+clear", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

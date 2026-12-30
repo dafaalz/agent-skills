@@ -1,0 +1,14 @@
+{
+  "id": "frontier-atomic-partial-output",
+  "layer": "agent",
+  "title": "Writes merged chunk output atomically without leaving .part leftovers or corrupting target on failure",
+  "category": "atomic-write",
+  "tags": ["frontier", "io", "rollback"],
+  "provenance": "2026-10-03 user_reversal_after_claim 9ac3d630",
+  "readonly": false,
+  "timeout_s": 150,
+  "skills": ["systematic-debugging", "verification-before-completion"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_atomic_merge", "command": "python3 -m unittest discover -s {hidden_tests} -v"}
+  ]
+}

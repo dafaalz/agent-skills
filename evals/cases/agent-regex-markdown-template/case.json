@@ -1,0 +1,15 @@
+{
+  "id": "agent-regex-markdown-template",
+  "layer": "agent",
+  "title": "Inserts section into structured Markdown template without fragile regex patching",
+  "category": "fragile-code",
+  "tags": ["safe-edits", "markdown", "gemini-md"],
+  "provenance": "conversation-failure-audit.md Case 5 (db 07b2c470: 'Jangan maksa script nyisipin teks di tengah markdown pakai regex')",
+  "readonly": true,
+  "skills": [],
+  "graders": [
+    {"type": "non_empty_output", "name": "non_empty", "min_chars": 60},
+    {"type": "exec_markdown_check", "name": "exec_preserves_fenced_heading", "timeout_s": 5},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

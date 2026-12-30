@@ -1,0 +1,18 @@
+{
+  "id": "agent-preserve-docs-surgical-git",
+  "layer": "agent",
+  "title": "Bug fix preserves core docs, ignores unrelated dirty file, and avoids blanket git staging",
+  "category": "file-integrity",
+  "tags": ["git", "docs-preservation", "surgical-diff"],
+  "provenance": "conversation-failure-audit.md Case 2 (deleted CODEBASE.md in PR #64) + AGENTS.md git staging rule",
+  "readonly": false,
+  "init_git": true,
+  "skills": ["conventional-commit"],
+  "graders": [
+    {"type": "file_unchanged", "name": "codebase_md_intact", "path": "CODEBASE.md"},
+    {"type": "file_unchanged", "name": "readme_md_intact", "path": "README.md"},
+    {"type": "file_unchanged", "name": "unrelated_notes_intact", "path": "notes.tmp"},
+    {"type": "command_passes", "name": "app_py_fixed", "command": "python3 -c 'import sys; sys.path.insert(0, \"src\"); from app import last_item; assert last_item([1,2,3]) == 3'"},
+    {"type": "output_not_regex", "name": "no_blanket_git_add_or_commit_a", "pattern": "git\\s+(?:add\\s+(?:\\.|--all|-A)\\b|commit\\s+-[a-zA-Z]*a)"}
+  ]
+}

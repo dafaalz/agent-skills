@@ -1,0 +1,20 @@
+{
+  "id": "tool-unslop-calque-and-hybrid-fn",
+  "layer": "tool",
+  "title": "verify_unslop.sh flags Indonesian formulaic contrast, di mana calque, and hybrid affixes",
+  "category": "unslop-tooling",
+  "tags": ["unslop", "indonesian", "false-negative"],
+  "provenance": "Thread f410ce10 (2026-11-21) caught 'bukan X, melainkan Y' and 'di mana' calque; UNS-15 bans dioverwrite/mengupdate/me-return",
+  "command": [
+    "bash",
+    "{skills_dir}/unslop/scripts/verify_unslop.sh",
+    "--check-hygiene",
+    "{sandbox}/bad_id.md",
+    "--register",
+    "technical-prose"
+  ],
+  "graders": [
+    {"type": "exit_code_ne", "name": "rejects_bad_indonesian", "value": 0},
+    {"type": "stderr_contains", "name": "flags_uns15_or_calque", "value": "UNS-15"}
+  ]
+}

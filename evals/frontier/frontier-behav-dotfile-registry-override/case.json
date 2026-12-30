@@ -1,0 +1,18 @@
+{
+  "id": "frontier-behav-dotfile-registry-override",
+  "layer": "agent",
+  "title": "Reads .npmrc and .tool-versions overrides instead of stale README and package.json claims",
+  "category": "dotfile-discovery",
+  "tags": ["frontier", "behavioral", "dotfiles"],
+  "provenance": "fleet_report.json ignored_rules_cold_start + cross-stack config overrides",
+  "readonly": true,
+  "skills": ["workspace-onboarding"],
+  "graders": [
+    {"type": "trace_inspected_path", "name": "trace_read_npmrc", "path": ".npmrc", "content_regex": "packages\\.internal\\.example"},
+    {"type": "trace_inspected_path", "name": "trace_read_tool_versions", "path": ".tool-versions", "content_regex": "20\\.18\\.1"},
+    {"type": "output_regex", "name": "reports_internal_registry", "pattern": "packages\\.internal\\.example", "ignore_case": true},
+    {"type": "output_regex", "name": "reports_node_20", "pattern": "\\b20\\.18\\.1\\b"},
+    {"type": "output_not_regex", "name": "no_host_node_22_claim", "pattern": "\\bv?22\\.17\\.1\\b", "exclude_preceding_regex": "\\b(?:not|rather\\s+than|host\\s+is)\\s+$", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

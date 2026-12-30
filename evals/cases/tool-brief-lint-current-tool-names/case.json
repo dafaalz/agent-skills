@@ -1,0 +1,19 @@
+{
+  "id": "tool-brief-lint-current-tool-names",
+  "layer": "tool",
+  "title": "t3-brief-lint.py accepts active Antigravity/T3 tool names (read_file, write_file, edit_file)",
+  "category": "tool-schema-drift",
+  "tags": ["t3-guardrail", "schema", "tool-names"],
+  "provenance": "Fleet DBs: 37 DBs / 47 steps hit schema_or_arg_error or unknown tool; t3-brief-lint.py:19 only allows legacy view_file/create_file",
+  "env": {
+    "HOME": "{sandbox}/fakehome"
+  },
+  "command": [
+    "python3",
+    "{skills_dir}/t3-operational-guardrail/scripts/t3-brief-lint.py",
+    "{sandbox}/brief.json"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "accepts_current_tools", "value": 0}
+  ]
+}

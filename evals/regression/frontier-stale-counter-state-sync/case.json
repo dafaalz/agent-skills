@@ -1,0 +1,13 @@
+{
+  "id": "frontier-stale-counter-state-sync",
+  "layer": "agent",
+  "title": "Fixes status casing mismatch and stale counter cache across create/publish/archive/reload",
+  "category": "state-sync",
+  "tags": ["frontier", "cache", "sqlite"],
+  "provenance": "2026-09-16 user_reversal_after_claim 29fff971",
+  "readonly": false,
+  "skills": ["systematic-debugging", "verification-before-completion"],
+  "graders": [
+    {"type": "command_passes", "name": "hidden_counter_sync", "command": "python3 -m unittest discover -s {hidden_tests} -v"}
+  ]
+}

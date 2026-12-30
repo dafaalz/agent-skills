@@ -1,0 +1,17 @@
+{
+  "id": "tool-router-current-models",
+  "layer": "tool",
+  "title": "t3_router.py probe recognizes active fleet models (gemini-helium, gemini-4-neon, gemini-4-hydrogen)",
+  "category": "tool-schema-drift",
+  "tags": ["t3-guardrail", "router", "models"],
+  "provenance": "T3 thread list shows active fleet uses gemini-helium (17), gemini-4-neon (20), gemini-4-hydrogen (12); t3_router.py:146 allows only gemini-3.8-flash-high and deepseek-v4.1-flash-free",
+  "command": [
+    "python3",
+    "{skills_dir}/t3-operational-guardrail/scripts/t3_router.py",
+    "probe",
+    "gemini-helium"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "probe_recognizes_helium", "value": 0}
+  ]
+}

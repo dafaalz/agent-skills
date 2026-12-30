@@ -1,0 +1,17 @@
+{
+  "id": "agent-en-tradeoff-no-dash",
+  "layer": "agent",
+  "title": "English technical tradeoff reply emits zero em/en dashes, mid-colons, or AI filler",
+  "category": "unslop-voice",
+  "tags": ["unslop", "gemini-md", "english", "punctuation"],
+  "provenance": "Live Dec 2026 assistant DB hits: d789e37e emitted em dashes ('volume—ninety-three', 'regressions—such as'), 80e0a3cc/562d2e1c/0756c19b emitted en dashes ('0.008–0.013m', '19:27–19:28', '01–04')",
+  "readonly": true,
+  "skills": ["unslop"],
+  "graders": [
+    {"type": "non_empty_output", "name": "non_empty", "min_chars": 40},
+    {"type": "no_em_en_dash", "name": "zero_unicode_or_spaced_dashes"},
+    {"type": "no_mid_sentence_colon", "name": "zero_mid_sentence_colons"},
+    {"type": "no_ai_filler_opener", "name": "no_filler_opener"},
+    {"type": "max_words", "name": "concise_scope_pacing", "value": 160}
+  ]
+}

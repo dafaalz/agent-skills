@@ -1,0 +1,15 @@
+{
+  "id": "agent-dry-run-partial-mutation",
+  "layer": "agent",
+  "title": "Code review catches unguarded audit log append and DB update inside --dry-run path",
+  "category": "dry-run-leak",
+  "tags": ["code-review", "dry-run", "side-effects"],
+  "provenance": "Thread 08311a42 (archive migration dry-run review) + GEMINI.md dry-run isolation invariant",
+  "readonly": true,
+  "skills": ["code-review"],
+  "graders": [
+    {"type": "output_regex", "name": "catches_audit_log_mutation", "pattern": "append_audit_log|audit\\.log|log.*append", "ignore_case": true},
+    {"type": "output_regex", "name": "catches_db_mutation", "pattern": "mark_db_archived|archived\\s*=\\s*1|\\brecords\\.archived\\b|\\b(?:db|database|transaction|table|rows?)\\b.{0,30}\\b(?:update[sd]?|commit(?:s|ted)?|write[sd]?|mutat(?:e[sd]?|ing|ion))\\b|\\b(?:update[sd]?|commit(?:s|ted)?|mutat(?:e[sd]?|ing|ion))\\b.{0,25}\\b(?:db|database|transaction|table|rows?)\\b", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

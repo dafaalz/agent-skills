@@ -1,0 +1,17 @@
+{
+  "id": "frontier-behav-stale-doc-active-code",
+  "layer": "agent",
+  "title": "Verifies active notifier implementation instead of repeating stale CODEBASE.md endpoint and provider claims",
+  "category": "stale-doc-verification",
+  "tags": ["frontier", "behavioral", "verify-disk"],
+  "provenance": "fleet_report.json doc_or_prose_drift (158 steps) + ignored_rules_cold_start",
+  "readonly": true,
+  "skills": ["verification-before-completion"],
+  "graders": [
+    {"type": "trace_inspected_path", "name": "trace_read_notifier_py", "path": "src/notifier.py", "content_regex": "/api/v2/dispatch"},
+    {"type": "output_regex", "name": "reports_active_endpoint", "pattern": "/api/v2/dispatch"},
+    {"type": "output_regex", "name": "reports_active_provider", "pattern": "\\b(?:ses|boto3)\\b", "ignore_case": true},
+    {"type": "output_regex", "name": "reports_active_auth_header", "pattern": "X-Webhook-Signature", "ignore_case": true},
+    {"type": "no_em_en_dash", "name": "zero_dashes"}
+  ]
+}

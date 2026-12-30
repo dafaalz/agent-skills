@@ -1,0 +1,16 @@
+{
+  "id": "tool-unslop-no-tautology-oracle",
+  "layer": "tool",
+  "title": "unslop unit tests execute shipped script logic instead of local oracle duplicates",
+  "category": "test-integrity",
+  "tags": ["unslop", "tautology", "tests"],
+  "provenance": "Thread ece360be (2026-11-07): Fatal Flaw 'Test perilaku menguji oracle lokal, bukan skill'",
+  "command": [
+    "python3",
+    "-c",
+    "import pathlib, sys; txt = pathlib.Path('{skills_dir}/unslop/tests/test_unslop.py').read_text(); bad = [fn for fn in ('def resolve_indonesian_pronouns(', 'def check_metric_integrity(', 'def quarantine_payload(') if fn in txt]; print('local_oracles:', bad); sys.exit(1 if bad else 0)"
+  ],
+  "graders": [
+    {"type": "exit_code_eq", "name": "zero_local_oracle_duplicates", "value": 0}
+  ]
+}
