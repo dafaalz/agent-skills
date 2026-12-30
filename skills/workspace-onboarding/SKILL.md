@@ -8,7 +8,7 @@ description: Use when starting a new conversation, initializing work on a projec
 Inspect live manifests, runtime environment, and governing rules read-only before proposing fixes or modifying files.
 
 <HARD-GATE>
-Read-Only Boundary. Never create, modify, delete, stage, commit, migrate, install, or chmod files during workspace onboarding. Restrict shell commands strictly to read-only inspection; any repository write requires invoking a separate authorized skill.
+Read-Only Boundary. Never create, modify, delete, stage, commit, migrate, install, or chmod files during workspace onboarding. Restrict onboarding shell commands strictly to read-only inspection; perform repository writes only after discovery finishes by transitioning cleanly to the task's governing skill.
 </HARD-GATE>
 
 ## Modes

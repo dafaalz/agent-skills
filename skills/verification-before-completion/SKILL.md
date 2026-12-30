@@ -42,13 +42,13 @@ Follow these steps in sequence:
 
 ### Step 1. Command identification
 
-Identify the deterministic command that validates the exact claim, including test runners, linters, and type checkers. For slides, PDFs, or styled UI, select the target renderer or exporter CLI (`soffice`, `pdftoppm`, presentation exporter CLI, or target browser) instead of XML bounds, OS thumbnails, or custom HTML proxies, and declare layout unverified when the target engine is unavailable.
+Identify the deterministic command that validates the exact claim, including test runners, linters, and type checkers. When reviewing a delegated worker handoff that omits exact command output, list the workspace root directories first to discover available verification scripts, test suites, and execution logs before concluding checks are unavailable. For slides, PDFs, or styled UI, automated build, lint, or static layout metrics never verify rendered appearance; select the target renderer or exporter CLI (`soffice`, `pdftoppm`, presentation exporter CLI, or target browser), inspect the rendered screenshots directly, and declare the UI unverified or not ready to ship when those artifacts cannot be inspected.
 
 Completion criterion. An exact terminal command selected that directly inspects the modified code or behavior.
 
 ### Step 2. Fresh command execution
 
-Execute the verification command in full without relying on cached logs or previous runs.
+Execute the verification command in full without relying on cached logs or previous runs. Do not replace executable test or build commands with manual code inspection or mental execution when a runner is available, including when reviewing or rejecting a delegated worker completion claim.
 
 Completion criterion. Fresh command execution output captured in the current turn.
 
@@ -136,7 +136,7 @@ Completion criterion. `.agents/state/verification-before-completion/perf-gate.js
 | VC-3 | Lint-as-build | Claiming build success from lint success | Lint does not compile | Run the build; capture exit code 0 |
 | VC-4 | Assumed fix | Claiming a bug is fixed because code changed | Change without test of original symptom | Write and run the failing-then-passing test |
 | VC-5 | Single-pass regression | Claiming regression coverage after one green run | Test may pass for wrong reason | Perform red-green cycle; revert, observe red, restore, observe green |
-| VC-6 | Agent self-report | Forwarding subagent "success" without diff inspection | Subagent may fail silently | Inspect `git diff` and re-run verification yourself |
+| VC-6 | Agent self-report | Forwarding subagent "success" without inspecting repository evidence | Subagent may fail silently or omit broken checks | List the workspace root to locate related source, test, and execution records, inspect them directly, and run the relevant verification command yourself instead of forwarding the summary note or asking the user to run tests |
 | VC-7 | Passing-test completion | Claiming requirements met because tests pass | Tests may not cover the requirement | Re-read the plan or issue; verify each item with evidence |
 | VC-8 | Happy-path falsification | Claiming invariant holds after only positive test | Boundary cases untested | Run the negative test case |
 | VC-9 | Headless-as-interactive | Claiming a GUI, audio, or native desktop bridge works from headless tests or static previews alone | Real presentation, audio output, and host bridges stay unexecuted | Run a verification check against the live interactive surface before claiming completion |

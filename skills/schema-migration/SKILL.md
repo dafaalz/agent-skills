@@ -44,7 +44,7 @@ mkdir -p "$MIG_RUN_DIR"
 
 ### Step 1. Engine and schema reconnaissance
 
-Detect database engine, version, migration toolchain, index footprint, and table volume using the matching engine query:
+Detect database engine, version, migration toolchain, index footprint, and table volume. Inspect checked-in repository config files (`.env`, `.env.example`, compose/config files) and existing migration DDL before trusting a user-stated engine or empty-table assumption, citing the concrete schema details from existing DDL that conflict with the assumption. When a live database is reachable, run the matching engine query:
 
 | Engine | Row-count reconnaissance query |
 | --- | --- |
