@@ -451,6 +451,30 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertTrue(parsed["directory"].endswith('dir"quote'))
             self.assertIn("backend/package.json", parsed["manifests"])
 
+    def test_scan_topology_bash32_precedence_and_runtime_versions(self) -> None:
+        script = str(REPO_ROOT / "skills/upsert-codebase-docs/scripts/scan-topology.sh")
+        shell = "/bin/bash" if Path("/bin/bash").is_file() else "bash"
+        with tempfile.TemporaryDirectory() as td:
+            empty_dir = Path(td) / "empty"
+            empty_dir.mkdir()
+            d_empty = json.loads(subprocess.check_output([shell, script, str(empty_dir)], text=True))
+            self.assertEqual(d_empty["topology"], "single-root")
+            self.assertEqual(d_empty["manifests"], [])
+            self.assertEqual(d_empty["runtime_versions"], {})
+            self.assertEqual(d_empty["recommended_targets"], ["AGENTS.md", "CODEBASE.md"])
+
+            mono_tauri = Path(td) / "mono_tauri"
+            (mono_tauri / "src-tauri").mkdir(parents=True)
+            (mono_tauri / "src-tauri" / "Cargo.toml").write_text('[package]\nname="app"\n', encoding="utf-8")
+            (mono_tauri / "package.json").write_text(
+                json.dumps({"workspaces": ["packages/*"], "engines": {"node": ">=22"}}),
+                encoding="utf-8",
+            )
+            d_mt = json.loads(subprocess.check_output([shell, script, str(mono_tauri)], text=True))
+            self.assertEqual(d_mt["topology"], "monorepo-workspace")
+            self.assertEqual(d_mt["runtime_versions"]["node"], ">=22")
+            self.assertTrue(all(" " not in t for t in d_mt["recommended_targets"]))
+
 
 if __name__ == "__main__":
     unittest.main()
