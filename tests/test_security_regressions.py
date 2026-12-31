@@ -233,6 +233,154 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
         res = subprocess.run(["node", "-e", js, str(probe_path)], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_t3_worktree_queue_locks_and_corruption(self) -> None:
+        wq = _load_module("reg_t3_wq", "skills/t3-operational-guardrail/scripts/t3_worktree_queue.py")
+        with tempfile.TemporaryDirectory() as td:
+            wq.QUEUE_DIR = Path(td)
+            wq.LOCK_FILE = wq.QUEUE_DIR / "locked_units.json"
+            wq.LOCK_MUTEX = wq.QUEUE_DIR / "locked_units.lock"
+            wq.register_semantic_unit("s1", "u1", ["./README.md"])
+            with self.assertRaises(SystemExit) as overlap:
+                wq.register_semantic_unit("s2", "u2", ["README.md"])
+            self.assertEqual(overlap.exception.code, 81)
+            with self.assertRaises(SystemExit) as hijack:
+                wq.register_semantic_unit("s2", "u1", ["LICENSE"])
+            self.assertEqual(hijack.exception.code, 81)
+            wq.LOCK_FILE.write_text("{corrupt", encoding="utf-8")
+            with self.assertRaises(SystemExit) as corrupt:
+                wq.load_locks()
+            self.assertEqual(corrupt.exception.code, 81)
+
+    def test_t3_acp_gateway_per_session_pin_and_manifest_fail_closed(self) -> None:
+        gw = _load_module("reg_t3_gw", "skills/t3-operational-guardrail/scripts/t3_acp_gateway.py")
+        with tempfile.TemporaryDirectory() as td:
+            gw.LEDGER_DIR = Path(td)
+            gw.append_ledger("sess_a", {"event": 1})
+            gw.append_ledger("sess_b", {"event": 1})
+            pa = gw._safe_session_path("pinned-", "sess_a", ".sha256")
+            pb = gw._safe_session_path("pinned-", "sess_b", ".sha256")
+            self.assertNotEqual(pa, pb)
+            la = gw._safe_session_path("enforcement-", "sess_a", ".jsonl")
+            pa.write_text("0" * 64 + "\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                gw.get_last_line_hash(la, pa)
+            with self.assertRaises(ValueError):
+                gw._safe_session_path("enforcement-", "../evil", ".jsonl")
+            bad_m = Path(td) / "bad.json"
+            bad_m.write_text("{bad", encoding="utf-8")
+            with patch.object(gw, "verify_runtime_attestation", return_value=True):
+                res = gw.handle_tool_call("sess_a", "edit_file", {"path": "x"}, manifest_path=bad_m)
+            self.assertEqual(res["status"], "denied")
+            self.assertEqual(res["exit_code"], 80)
+
+    def test_t3_approval_digest_quoting_and_traversal(self) -> None:
+        ta = _load_module("reg_t3_ta", "skills/t3-operational-guardrail/scripts/t3_approval.py")
+        self.assertNotEqual(ta.compute_cmd_digest('rm "a b"'), ta.compute_cmd_digest("rm a b"))
+        self.assertFalse(ta.verify_token("../../escape", "git status"))
+
+    def test_t3_dispatch_oxlint_workspace_walk_and_corrupt_budget(self) -> None:
+        td_mod = _load_module("reg_t3_td2", "skills/t3-operational-guardrail/scripts/t3_dispatch.py")
+        with tempfile.TemporaryDirectory() as root_s:
+            root = Path(root_s).resolve()
+            (root / ".git").mkdir()
+            pnpm_bin = root / "node_modules" / ".pnpm" / "oxlint@1.0.0" / "node_modules" / "oxlint" / "bin" / "oxlint"
+            pnpm_bin.parent.mkdir(parents=True)
+            pnpm_bin.write_text("#!/usr/bin/env node\n", encoding="utf-8")
+            dot_bin = root / "node_modules" / ".bin"
+            dot_bin.mkdir(parents=True)
+            (dot_bin / "oxlint").symlink_to(pnpm_bin)
+            subdir = root / "packages" / "app"
+            subdir.mkdir(parents=True)
+            evil_dir = root / "outside"
+            evil_dir.mkdir()
+            evil_target = evil_dir / "oxlint"
+            evil_target.write_text("evil", encoding="utf-8")
+
+            import os
+
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(root)
+                td_mod.validate_command("node node_modules/.bin/oxlint")
+                os.chdir(subdir)
+                td_mod.validate_command("node ../../node_modules/.bin/oxlint")
+                with self.assertRaises(SystemExit) as ctx:
+                    td_mod.validate_command(f"node {evil_target}")
+                self.assertEqual(ctx.exception.code, td_mod.EC_DENIED_BINARY)
+            finally:
+                os.chdir(old_cwd)
+
+        with tempfile.TemporaryDirectory() as fake_t3:
+            old_root = td_mod.T3_ROOT
+            td_mod.T3_ROOT = Path(fake_t3)
+            try:
+                bdir = Path(fake_t3) / "sessions" / "sess1"
+                bdir.mkdir(parents=True)
+                (bdir / "iteration_counter.json").write_text("{corrupt", encoding="utf-8")
+                with self.assertRaises(SystemExit) as corrupt:
+                    td_mod.check_iteration_budget("sess1")
+                self.assertEqual(corrupt.exception.code, td_mod.EC_LOOP_BUDGET_EXCEEDED)
+                with self.assertRaises(SystemExit) as trav:
+                    td_mod.check_iteration_budget("../escape")
+                self.assertEqual(trav.exception.code, td_mod.EC_LOOP_BUDGET_EXCEEDED)
+            finally:
+                td_mod.T3_ROOT = old_root
+
+    def test_verify_motion_scale_regex_and_unslop_line_numbers(self) -> None:
+        vm = _load_module("reg_vm", "skills/ui-motion/scripts/verify_motion.py")
+        self.assertIsNone(vm.LAYOUT_RE.search("transform: scale(0.5);"))
+        self.assertIsNone(vm.LAYOUT_RE.search("transform: scale(1.0);"))
+        self.assertIsNotNone(vm.LAYOUT_RE.search("transform: scale(0);"))
+        self.assertIsNotNone(vm.LAYOUT_RE.search("transform: scale(0.0);"))
+
+        ur = _load_module("reg_ur", "skills/unslop/scripts/unslop_rules.py")
+        sample = "baris 1\n```txt\na\nb\nc\n```\nbaris tujuh \u2014 salah\n"
+        errs = ur.check_hygiene(sample, "technical-prose", "doc.md")
+        self.assertTrue(any(e.startswith("doc.md:7 ") for e in errs), errs)
+
+    def test_verify_unslop_sh_dynamic_fences_and_find_polluter_globstar(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td)
+            doc = tp / "doc.md"
+            before = tp / "before.md"
+            content = "Price $5 and $10.\n\n````md\n```js\nconst x = 1;\n```\n````\n\n~~~sh\necho hi\n~~~\n"
+            before.write_text(content, encoding="utf-8")
+            doc.write_text(content, encoding="utf-8")
+            sh_script = str(REPO_ROOT / "skills/unslop/scripts/verify_unslop.sh")
+            ok = subprocess.run(["bash", sh_script, "--check-boundaries", str(doc), "--before", str(before)], capture_output=True, text=True, check=False)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            doc.write_text(content.replace("const x = 1;", "const x = 2;"), encoding="utf-8")
+            bad = subprocess.run(["bash", sh_script, "--check-boundaries", str(doc), "--before", str(before)], capture_output=True, text=True, check=False)
+            self.assertNotEqual(bad.returncode, 0)
+
+            (tp / "src" / "a").mkdir(parents=True)
+            (tp / "src" / "a" / "foo.test.ts").write_text("// t\n", encoding="utf-8")
+            bin_dir = tp / "bin"
+            bin_dir.mkdir()
+            fake_npm = bin_dir / "npm"
+            fake_npm.write_text("#!/bin/sh\ntouch .polluted\n", encoding="utf-8")
+            fake_npm.chmod(0o755)
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
+            fp_script = str(REPO_ROOT / "skills/systematic-debugging/scripts/find-polluter.sh")
+            r1 = subprocess.run(["bash", fp_script, ".polluted", "src/**/*.test.ts"], cwd=tp, env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(r1.returncode, 1)
+            self.assertIn("FOUND POLLUTER!", r1.stdout)
+            r2 = subprocess.run(["bash", fp_script, ".polluted", "src/**/*.test.ts"], cwd=tp, env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(r2.returncode, 2)
+
+    def test_spring_budget_strips_all_non_compositor_keys(self) -> None:
+        mod_url = (REPO_ROOT / "skills/ui-motion/fixtures/spring-budget.js").as_uri()
+        js = (
+            f'import {{ compositorTarget }} from "{mod_url}";'
+            'process.env.NODE_ENV = "production";'
+            'const out = compositorTarget({ width: 10, height: 20, transform: "scale(1)" });'
+            'if ("width" in out || "height" in out || out.transform !== "scale(1)") process.exit(1);'
+        )
+        res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
