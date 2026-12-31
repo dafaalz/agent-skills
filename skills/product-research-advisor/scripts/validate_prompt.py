@@ -552,6 +552,112 @@ def _valid_prompt(lang: str, extra_brief: str = "", crlf: bool = False) -> str:
     return body
 
 
+def _self_test_preflight(
+    root: Path,
+    state_base: Path,
+    in_id: Path,
+    run_quiet: object,
+    prep_draft: object,
+    ok_clip: object,
+) -> None:
+    def _call(**kwargs: object) -> tuple[int, str, str]:
+        return run_quiet(  # type: ignore[operator]
+            repo_root=root,
+            profile="purchase",
+            lang="id",
+            no_clipboard=True,
+            require_clipboard=False,
+            clipboard_runner=ok_clip,
+            **kwargs,
+        )
+
+    bad_run_dir = state_base / "bad_run_fresh"
+    rc, _, _ = _call(run_id="bad_run_fresh", slug="missing", input_path=bad_run_dir / "nonexistent.prompt.md")
+    assert rc == 2 and not bad_run_dir.exists()
+
+    dir_in = state_base / "dir-run" / "subdir"
+    dir_in.mkdir(parents=True)
+    rc, _, _ = _call(run_id="dir-run", slug="dir_in", input_path=dir_in)
+    assert rc == 2 and not (state_base / "dir-run" / "emission.json").exists()
+
+    for run_id, slug, name, payload in (
+        ("bad-utf8", "bad_utf8", "draft.prompt.md", b"\xff\xfe\xfd"),
+        ("too-big", "too_big", "draft.prompt.md", b"a" * (MAX_INPUT_BYTES + 1)),
+        ("em-alias", "em_alias", "emission.json", _valid_prompt("id")),
+    ):
+        fpath = prep_draft(run_id, payload, name=name)  # type: ignore[operator]
+        rc, _, _ = _call(run_id=run_id, slug=slug, input_path=fpath)
+        assert rc == 2
+        if name != "emission.json":
+            assert not (state_base / run_id / "emission.json").exists()
+
+    outside_file = root / "outside.prompt.md"
+    outside_file.write_text(_valid_prompt("id"), encoding="utf-8")
+    rc, _, _ = _call(run_id="outside-check", slug="outside", input_path=outside_file)
+    assert rc == 2 and not (state_base / "outside-check").exists()
+
+    sym_dir = state_base / "sym-run"
+    sym_dir.mkdir(parents=True, exist_ok=True)
+    sym_in = sym_dir / "link.prompt.md"
+    sym_in.symlink_to(outside_file)
+    rc, _, _ = _call(run_id="sym-run", slug="sym_escape", input_path=sym_in)
+    assert rc == 2 and not (sym_dir / "emission.json").exists()
+
+    with tempfile.TemporaryDirectory(dir=root.parent) as evil_tmp:
+        evil_root = Path(evil_tmp)
+        iso_repo = root / "iso_repo"
+        (iso_repo / ".agents" / "state" / "product-research-advisor" / "r1").mkdir(parents=True)
+        (iso_repo / "scratch").mkdir(parents=True)
+        (iso_repo / "scratch" / "product_research").symlink_to(evil_root)
+        iso_in = iso_repo / ".agents" / "state" / "product-research-advisor" / "r1" / "draft.prompt.md"
+        iso_in.write_text(_valid_prompt("id"), encoding="utf-8")
+        rc, _, _ = run_quiet(  # type: ignore[operator]
+            repo_root=iso_repo,
+            run_id="r1",
+            slug="escape",
+            profile="purchase",
+            lang="id",
+            input_path=iso_in,
+            no_clipboard=True,
+            require_clipboard=False,
+            clipboard_runner=ok_clip,
+        )
+        assert rc == 2, f"Expected symlink scratch escape exit 2, got {rc}"
+
+        iso_state_repo = root / "iso_state_repo"
+        (iso_state_repo / ".agents" / "state").mkdir(parents=True)
+        (iso_state_repo / ".agents" / "state" / "product-research-advisor").symlink_to(evil_root)
+        (evil_root / "r2").mkdir(parents=True, exist_ok=True)
+        evil_in = evil_root / "r2" / "draft.prompt.md"
+        evil_in.write_text(_valid_prompt("id"), encoding="utf-8")
+        rc, _, _ = run_quiet(  # type: ignore[operator]
+            repo_root=iso_state_repo,
+            run_id="r2",
+            slug="state_escape",
+            profile="purchase",
+            lang="id",
+            input_path=evil_in,
+            no_clipboard=True,
+            require_clipboard=False,
+            clipboard_runner=ok_clip,
+        )
+        assert rc == 2, f"Expected symlink state escape exit 2, got {rc}"
+
+    assert _call(run_id="../evil", slug="ok", input_path=in_id)[0] == 2
+    assert _call(run_id="run-id-1", slug="../evil", input_path=in_id)[0] == 2
+    with contextlib.redirect_stderr(io.StringIO()):
+        assert main([
+            "--repo-root", str(root),
+            "--run-id", "run-id-1",
+            "--slug", "ok",
+            "--profile", "purchase",
+            "--lang", "id",
+            "--input", str(in_id),
+            "--no-clipboard",
+            "--require-clipboard",
+        ]) == 2
+
+
 def run_self_test() -> int:
     """Run deterministic self-tests in isolated temporary roots with mocked clipboard."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -578,11 +684,35 @@ def run_self_test() -> int:
         def ok_clip(payload: bytes) -> tuple[bool, str | None]:
             return True, None
 
-        def missing_clip(payload: bytes) -> tuple[bool, str | None]:
-            return False, "pbcopy_not_found"
+        def run_case(
+            run_id: str,
+            slug: str,
+            content: bytes | str,
+            *,
+            profile: str = "purchase",
+            lang: str = "en",
+            no_clipboard: bool = True,
+            require_clipboard: bool = False,
+            clipboard_runner: object = ok_clip,
+            write_fn: object | None = None,
+        ) -> tuple[int, str, str]:
+            kwargs: dict[str, object] = {
+                "repo_root": root,
+                "run_id": run_id,
+                "slug": slug,
+                "profile": profile,
+                "lang": lang,
+                "input_path": prep_draft(run_id, content),
+                "no_clipboard": no_clipboard,
+                "require_clipboard": require_clipboard,
+                "clipboard_runner": clipboard_runner,
+            }
+            if write_fn is not None:
+                kwargs["write_fn"] = write_fn
+            return run_quiet(**kwargs)
 
-        def timeout_clip(payload: bytes) -> tuple[bool, str | None]:
-            return False, "pbcopy_timeout"
+        def read_receipt(run_id: str) -> dict[str, object]:
+            return json.loads((state_base / run_id / "emission.json").read_text(encoding="utf-8"))
 
         # 1. Valid id (with unescaped '< Rp 1.7 juta', '[Wave X/5]', CRLF fidelity) + purchase
         id_crlf = _valid_prompt("id", crlf=True)
@@ -603,7 +733,7 @@ def run_self_test() -> int:
         assert out_id.is_file(), "Emitted id prompt missing"
         emitted_bytes = out_id.read_bytes()
         assert emitted_bytes == id_crlf.encode("utf-8"), "CRLF bytes altered"
-        receipt = json.loads((state_base / "run-id-1" / "emission.json").read_text(encoding="utf-8"))
+        receipt = read_receipt("run-id-1")
         assert receipt["validation_passed"] is True
         assert receipt["byte_count"] == len(emitted_bytes)
         assert receipt["sha256"] == hashlib.sha256(emitted_bytes).hexdigest()
@@ -611,20 +741,9 @@ def run_self_test() -> int:
         assert receipt["clipboard_error"] is None
 
         # 2. Valid en + decision + --no-clipboard
-        in_en = prep_draft("run-en-1", _valid_prompt("en"))
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="run-en-1",
-            slug="cloud_tier",
-            profile="decision",
-            lang="en",
-            input_path=in_en,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
+        rc, _, _ = run_case("run-en-1", "cloud_tier", _valid_prompt("en"), profile="decision")
         assert rc == 0
-        receipt_en = json.loads((state_base / "run-en-1" / "emission.json").read_text(encoding="utf-8"))
+        receipt_en = read_receipt("run-en-1")
         assert receipt_en["profile"] == "decision"
         assert receipt_en["clipboard_copied"] is False
         assert receipt_en["clipboard_error"] == "skipped_by_flag"
@@ -632,216 +751,13 @@ def run_self_test() -> int:
         # 3. Exit 1: 0-byte and whitespace-only
         for idx, empty_payload in enumerate((b"", b"   \n\t\r\n  ")):
             rid = f"run-empty-{idx}"
-            in_empty = prep_draft(rid, empty_payload)
-            rc, _, err = run_quiet(
-                repo_root=root,
-                run_id=rid,
-                slug="empty_test",
-                profile="purchase",
-                lang="id",
-                input_path=in_empty,
-                no_clipboard=True,
-                require_clipboard=False,
-                clipboard_runner=ok_clip,
-            )
+            rc, _, err = run_case(rid, "empty_test", empty_payload, lang="id")
             assert rc == 1 and "VALIDATION_ERROR" in err, f"Empty input {idx} expected exit 1, got {rc}"
-            r_empty = json.loads((state_base / rid / "emission.json").read_text(encoding="utf-8"))
+            r_empty = read_receipt(rid)
             assert r_empty["validation_passed"] is False and r_empty["output_path"] is None
 
         # 4. Exit 2: pre-flight failures must create zero files/dirs
-        bad_run_dir = state_base / "bad_run_fresh"
-        # Missing input
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="bad_run_fresh",
-            slug="missing",
-            profile="purchase",
-            lang="id",
-            input_path=bad_run_dir / "nonexistent.prompt.md",
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not bad_run_dir.exists()
-
-        # Directory input
-        dir_in = state_base / "dir-run" / "subdir"
-        dir_in.mkdir(parents=True)
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="dir-run",
-            slug="dir_in",
-            profile="purchase",
-            lang="id",
-            input_path=dir_in,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not (state_base / "dir-run" / "emission.json").exists()
-
-        # Non-UTF-8
-        bad_utf8 = prep_draft("bad-utf8", b"\xff\xfe\xfd")
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="bad-utf8",
-            slug="bad_utf8",
-            profile="purchase",
-            lang="id",
-            input_path=bad_utf8,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not (state_base / "bad-utf8" / "emission.json").exists()
-
-        # > 256 KiB
-        oversized = prep_draft("too-big", b"a" * (MAX_INPUT_BYTES + 1))
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="too-big",
-            slug="too_big",
-            profile="purchase",
-            lang="id",
-            input_path=oversized,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not (state_base / "too-big" / "emission.json").exists()
-
-        # emission.json self-alias
-        em_alias = prep_draft("em-alias", _valid_prompt("id"), name="emission.json")
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="em-alias",
-            slug="em_alias",
-            profile="purchase",
-            lang="id",
-            input_path=em_alias,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2
-
-        # Out-of-containment /tmp input
-        outside_file = root / "outside.prompt.md"
-        outside_file.write_text(_valid_prompt("id"), encoding="utf-8")
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="outside-check",
-            slug="outside",
-            profile="purchase",
-            lang="id",
-            input_path=outside_file,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not (state_base / "outside-check").exists()
-
-        # Symlink escape inside state_dir
-        sym_dir = state_base / "sym-run"
-        sym_dir.mkdir(parents=True, exist_ok=True)
-        sym_in = sym_dir / "link.prompt.md"
-        sym_in.symlink_to(outside_file)
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="sym-run",
-            slug="sym_escape",
-            profile="purchase",
-            lang="id",
-            input_path=sym_in,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
-        assert rc == 2 and not (sym_dir / "emission.json").exists()
-
-        # Symlinked scratch/product_research escaping root + symlinked state_dir escaping root
-        evil_root = Path(tempfile.mkdtemp(dir=root.parent))
-        try:
-            iso_repo = root / "iso_repo"
-            (iso_repo / ".agents" / "state" / "product-research-advisor" / "r1").mkdir(parents=True)
-            (iso_repo / "scratch").mkdir(parents=True)
-            (iso_repo / "scratch" / "product_research").symlink_to(evil_root)
-            iso_in = iso_repo / ".agents" / "state" / "product-research-advisor" / "r1" / "draft.prompt.md"
-            iso_in.write_text(_valid_prompt("id"), encoding="utf-8")
-            rc, _, _ = run_quiet(
-                repo_root=iso_repo,
-                run_id="r1",
-                slug="escape",
-                profile="purchase",
-                lang="id",
-                input_path=iso_in,
-                no_clipboard=True,
-                require_clipboard=False,
-                clipboard_runner=ok_clip,
-            )
-            assert rc == 2, f"Expected symlink scratch escape exit 2, got {rc}"
-
-            iso_state_repo = root / "iso_state_repo"
-            (iso_state_repo / ".agents" / "state").mkdir(parents=True)
-            (iso_state_repo / ".agents" / "state" / "product-research-advisor").symlink_to(evil_root)
-            (evil_root / "r2").mkdir(parents=True, exist_ok=True)
-            evil_in = evil_root / "r2" / "draft.prompt.md"
-            evil_in.write_text(_valid_prompt("id"), encoding="utf-8")
-            rc, _, _ = run_quiet(
-                repo_root=iso_state_repo,
-                run_id="r2",
-                slug="state_escape",
-                profile="purchase",
-                lang="id",
-                input_path=evil_in,
-                no_clipboard=True,
-                require_clipboard=False,
-                clipboard_runner=ok_clip,
-            )
-            assert rc == 2, f"Expected symlink state escape exit 2, got {rc}"
-        finally:
-            evil_in_file = evil_root / "r2" / "draft.prompt.md"
-            if evil_in_file.exists():
-                evil_in_file.unlink()
-            evil_r2 = evil_root / "r2"
-            if evil_r2.exists():
-                evil_r2.rmdir()
-            evil_root.rmdir()
-
-        # Invalid traversal slug / run-id / mutually exclusive flags
-        assert run_quiet(
-            repo_root=root,
-            run_id="../evil",
-            slug="ok",
-            profile="purchase",
-            lang="id",
-            input_path=in_id,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 2
-        assert run_quiet(
-            repo_root=root,
-            run_id="run-id-1",
-            slug="../evil",
-            profile="purchase",
-            lang="id",
-            input_path=in_id,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 2
-        with contextlib.redirect_stderr(io.StringIO()):
-            assert main([
-                "--repo-root", str(root),
-                "--run-id", "run-id-1",
-                "--slug", "ok",
-                "--profile", "purchase",
-                "--lang", "id",
-                "--input", str(in_id),
-                "--no-clipboard",
-                "--require-clipboard",
-            ]) == 2
+        _self_test_preflight(root, state_base, in_id, run_quiet, prep_draft, ok_clip)
 
         # 5. Exit 1: XML structure failures
         valid_en = _valid_prompt("en")
@@ -853,97 +769,34 @@ def run_self_test() -> int:
             "echoed_tag": _valid_prompt("en", extra_brief="Never echo <role> here.\n"),
         }
         for cname, bad_txt in bad_xml_cases.items():
-            rid = f"xml-{cname}"
-            fpath = prep_draft(rid, bad_txt)
-            rc, _, _ = run_quiet(
-                repo_root=root,
-                run_id=rid,
-                slug="xml_fail",
-                profile="purchase",
-                lang="en",
-                input_path=fpath,
-                no_clipboard=True,
-                require_clipboard=False,
-                clipboard_runner=ok_clip,
-            )
+            rc, _, _ = run_case(f"xml-{cname}", "xml_fail", bad_txt)
             assert rc == 1, f"XML negative case '{cname}' expected exit 1, got {rc}"
 
         # 6. Exit 1: semantic false-pass traps
-        # DESKTOP false-stop
-        bad_stop = _valid_prompt("en").replace("with STOP and", "with DESKTOP and").replace("\nSTOP\n", "\nNONSTOP\n")
-        assert run_quiet(
-            repo_root=root,
-            run_id="trap-stop",
-            slug="trap_stop",
-            profile="purchase",
-            lang="en",
-            input_path=prep_draft("trap-stop", bad_stop),
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 1
-
-        # Cross-clause dilarang bypass
-        bad_dilarang = _valid_prompt("id").replace(
-            "Dilarang keras memberikan rekomendasi produk sebelum interview selesai.",
-            "Dilarang asal tebak. Selalu beri rekomendasi terbaik.",
+        trap_cases = (
+            ("trap-stop", "en", valid_en.replace("with STOP and", "with DESKTOP and").replace("\nSTOP\n", "\nNONSTOP\n")),
+            (
+                "trap-dilarang",
+                "id",
+                _valid_prompt("id").replace(
+                    "Dilarang keras memberikan rekomendasi produk sebelum interview selesai.",
+                    "Dilarang asal tebak. Selalu beri rekomendasi terbaik.",
+                ),
+            ),
+            (
+                "trap-noprod",
+                "en",
+                valid_en.replace(
+                    "Do not recommend or name any product before the interview finishes.",
+                    "User has no product in mind yet.",
+                ),
+            ),
+            ("trap-c3", "en", valid_en.replace("Present exactly 3 candidates available now:", "Present top picks:")),
+            ("trap-c4", "en", valid_en.replace("</final_verdict_contract>", "- #4 (Fourth): extra.\n</final_verdict_contract>")),
         )
-        assert run_quiet(
-            repo_root=root,
-            run_id="trap-dilarang",
-            slug="trap_dilarang",
-            profile="purchase",
-            lang="id",
-            input_path=prep_draft("trap-dilarang", bad_dilarang),
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 1
-
-        # "no product in mind" false-pass
-        bad_noprod = _valid_prompt("en").replace(
-            "Do not recommend or name any product before the interview finishes.",
-            "User has no product in mind yet.",
-        )
-        assert run_quiet(
-            repo_root=root,
-            run_id="trap-noprod",
-            slug="trap_noprod",
-            profile="purchase",
-            lang="en",
-            input_path=prep_draft("trap-noprod", bad_noprod),
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 1
-
-        # #3-only without 3 candidates
-        bad_c3 = _valid_prompt("en").replace("Present exactly 3 candidates available now:", "Present top picks:")
-        assert run_quiet(
-            repo_root=root,
-            run_id="trap-c3",
-            slug="trap_c3",
-            profile="purchase",
-            lang="en",
-            input_path=prep_draft("trap-c3", bad_c3),
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 1
-
-        # #4 present
-        bad_c4 = _valid_prompt("en").replace("</final_verdict_contract>", "- #4 (Fourth): extra.\n</final_verdict_contract>")
-        assert run_quiet(
-            repo_root=root,
-            run_id="trap-c4",
-            slug="trap_c4",
-            profile="purchase",
-            lang="en",
-            input_path=prep_draft("trap-c4", bad_c4),
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )[0] == 1
+        for rid, lang, bad_txt in trap_cases:
+            rc, _, _ = run_case(rid, rid.replace("-", "_"), bad_txt, lang=lang)
+            assert rc == 1, f"Semantic trap '{rid}' expected exit 1, got {rc}"
 
         # 7. Exit 1: placeholder tokens
         for idx, stub in enumerate((
@@ -956,37 +809,14 @@ def run_self_test() -> int:
             "<placeholder>",
             "<user_placeholder>",
         )):
-            rid = f"stub-{idx}"
-            fpath = prep_draft(rid, _valid_prompt("en", extra_brief=f"{stub}\n"))
-            rc, _, _ = run_quiet(
-                repo_root=root,
-                run_id=rid,
-                slug="stub_test",
-                profile="purchase",
-                lang="en",
-                input_path=fpath,
-                no_clipboard=True,
-                require_clipboard=False,
-                clipboard_runner=ok_clip,
-            )
+            rc, _, _ = run_case(f"stub-{idx}", "stub_test", _valid_prompt("en", extra_brief=f"{stub}\n"))
             assert rc == 1, f"Placeholder '{stub}' expected exit 1, got {rc}"
 
         # 8. Stale .prompt.md cleanup on re-run exit 1
         assert out_id.exists()
-        in_stale = prep_draft("run-id-1", "invalid body only")
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="run-id-1",
-            slug="monitor_m2",
-            profile="purchase",
-            lang="id",
-            input_path=in_stale,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-        )
+        rc, _, _ = run_case("run-id-1", "monitor_m2", "invalid body only", lang="id")
         assert rc == 1 and not out_id.exists(), "Stale .prompt.md was not unlinked on re-run exit 1"
-        stale_receipt = json.loads((state_base / "run-id-1" / "emission.json").read_text(encoding="utf-8"))
+        stale_receipt = read_receipt("run-id-1")
         assert stale_receipt["output_path"] is None and stale_receipt["validation_passed"] is False
 
         # 9. Rollback cleanup if emission.json write fails after .prompt.md write
@@ -995,53 +825,22 @@ def run_self_test() -> int:
                 raise OSError("simulated disk full")
             atomic_write_bytes(dest, data)
 
-        in_rb = prep_draft("rollback-1", _valid_prompt("en"))
         rb_out = root / "scratch" / "product_research" / "rollback-1-rb_slug.prompt.md"
-        rc, _, _ = run_quiet(
-            repo_root=root,
-            run_id="rollback-1",
-            slug="rb_slug",
-            profile="purchase",
-            lang="en",
-            input_path=in_rb,
-            no_clipboard=True,
-            require_clipboard=False,
-            clipboard_runner=ok_clip,
-            write_fn=fail_on_emission,
-        )
+        rc, _, _ = run_case("rollback-1", "rb_slug", valid_en, write_fn=fail_on_emission)
         assert rc == 2 and not rb_out.exists(), "Rollback failed to remove .prompt.md on emission.json OSError"
 
         # 10. Clipboard fallback (exit 0) and --require-clipboard failure (exit 3)
-        for cname, runner in (("missing", missing_clip), ("timeout", timeout_clip)):
+        for cname, err_msg in (("missing", "pbcopy_not_found"), ("timeout", "pbcopy_timeout")):
+            runner = lambda payload, msg=err_msg: (False, msg)
             rid = f"clip-def-{cname}"
-            fpath = prep_draft(rid, _valid_prompt("en"))
-            rc, _, err = run_quiet(
-                repo_root=root,
-                run_id=rid,
-                slug="clip_def",
-                profile="purchase",
-                lang="en",
-                input_path=fpath,
-                no_clipboard=False,
-                require_clipboard=False,
-                clipboard_runner=runner,
-            )
+            rc, _, err = run_case(rid, "clip_def", valid_en, no_clipboard=False, clipboard_runner=runner)
             assert rc == 0 and "Warning:" in err, f"Default clipboard fallback '{cname}' expected exit 0, got {rc}"
-            crec = json.loads((state_base / rid / "emission.json").read_text(encoding="utf-8"))
+            crec = read_receipt(rid)
             assert crec["clipboard_copied"] is False and crec["clipboard_error"]
 
             rid_req = f"clip-req-{cname}"
-            fpath_req = prep_draft(rid_req, _valid_prompt("en"))
-            rc_req, _, err_req = run_quiet(
-                repo_root=root,
-                run_id=rid_req,
-                slug="clip_req",
-                profile="purchase",
-                lang="en",
-                input_path=fpath_req,
-                no_clipboard=False,
-                require_clipboard=True,
-                clipboard_runner=runner,
+            rc_req, _, err_req = run_case(
+                rid_req, "clip_req", valid_en, no_clipboard=False, require_clipboard=True, clipboard_runner=runner
             )
             assert rc_req == 3 and "Error:" in err_req, f"--require-clipboard '{cname}' expected exit 3, got {rc_req}"
             req_out = root / "scratch" / "product_research" / f"{rid_req}-clip_req.prompt.md"
