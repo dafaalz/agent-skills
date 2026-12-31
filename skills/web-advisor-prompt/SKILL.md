@@ -99,6 +99,7 @@ Completion criterion. Every path returned by `git diff --name-only` appears in `
 | WAP-10 | Non-idempotent redaction sentinel | Emits placeholders that re-trigger secret regexes | Residual scan flags redacted payloads as live leaks | Assert zero residual hits on redacted classes in `--self-test` |
 | WAP-11 | Over-broad prose citation regex | Treats arbitrary slashed tokens with digits as file citations | Causes false `HALLUCINATED_LINE` on ratios or versions | Restrict unbackticked citations to real repo roots or traversal prefixes |
 | WAP-12 | Redundant clipboard pipes | Pipes `pbpaste` to temp files before auditing | Adds extra turns and drops UTF-8 locale pinning | Call `audit_response.py --from-clipboard` directly |
+| WAP-13 | Unverified snippet semantics | Applies reviewer code snippets after citation checks without verifying runtime API semantics | Introduces silent no-ops, inverted local conventions, or broken lifecycles against installed libraries | Verify property descriptors, versioned API contracts, and project conventions in local source before patching |
 
 ## Boundary isolation
 
