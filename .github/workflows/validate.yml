@@ -21,8 +21,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          # Avoid falsy `0` in `a && b || c`: `push` gets 1, `pull_request` gets 0 (full history for Validator Independence).
-          fetch-depth: ${{ github.event_name == 'push' && 1 || 0 }}
+          # Fetch full history so Validator Independence checks work on both push and pull_request events.
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -98,78 +98,5 @@ jobs:
           print("PASS hygiene checks (zero local paths, zero forbidden files)")
           PY
 
-      - name: Enforce per-commit Validator Independence on pull requests
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, re, subprocess, sys
-
-          base_sha = os.environ["BASE_SHA"]
-          head_sha = os.environ["HEAD_SHA"]
-
-          skill_re = re.compile(r"^skills/[^/]+/(SKILL\.md|references/.*\.md)$")
-          validator_re = re.compile(
-              r"^(skills/review-a-skill/scripts/|skills/[^/]+/tests/|tests/|evals/graders/|"
-              r"scripts/verify_skills\.py$|\.github/workflows/validate\.yml$|"
-              r"skills/[^/]+/fixtures/.*\.(test|spec)\.(ts|js|cjs|mjs)$|"
-              r"skills/[^/]+/scripts/(.*lint[^/]*\.py|validate[^/]*|verify_[^/]*\.(py|sh)|"
-              r"test_[^/]*\.py|unslop_rules\.py|run_receipt\.py|package_prompt\.py|audit_response\.py|"
-              r"report-schema\.json)$)"
-          )
-
-          rev = subprocess.run(
-              ["git", "rev-list", f"{base_sha}..{head_sha}"],
-              capture_output=True,
-              text=True,
-              check=False,
-          )
-          if rev.returncode != 0:
-              print(f"ERROR: git rev-list failed: {rev.stderr.strip()}", file=sys.stderr)
-              sys.exit(1)
-
-          commits = [line.strip() for line in rev.stdout.splitlines() if line.strip()]
-          if not commits:
-              print(f"ERROR: Zero commits found in {base_sha}..{head_sha}", file=sys.stderr)
-              sys.exit(1)
-
-          violations = []
-          for sha in commits:
-              parents_res = subprocess.run(
-                  ["git", "rev-list", "--parents", "-n", "1", sha],
-                  capture_output=True,
-                  text=True,
-                  check=False,
-              )
-              if parents_res.returncode != 0:
-                  print(f"ERROR: git rev-list --parents failed for {sha}", file=sys.stderr)
-                  sys.exit(1)
-              tokens = parents_res.stdout.strip().split()
-              is_merge = len(tokens) > 2
-
-              diff_cmd = (
-                  ["git", "-c", "core.quotepath=false", "diff-tree", "--cc", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
-                  if is_merge
-                  else ["git", "-c", "core.quotepath=false", "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
-              )
-              diff_res = subprocess.run(diff_cmd, capture_output=True, text=True, check=False)
-              if diff_res.returncode != 0:
-                  print(f"ERROR: git diff-tree failed for {sha}: {diff_res.stderr.strip()}", file=sys.stderr)
-                  sys.exit(1)
-
-              changed = [f.strip() for f in diff_res.stdout.splitlines() if f.strip()]
-              has_skill = any(skill_re.search(f) for f in changed)
-              has_val = any(validator_re.search(f) for f in changed)
-              if has_skill and has_val:
-                  violations.append((sha, changed))
-
-          if violations:
-              for sha, files in violations:
-                  print(f"ERROR: Validator Independence violation in commit {sha}: {files}", file=sys.stderr)
-              sys.exit(1)
-
-          print(f"PASS Validator Independence across {len(commits)} commits")
-          PY
+      - name: Enforce per-commit Validator Independence
+        run: python3 scripts/check_validator_independence.py --github-event
