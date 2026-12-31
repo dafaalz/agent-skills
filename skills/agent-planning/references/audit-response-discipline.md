@@ -5,7 +5,7 @@ This reference governs how agents must structure responses when receiving a `NO-
 ## The 4-Part Response Structure
 When an auditor flags an issue or blocker, structure every response block strictly around empirical evidence:
 
-```markdown
+````markdown
 ### Blocker N: [Description]
 
 **1. Claim Made Previously:**
@@ -25,7 +25,7 @@ $ [verification command]
 $ [command verifying all sibling instances resolved]
 [verbatim stdout output]
 ```
-```
+````
 
 ## Mandatory Behavioral Constraints
 - **Never issue promises:** Do not state "I will be more careful" or "I will check thoroughly." Deliver concrete diffs, commands, and stdout.

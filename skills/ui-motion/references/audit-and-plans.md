@@ -48,7 +48,7 @@ When authoring remediation plans, apply remedies in this strict order:
 
 Refactoring plans written to `docs/plans/ui-motion-${UIM_RUN_ID}-plan.md` follow this format:
 
-```markdown
+````markdown
 # UI Motion Plan: <imperative-title>
 
 - Status: PROPOSED
@@ -72,4 +72,4 @@ Exact replacement specifications with zero fuzzy instructions:
 ## Steps
 1. Edit `src/components/Dropdown.tsx` replacing `transition: all` with explicit compositor properties.
 2. Verify with `python3 "${UIM_SKILL_DIR:-skills/ui-motion}/scripts/verify_motion.py" author "${UIM_RUN_ID}" src/components/Dropdown.tsx`.
-```
+````
