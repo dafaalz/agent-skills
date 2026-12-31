@@ -373,7 +373,7 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertEqual(r2.returncode, 2)
 
     def test_spring_budget_strips_all_non_compositor_keys(self) -> None:
-        mod_url = (REPO_ROOT / "skills/ui-motion/fixtures/spring-budget.js").as_uri()
+        mod_url = (REPO_ROOT / "skills/ui-motion/fixtures/spring-budget.ts").as_uri()
         js = (
             f'import {{ compositorTarget }} from "{mod_url}";'
             'process.env.NODE_ENV = "production";'
