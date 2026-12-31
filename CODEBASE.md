@@ -80,7 +80,6 @@ Schema source of truth:
 - Code Contract Linter, `skills/review-a-skill/scripts/lint_code.py`
 - CI Validation Workflow, `.github/workflows/validate.yml`
 - Pre-commit Hook, `skills/review-a-skill/scripts/pre-commit-check.sh`
-- UI Craft Anti-Slop Registry, `anti-slop-rules.yaml` (`frontend-design`, `ui-ux-review`, `ui-motion`)
 - Prose Anti-Slop Rules, `skills/unslop/SKILL.md`
 
 Introspection commands:
