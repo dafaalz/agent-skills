@@ -47,29 +47,51 @@ class TestSecurityRegressions(unittest.TestCase):
         self.assertIn("invalid slug", bad.stderr)
 
         with tempfile.TemporaryDirectory() as td:
-            scope = Path(td) / "scope.json"
-            resp = Path(td) / "resp.md"
+            root = Path(td)
+            state_dir = root / ".agents" / "state" / "web-advisor-prompt"
+            scope = root / "scope.json"
+            resp = root / "resp.md"
             scope.write_text(json.dumps({"target_slug": None}), encoding="utf-8")
             resp.write_text("clean note\n", encoding="utf-8")
             ok = subprocess.run(
                 [
                     sys.executable,
                     script,
+                    "--repo-root",
+                    str(root),
                     "--scope",
                     str(scope),
                     "--response",
                     str(resp),
                     "--out",
-                    str(Path(td) / "out.json"),
+                    str(state_dir / "out.json"),
                     "--verified-out",
-                    str(Path(td) / "ver.json"),
+                    str(state_dir / "ver.json"),
                 ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
             self.assertEqual(ok.returncode, 0, ok.stderr)
-            self.assertFalse((Path(td) / "None.ingestion-audit.json").exists())
+            self.assertFalse((state_dir / "None.ingestion-audit.json").exists())
+
+            escape = subprocess.run(
+                [
+                    sys.executable,
+                    script,
+                    "--repo-root",
+                    str(root),
+                    "--response",
+                    str(resp),
+                    "--out",
+                    str(root / "escape.json"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(escape.returncode, 2)
+            self.assertFalse((root / "escape.json").exists())
 
     def test_pr_helper_secret_patterns(self) -> None:
         pr = _load_module("reg_pr_helper", "skills/pull-request/scripts/pr_helper.py")
@@ -527,6 +549,53 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
                 check=False,
             )
             self.assertEqual(hook2.returncode, 1)
+
+    def test_batch4_redaction_fence_and_validate_prompt(self) -> None:
+        pp = _load_module("reg_pp_b4", "skills/web-advisor-prompt/scripts/package_prompt.py")
+        lines, _ = pp.redact_lines(
+            ["DB_PASSWORD=$2b$12$realhashsecret", "OPENAI_API_KEY=rawsecret12345", "password = match.group(2)"]
+        )
+        self.assertNotIn("realhashsecret", lines[0])
+        self.assertNotIn("rawsecret12345", lines[1])
+        self.assertEqual(lines[2], "password = match.group(2)")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "k.pem").write_text(
+                "-----BEGIN RSA PRIVATE KEY-----\nSECRETBODYLINE1\nSECRETBODYLINE2\n-----END RSA PRIVATE KEY-----\n",
+                encoding="utf-8",
+            )
+            xml, cnt = pp.build_context_blocks(["k.pem:2-3"], root)
+            self.assertNotIn("SECRETBODYLINE1", xml)
+            self.assertEqual(cnt, 2)
+
+        ar = _load_module("reg_ar_b4", "skills/web-advisor-prompt/scripts/audit_response.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md = root / "r.md"
+            sed_gnu = "se" + "d --in-place s/a/b/ f"
+            md.write_text(
+                'Contrast 4.5:1 stays valid.\n```python title="a.py"\nx = 1\n```\n```bash\n' + sed_gnu + "\n```\n",
+                encoding="utf-8",
+            )
+            rep, _ = ar.audit_response(md, root)
+            sc = rep["status_counts"]
+            self.assertEqual(sc.get("HALLUCINATED_LINE", 0), 0)
+            self.assertEqual(sc.get("PLATFORM_INVALID", 0), 1)
+
+        vp = _load_module("reg_vp_b4", "skills/product-research-advisor/scripts/validate_prompt.py")
+        p = vp._valid_prompt("en")
+        self.assertTrue(vp.validate_prompt_text(p.replace("\nSTOP\n", "\nNever STOP asking.\n"), "en"))
+        self.assertTrue(vp.validate_prompt_text(p.replace("</user_brief>", "(summarize the user goal)\n</user_brief>"), "en"))
+        self.assertTrue(
+            vp.validate_prompt_text(
+                p.replace(
+                    "Run live web search to verify current regional pricing and stock. Never fabricate SKUs; flag unverified specs and pushback on impossible constraints.",
+                    "verify",
+                ),
+                "en",
+            )
+        )
+        self.assertTrue(vp.validate_prompt_text(p.replace("</final_verdict_contract>", "- #5 extra\n</final_verdict_contract>"), "en"))
 
 
 if __name__ == "__main__":
