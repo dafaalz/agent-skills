@@ -48,6 +48,7 @@ jobs:
           python3 -m unittest discover -s skills/unslop/tests -p 'test_*.py'
           python3 -m unittest discover -s skills/writing-for-agents/tests -p 'test_*.py'
           python3 -m unittest tests/test_consolidation.py
+          python3 -m unittest tests/test_security_regressions.py
           python3 skills/copy-web-design/scripts/test_skill.py
           python3 skills/ui-motion/scripts/verify_motion.py --self-test
           python3 skills/web-advisor-prompt/scripts/package_prompt.py --self-test
