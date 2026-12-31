@@ -18,84 +18,103 @@ import subprocess
 import sys
 from typing import List, Tuple
 
-UNITLESS_LINE_HEIGHT_RE = re.compile(r'--agentfx-line-height:\s*(\d+(?:\.\d+)?)\s*;', re.IGNORECASE)
-SPRING_DURATION_ZERO_RE = re.compile(r'transition\s*=\s*\{\{\s*(?:type:\s*["\']spring["\'],\s*)?duration:\s*0\s*\}\}', re.IGNORECASE)
-ANIMATE_LAYOUT_RE = re.compile(r'\banimate\s*=\s*\{\{\s*(?:[^}]*\b)?(?:width|height|top|left|margin|padding)\b', re.IGNORECASE)
-TAILWIND_INITIAL_RE = re.compile(r'--color-[a-z0-9_-]+:\s*initial\s*;', re.IGNORECASE)
+UNITLESS_LINE_HEIGHT_RE = re.compile(r'--agentfx-line-height:\s*(\d+(?:\.\d+)?)\s*(?:!important\s*)?(?:;|}|$)', re.IGNORECASE)
+SPRING_DURATION_ZERO_RE = re.compile(r'transition\s*=\s*\{\{[^}]*\bduration:\s*0(?:\.0+)?\b[^}]*\}\}', re.IGNORECASE | re.DOTALL)
+ANIMATE_LAYOUT_RE = re.compile(
+    r'\banimate\s*=\s*\{\{[^}]*\b(?:width|height|top|left|right|bottom|margin(?:Top|Right|Bottom|Left|Inline|Block)?|padding(?:Top|Right|Bottom|Left|Inline|Block)?|gridTemplateRows)\s*:',
+    re.IGNORECASE | re.DOTALL,
+)
+TAILWIND_INITIAL_RE = re.compile(r'--color-[a-z0-9_-]+:\s*initial\s*(?:;|}|$)', re.IGNORECASE)
 GENERIC_DS_SEM_RE = re.compile(r'--(?:ds-semantic|ds-sem)-[a-z0-9_-]+', re.IGNORECASE)
 JANKY_18_RE = re.compile(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', re.IGNORECASE)
-FENCE_BLOCK_RE = re.compile(r'```(?:css|tsx?|jsx?|html)?\n([\s\S]*?)```')
-SUBGRID_CQ_RE = re.compile(r'grid-template-columns\s*:\s*subgrid[^}]*?container-type\s*:', re.IGNORECASE)
-BACKDROP_SPRING_RE = re.compile(r'backdrop-filter:[^;]+;[^}]*?type:\s*["\']spring["\']', re.IGNORECASE)
+CSS_RULE_RE = re.compile(r'\{([^{}]+)\}')
+BACKDROP_SPRING_RE = re.compile(
+    r'backdrop-filter\s*:[^;]+;[^}]*?type:\s*["\']spring["\']',
+    re.IGNORECASE | re.DOTALL,
+)
+TAG_TOKEN_RE = re.compile(
+    r"<(/?)([A-Za-z][A-Za-z0-9._-]*)((?:[^<>\"'{]|\"[^\"]*\"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*?)(/?)>"
+)
+VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img",
+    "input", "link", "meta", "param", "source", "track", "wbr",
+})
+CODE_FENCE_LANGS = frozenset({"", "css", "ts", "tsx", "js", "jsx", "html"})
 
 DISTILLED_REF_MAX = {
     "style-presets-and-surfaces.md": 200,
     "technical-ui-audit.md": 200,
 }
 
+
+def extract_md_code_blocks(content: str) -> List[Tuple[int, str]]:
+    blocks: List[Tuple[int, str]] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    keep_block = False
+    start_line = 0
+    buf: List[str] = []
+    for lineno, line in enumerate(content.splitlines(), start=1):
+        stripped = line.lstrip(" ")
+        indent = len(line) - len(stripped)
+        if not in_fence:
+            if indent <= 3 and (stripped.startswith("```") or stripped.startswith("~~~")):
+                ch = stripped[0]
+                run = len(stripped) - len(stripped.lstrip(ch))
+                info = stripped[run:].strip()
+                if ch == "`" and "`" in info:
+                    continue
+                lang = info.split()[0].lower() if info else ""
+                in_fence, fence_char, fence_len = True, ch, run
+                keep_block = lang in CODE_FENCE_LANGS
+                start_line = lineno + 1
+                buf = []
+        else:
+            if indent <= 3 and stripped.startswith(fence_char * fence_len) and stripped.strip(fence_char).strip(" \t") == "":
+                if keep_block:
+                    blocks.append((start_line, "\n".join(buf)))
+                in_fence, keep_block, buf = False, False, []
+            elif keep_block:
+                buf.append(line)
+    return blocks
+
+
 def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
-    findings = []
+    findings: List[Tuple[str, int, str]] = []
     lines = content.splitlines()
 
-    # Strict line budget enforcement for distilled references
     base = os.path.basename(filename)
     if base in DISTILLED_REF_MAX and len(lines) > DISTILLED_REF_MAX[base]:
         findings.append((filename, len(lines), f"Distilled reference file exceeds strict {DISTILLED_REF_MAX[base]}-line budget (found {len(lines)} lines)."))
 
-    for i, line in enumerate(lines, start=1):
-        # 1. Non-compositor layout property in animate
-        if ANIMATE_LAYOUT_RE.search(line):
-            findings.append((filename, i, "Non-compositor property in animate block. Restrict springs to transform and opacity."))
-
-        # 2. Spring duration: 0 fallback trap
-        if SPRING_DURATION_ZERO_RE.search(line):
-            findings.append((filename, i, "Spring duration: 0 trap detected. Must specify explicit { type: 'tween', duration: 0 }."))
-
-        # 3. Destructive token wipe
-        if TAILWIND_INITIAL_RE.search(line):
-            findings.append((filename, i, "Destructive --color-*: initial detected. Prohibited in token presets."))
-
-        # 4. Generic un-namespaced token
-        if GENERIC_DS_SEM_RE.search(line):
-            findings.append((filename, i, "Generic --ds-semantic-* token detected. Must use scoped prefix (e.g. --agentfx-sem-*)."))
-
-        # 5. Unitless line height in skeleton block-size token
-        m = UNITLESS_LINE_HEIGHT_RE.search(line)
-        if m:
-            findings.append((filename, i, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Reserve --agentfx-line-height for skeleton block-size math with a length unit (px, rem, em, ch); keep unitless ratios on prose line-height or --line-height-body."))
-
-        # 6. Contradictory janky multiplier 1.8 (must use unified 2.5x)
-        if JANKY_18_RE.search(line):
-            findings.append((filename, i, "Contradictory janky multiplier 1.8 detected. Must use unified JANKY_MULTIPLIER = 2.5."))
-
-    # In markdown files, inspect each fenced code block independently with accurate line offsets
-    block_slices: List[Tuple[int, str]] = []
-    if filename.endswith(".md"):
-        for m in FENCE_BLOCK_RE.finditer(content):
-            start_line = content.count("\n", 0, m.start(1)) + 1
-            block_slices.append((start_line, m.group(1)))
-    else:
-        block_slices.append((1, content))
-
-    tag_token_re = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9._-]*)([^>]*?)(/?)>")
-    void_tags = frozenset({
-        "area", "base", "br", "col", "embed", "hr", "img",
-        "input", "link", "meta", "param", "source", "track", "wbr",
-    })
+    block_slices = extract_md_code_blocks(content) if filename.endswith(".md") else [(1, content)]
 
     for base_line, block in block_slices:
-        m_sub = SUBGRID_CQ_RE.search(block)
-        if m_sub:
-            ln = base_line + block.count("\n", 0, m_sub.start())
-            findings.append((filename, ln, "Direct container-type declared on subgrid container. Move containment to nested cell."))
-
-        m_bg = BACKDROP_SPRING_RE.search(block)
-        if m_bg:
-            ln = base_line + block.count("\n", 0, m_bg.start())
-            findings.append((filename, ln, "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
-
+        for m in ANIMATE_LAYOUT_RE.finditer(block):
+            findings.append((filename, base_line + block.count("\n", 0, m.start()), "Non-compositor property in animate block. Restrict springs to transform and opacity."))
+        for m in SPRING_DURATION_ZERO_RE.finditer(block):
+            if not re.search(r'type:\s*["\']tween["\']', m.group(0), re.IGNORECASE):
+                findings.append((filename, base_line + block.count("\n", 0, m.start()), "Spring duration: 0 trap detected. Must specify explicit { type: 'tween', duration: 0 }."))
+        for offset, line in enumerate(block.splitlines()):
+            ln = base_line + offset
+            if TAILWIND_INITIAL_RE.search(line):
+                findings.append((filename, ln, "Destructive --color-*: initial detected. Prohibited in token presets."))
+            if GENERIC_DS_SEM_RE.search(line):
+                findings.append((filename, ln, "Generic --ds-semantic-* token detected. Must use scoped prefix (e.g. --agentfx-sem-*)."))
+            m = UNITLESS_LINE_HEIGHT_RE.search(line)
+            if m:
+                findings.append((filename, ln, f"Unitless --agentfx-line-height ({m.group(1)}) detected. Use a length unit (px, rem, em, ch)."))
+            if JANKY_18_RE.search(line):
+                findings.append((filename, ln, "Contradictory janky multiplier 1.8 detected. Must use unified JANKY_MULTIPLIER = 2.5."))
+        for rm in CSS_RULE_RE.finditer(block):
+            body = rm.group(1)
+            if re.search(r'grid-template-(?:columns|rows)\s*:\s*subgrid', body, re.IGNORECASE) and re.search(r'container-type\s*:', body, re.IGNORECASE):
+                findings.append((filename, base_line + block.count("\n", 0, rm.start()), "Direct container-type declared on subgrid container. Move containment to nested cell."))
+        for m_bg in BACKDROP_SPRING_RE.finditer(block):
+            findings.append((filename, base_line + block.count("\n", 0, m_bg.start()), "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
         ancestor_stack: List[Tuple[str, bool]] = []
-        for tok in tag_token_re.finditer(block):
+        for tok in TAG_TOKEN_RE.finditer(block):
             is_close, raw_name, attrs, self_close = tok.groups()
             name = raw_name.lower()
             if is_close:
@@ -105,14 +124,15 @@ def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
                         break
                 continue
             if name.startswith("motion."):
-                if any(has_blur for _, has_blur in ancestor_stack):
-                    ln = base_line + block.count("\n", 0, tok.start())
-                    findings.append((filename, ln, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
-                    break
-            if not self_close and name not in void_tags:
                 attrs_lower = attrs.lower()
-                has_blur = ("backdrop-blur" in attrs_lower) or ("backdrop-filter" in attrs_lower)
-                ancestor_stack.append((name, has_blur))
+                self_blur = ("backdrop-blur" in attrs_lower) or ("backdrop-filter" in attrs_lower) or ("backdropfilter" in attrs_lower)
+                if self_blur and re.search(r'type\s*:\s*["\']spring["\']', attrs, re.IGNORECASE):
+                    findings.append((filename, base_line + block.count("\n", 0, tok.start()), "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
+                elif any(has_blur for _, has_blur in ancestor_stack):
+                    findings.append((filename, base_line + block.count("\n", 0, tok.start()), "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
+            if not self_close and name not in VOID_TAGS:
+                attrs_lower = attrs.lower()
+                ancestor_stack.append((name, ("backdrop-blur" in attrs_lower) or ("backdrop-filter" in attrs_lower) or ("backdropfilter" in attrs_lower)))
 
     return findings
 
@@ -267,7 +287,9 @@ def main():
             scanned_files += 1
             total_findings.extend(scan_text(content, target))
         elif os.path.isdir(target):
-            for root, _, files in os.walk(target):
+            skip_dirs = {".git", "node_modules", "dist", "build", "__pycache__"}
+            for root, dirs, files in os.walk(target):
+                dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
                 for file in sorted(files):
                     if file.endswith((".ts", ".tsx", ".js", ".jsx", ".md", ".css", ".html")):
                         path = os.path.join(root, file)

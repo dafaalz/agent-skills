@@ -28,7 +28,7 @@ Completion criterion. `python3 check.py` exits with status `0`.
 
 | ID | Title | Pattern description | Why it fails | Concrete fix |
 | --- | --- | --- | --- | --- |
-| ESC-1 | Pipe syntax | Uses `cmd1 \| cmd2` or `a | b` inside backticks | Naive split counts extra cells | Parse pipes outside backticks and preserve escaped pipes |
+| ESC-1 | Pipe syntax | Uses literal cmd1 \| cmd2 outside code and `a | b` inside backticks | Naive split counts extra cells | Parse pipes outside backticks and preserve escaped pipes |
 
 ## Boundary isolation
 

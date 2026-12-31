@@ -113,11 +113,11 @@ jobs:
 
           skill_re = re.compile(r"^skills/[^/]+/(SKILL\.md|references/.*\.md)$")
           validator_re = re.compile(
-              r"^(skills/review-a-skill/scripts/|skills/[^/]+/tests/|tests/|"
+              r"^(skills/review-a-skill/scripts/|skills/[^/]+/tests/|tests/|evals/graders/|"
               r"scripts/verify_skills\.py$|\.github/workflows/validate\.yml$|"
               r"skills/[^/]+/fixtures/.*\.(test|spec)\.(ts|js|cjs|mjs)$|"
               r"skills/[^/]+/scripts/(.*lint[^/]*\.py|validate[^/]*|verify_[^/]*\.(py|sh)|"
-              r"test_[^/]*\.py|run_receipt\.py|package_prompt\.py|audit_response\.py|"
+              r"test_[^/]*\.py|unslop_rules\.py|run_receipt\.py|package_prompt\.py|audit_response\.py|"
               r"report-schema\.json)$)"
           )
 
@@ -151,9 +151,9 @@ jobs:
               is_merge = len(tokens) > 2
 
               diff_cmd = (
-                  ["git", "diff-tree", "--cc", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
+                  ["git", "-c", "core.quotepath=false", "diff-tree", "--cc", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
                   if is_merge
-                  else ["git", "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
+                  else ["git", "-c", "core.quotepath=false", "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", sha]
               )
               diff_res = subprocess.run(diff_cmd, capture_output=True, text=True, check=False)
               if diff_res.returncode != 0:

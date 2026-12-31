@@ -26,7 +26,7 @@ BUDGET_LIMIT = 250
 DESC_CHAR_LIMIT = 500
 
 PSEUDO_LABEL_RE = re.compile(
-    r"^(?:[-*]|\d+\.)?\s*(?:\*\*)?(?:Note|Important|Warning|Caution|Tip|Summary|Notice|Remember|Goal|Context|Rules|Instructions|Takeaway|Valid action|Prohibited action|Catatan|Ringkasan)(?:\*\*)?\s*:\s*\S+",
+    r"^(?:[-*+]|\d+\.)?\s*(?:\*\*)?(?:Note|Important|Warning|Caution|Tip|Summary|Notice|Remember|Goal|Context|Rules|Instructions|Takeaway|Valid action|Prohibited action|Catatan|Ringkasan)\s*(?:\*\*\s*:\s*|\s*:\s*\*\*|\s*:\s*)\S+",
     re.IGNORECASE,
 )
 
@@ -54,16 +54,19 @@ GRAFT_LEAK_RE = re.compile(
     re.IGNORECASE,
 )
 
-REF_LINK_RE = re.compile(r"`?references/([a-zA-Z0-9_\-\./]+\.md)`?")
+REF_LINK_RE = re.compile(r"(?<![A-Za-z0-9_./-])`?references/([a-zA-Z0-9_\-\./]+\.md)`?")
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
-SIBLING_USE_RE = re.compile(r"\(use\s+([a-z0-9-]+(?:\s+or\s+[a-z0-9-]+)*)\)")
-INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
-DISPLAY_MATH_INLINE_RE = re.compile(r"\$\$[^$\n]*\$\$")
-INLINE_MATH_RE = re.compile(r"(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$")
+SIBLING_USE_RE = re.compile(
+    r"\(use\s+([a-z0-9-]+(?:(?:\s*,\s*(?:or\s+)?|\s+or\s+)[a-z0-9-]+)*)\)",
+    re.IGNORECASE,
+)
+INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n).)+?(?<!`)\1(?!`)")
+DISPLAY_MATH_INLINE_RE = re.compile(r"\$\$[^$\n]+\$\$")
+INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\s)(?![0-9])([^$\n]+?)(?<!\s)\$(?![$\d])")
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->")
-URL_RE = re.compile(r"(?:https?|file)://\S+|mailto:\S+")
+URL_RE = re.compile(r"(?:https?|file|ssh|postgres(?:ql)?|ws|wss)://\S+|mailto:\S+")
 RATIO_OR_TIME_RE = re.compile(r"\b\d+(?:\.\d+)?:\d+\b")
-FILE_LINE_RE = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+")
+FILE_LINE_RE = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:\d+(?::\d+)?")
 REPLACEMENT_HEADER_RE = re.compile(
     r"^(?:unapproved|avoid|banned|deprecated|bad|slop)\b", re.IGNORECASE
 )
@@ -128,32 +131,39 @@ def strip_math_spans(line: str) -> str:
     return INLINE_MATH_RE.sub("", no_display)
 
 
-def compute_outside_fence_mask(lines: list[str], start_line_1idx: int = 1) -> list[bool]:
+def compute_outside_fence_mask(
+    lines: list[str], start_line_1idx: int = 1
+) -> tuple[list[bool], int | None]:
     mask = [False] * len(lines)
     fence_char = ""
     fence_len = 0
+    open_line: int | None = None
     in_display_math = False
     for idx in range(start_line_1idx - 1, len(lines)):
         stripped = lines[idx].strip()
         if not fence_char and not in_display_math:
             if stripped == "$$":
                 in_display_math = True
+                open_line = idx + 1
                 continue
             m = FENCE_OPEN_RE.match(stripped)
             if m:
                 fence_chars = m.group(1) or m.group(3)
                 fence_char = fence_chars[0]
                 fence_len = len(fence_chars)
+                open_line = idx + 1
                 continue
             mask[idx] = True
         elif in_display_math:
             if stripped == "$$":
                 in_display_math = False
+                open_line = None
         else:
             if stripped.startswith(fence_char * fence_len) and stripped.strip(fence_char) == "":
                 fence_char = ""
                 fence_len = 0
-    return mask
+                open_line = None
+    return mask, open_line
 
 
 def parse_frontmatter(lines: list[str]) -> tuple[int, dict[str, str], list[Finding]]:
@@ -198,7 +208,7 @@ def parse_frontmatter(lines: list[str]) -> tuple[int, dict[str, str], list[Findi
     if current_key is not None:
         fields[current_key] = "\n".join(buffer).strip()
 
-    return close_idx + 1, fields, findings
+    return close_idx + 2, fields, findings
 
 
 def verify_frontmatter(
@@ -274,26 +284,34 @@ def split_gfm_row(s_line: str) -> list[str]:
     inner = s_line.strip()
     if inner.startswith("|"):
         inner = inner[1:]
-    if inner.endswith("|") and not inner.endswith(r"\|"):
-        inner = inner[:-1]
+    if inner.endswith("|"):
+        bs_count = len(inner[:-1]) - len(inner[:-1].rstrip("\\"))
+        if bs_count % 2 == 0:
+            inner = inner[:-1]
 
     cols: list[str] = []
     buf: list[str] = []
-    in_code = False
+    code_delim_len = 0
     i = 0
     n = len(inner)
     while i < n:
         ch = inner[i]
-        if ch == "\\" and not in_code and i + 1 < n and inner[i + 1] == "|":
-            buf.append("\\|")
+        if ch == "\\" and code_delim_len == 0 and i + 1 < n and inner[i + 1] in ("|", "\\"):
+            buf.append(inner[i : i + 2])
             i += 2
             continue
         if ch == "`":
-            in_code = not in_code
-            buf.append(ch)
-            i += 1
+            run = 1
+            while i + run < n and inner[i + run] == "`":
+                run += 1
+            if code_delim_len == 0:
+                code_delim_len = run
+            elif run == code_delim_len:
+                code_delim_len = 0
+            buf.append("`" * run)
+            i += run
             continue
-        if ch == "|" and not in_code:
+        if ch == "|" and code_delim_len == 0:
             cols.append("".join(buf).strip())
             buf = []
             i += 1
@@ -320,6 +338,7 @@ def check_r13(
         return findings
 
     header_validated = False
+    data_row_count = 0
     seen_ap_ids: set[str] = set()
     placeholders = {
         "-",
@@ -374,6 +393,7 @@ def check_r13(
             header_validated = True
             continue
 
+        data_row_count += 1
         if len(cols) != 5:
             findings.append(
                 Finding(
@@ -455,7 +475,7 @@ def check_r13(
             )
             continue
 
-        row_id = cols[0]
+        row_id = cols[0].strip().upper()
         if row_id in seen_ap_ids:
             findings.append(
                 Finding(
@@ -466,6 +486,15 @@ def check_r13(
             )
             continue
         seen_ap_ids.add(row_id)
+
+    if not header_validated:
+        findings.append(
+            Finding("r13", "Missing 5-column table under '## Anti-patterns'", ap_start + 1)
+        )
+    elif data_row_count == 0:
+        findings.append(
+            Finding("r13", "Anti-patterns table must contain at least one data row", ap_start + 1)
+        )
 
     return findings
 
@@ -482,10 +511,7 @@ def scan_fuzzy_criterion_line(text: str, line_num: int) -> list[Finding]:
                 )
             )
 
-    prose_part = IDENTIFIER_RE.sub(
-        lambda m: m.group(0) if m.group(1).lower() in FUZZY_WORDS else "",
-        text,
-    )
+    prose_part = IDENTIFIER_RE.sub("", text)
     for pattern in FUZZY_PATTERNS:
         if re.search(pattern, prose_part, re.IGNORECASE):
             findings.append(
@@ -527,12 +553,16 @@ def check_steps_and_r9(
                 )
             return
 
-        # Scan ONLY the completion criterion paragraph (stop on blank line gap or bullet/heading)
-        prev_ln = step_lines[criterion_start][0] - 1
+        first_ln = step_lines[criterion_start][0]
+        prev_ln = first_ln - 1
+        in_criterion_list = False
         for l_num, c_txt in step_lines[criterion_start:]:
-            if l_num > prev_ln + 1 and prev_ln >= step_lines[criterion_start][0]:
+            is_bullet = bool(re.match(r"^(?:[-*+]|\d+\.)\s+", c_txt))
+            if l_num > prev_ln + 1 and prev_ln >= first_ln:
                 break
-            if prev_ln >= step_lines[criterion_start][0] and re.match(r"^(?:[-*+]|\d+\.)\s+", c_txt):
+            if l_num == first_ln + 1 and is_bullet:
+                in_criterion_list = True
+            elif prev_ln >= first_ln and is_bullet and not in_criterion_list:
                 break
             findings.extend(scan_fuzzy_criterion_line(c_txt, l_num))
             prev_ln = l_num
@@ -597,12 +627,35 @@ def check_structural_sections(
             Finding("modes", "'## Modes' section must appear before the first step or phase", modes_line)
         )
 
-    prose_no_inline = [strip_inline_code(lines[idx]) for idx in range(len(lines)) if prose_mask[idx]]
-    has_open_gate = any("<HARD-GATE>" in line for line in prose_no_inline)
-    has_close_gate = any("</HARD-GATE>" in line for line in prose_no_inline)
-    if not (has_open_gate and has_close_gate):
+    open_gate_line: int | None = None
+    close_gate_line: int | None = None
+    gate_body_chars = 0
+    for idx in range(len(lines)):
+        if not prose_mask[idx]:
+            continue
+        no_inline = strip_inline_code(lines[idx])
+        if open_gate_line is None and "<HARD-GATE>" in no_inline:
+            open_gate_line = idx + 1
+            after_open = no_inline.split("<HARD-GATE>", 1)[1]
+            if "</HARD-GATE>" in after_open:
+                close_gate_line = idx + 1
+                gate_body_chars += len(after_open.split("</HARD-GATE>", 1)[0].strip())
+                break
+            gate_body_chars += len(after_open.strip())
+        elif open_gate_line is not None:
+            if "</HARD-GATE>" in no_inline:
+                close_gate_line = idx + 1
+                gate_body_chars += len(no_inline.split("</HARD-GATE>", 1)[0].strip())
+                break
+            gate_body_chars += len(no_inline.strip())
+
+    if open_gate_line is None or close_gate_line is None or gate_body_chars == 0:
         findings.append(
-            Finding("boundary", "Missing explicit '<HARD-GATE>...</HARD-GATE>' boundary block")
+            Finding("boundary", "Missing or empty '<HARD-GATE>...</HARD-GATE>' boundary block")
+        )
+    elif first_step_line is not None and open_gate_line > first_step_line:
+        findings.append(
+            Finding("boundary", "'<HARD-GATE>' block must appear before the first workflow step", open_gate_line)
         )
 
     has_boundary = any(
@@ -749,7 +802,12 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
         if raw_target in seen_local_links:
             continue
         seen_local_links.add(raw_target)
-        if raw_target.startswith(("http://", "https://", "mailto:", "file://", "#", "skills/")):
+        if raw_target.startswith("file://"):
+            findings.append(
+                Finding("reference", f"Local file:// URI prohibited in skill links: {raw_target}")
+            )
+            continue
+        if raw_target.startswith(("http://", "https://", "mailto:", "#", "skills/")):
             continue
         clean_target = raw_target.split("#", 1)[0].strip()
         if not clean_target or any(ch in clean_target for ch in ("<", ">", "*", "$")):
@@ -789,12 +847,22 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
                 )
                 continue
 
-            nested_refs = [
-                nested
-                for nested in REF_LINK_RE.findall(ref_content)
-                if (ref_dir / nested).resolve().is_relative_to(ref_root_resolved)
-                and (ref_dir / nested).resolve().exists()
-            ]
+            ref_lines = ref_content.splitlines()
+            ref_mask, ref_unclosed = compute_outside_fence_mask(ref_lines, start_line_1idx=1)
+            if ref_unclosed is not None:
+                findings.append(
+                    Finding("punctuation", f"{ref_path}: Unclosed fenced code or display math block", ref_unclosed)
+                )
+            ref_prose = "\n".join(ref_lines[i] for i in range(len(ref_lines)) if ref_mask[i])
+            nested_refs: list[str] = []
+            for nested in sorted(set(REF_LINK_RE.findall(ref_prose))):
+                nested_resolved = (ref_dir / nested).resolve()
+                if not nested_resolved.is_relative_to(ref_root_resolved):
+                    findings.append(
+                        Finding("reference", f"{ref_path}: Reference link escapes references directory: references/{nested}")
+                    )
+                elif nested_resolved.exists():
+                    nested_refs.append(nested)
             if nested_refs:
                 findings.append(
                     Finding(
@@ -804,8 +872,6 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
                     )
                 )
 
-            ref_lines = ref_content.splitlines()
-            ref_mask = compute_outside_fence_mask(ref_lines, start_line_1idx=1)
             findings.extend(
                 scan_prose_rules(
                     ref_lines,
@@ -846,7 +912,9 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
     lines = content.splitlines()
 
     if is_standalone and (not lines or lines[0].strip() != "---"):
-        prose_mask = compute_outside_fence_mask(lines, start_line_1idx=1)
+        prose_mask, unclosed_ln = compute_outside_fence_mask(lines, start_line_1idx=1)
+        if unclosed_ln is not None:
+            findings.append(Finding("punctuation", "Unclosed fenced code or display math block", unclosed_ln))
         findings.extend(scan_prose_rules(lines, prose_mask, exempt_slop=False))
         findings.extend(check_r13(lines, prose_mask, require_section=False))
         step_findings, _ = check_steps_and_r9(lines, prose_mask, require_step_existence=False)
@@ -871,9 +939,11 @@ def lint_target(target: Path) -> tuple[str, list[Finding]]:
             else skill_dir.parent
         )
         findings.extend(verify_frontmatter(skill_dir.name, fm_fields, skills_root=skills_root))
-        prose_mask = compute_outside_fence_mask(lines, start_line_1idx=body_start_line)
+        prose_mask, unclosed_ln = compute_outside_fence_mask(lines, start_line_1idx=body_start_line)
     else:
-        prose_mask = compute_outside_fence_mask(lines, start_line_1idx=1)
+        prose_mask, unclosed_ln = compute_outside_fence_mask(lines, start_line_1idx=1)
+    if unclosed_ln is not None:
+        findings.append(Finding("punctuation", "Unclosed fenced code or display math block", unclosed_ln))
 
     findings.extend(
         scan_prose_rules(
@@ -1030,16 +1100,21 @@ def main() -> int:
         return run_self_test(repo_root)
 
     if args.all or not args.targets:
-        target_items = sorted([p for p in skills_dir.iterdir() if p.is_dir()])
+        if not skills_dir.is_dir():
+            print(f"Error: Skills directory not found: {skills_dir}", file=sys.stderr)
+            return 1
+        target_items = sorted(
+            [p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".") and p.name != "__pycache__"]
+        )
     else:
         target_items = []
         for t in args.targets:
             p = Path(t)
             if not p.is_absolute():
-                if (skills_dir / t).is_dir():
-                    p = skills_dir / t
-                elif (Path.cwd() / t).exists():
+                if (Path.cwd() / t).exists():
                     p = Path.cwd() / t
+                elif (skills_dir / t).is_dir():
+                    p = skills_dir / t
                 elif (skills_dir / t).exists():
                     p = skills_dir / t
             if p.is_file() and p.name == "SKILL.md":
@@ -1093,7 +1168,10 @@ def main() -> int:
         for item, _, item_findings in all_results:
             sk_file = item / "SKILL.md" if item.is_dir() else item
             if sk_file.is_file():
-                line_counts[item.name] = len(sk_file.read_text(encoding="utf-8").splitlines())
+                try:
+                    line_counts[item.name] = len(sk_file.read_text(encoding="utf-8").splitlines())
+                except Exception:
+                    line_counts[item.name] = 0
             for f in item_findings:
                 if f.level == "ERROR":
                     cat_errors[f.category] = cat_errors.get(f.category, 0) + 1
@@ -1112,6 +1190,10 @@ def main() -> int:
             ("r13_anti_patterns", "r13"),
             ("r9_fuzzy_criteria", "r9"),
         ]
+        mapped_cats = {cat for _, cat in rule_keys}
+        unmapped_error_categories = {
+            cat: cnt for cat, cnt in sorted(cat_errors.items()) if cat not in mapped_cats
+        }
         rules_array = [
             {"id": rid, "checked": len(target_items), "failed": cat_errors.get(cat, 0)}
             for rid, cat in rule_keys
@@ -1120,6 +1202,7 @@ def main() -> int:
         report = {
             "rules": rules_array,
             "rules_executed": [r["id"] for r in rules_array],
+            "unmapped_error_categories": unmapped_error_categories,
             "targets_checked": len(target_items),
             "targets_passed": len(target_items) - failed_target_count,
             "targets_failed": failed_target_count,
