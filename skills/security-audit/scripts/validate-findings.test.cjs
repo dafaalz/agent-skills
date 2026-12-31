@@ -11,23 +11,18 @@ const {
   collectSchemaErrors,
   validateDocument,
 } = require("./validate-findings.cjs");
+const {
+  CLI_TIMEOUT_MS,
+  HOSTILE_CLI_TIMEOUT_MS,
+  HAS_SAFE_INPUT_OPEN,
+  TERMINAL_CONTROL_PAYLOAD,
+  assertNoInjectedControlBytes,
+  cliOutput,
+  createRunCli,
+} = require("./validate-test-helpers.cjs");
 
 const validatorPath = path.join(__dirname, "validate-findings.cjs");
-const CLI_TIMEOUT_MS = 5000;
-const HOSTILE_CLI_TIMEOUT_MS = 15000;
-const HAS_SAFE_INPUT_OPEN = Number.isInteger(fs.constants.O_NOFOLLOW) &&
-  fs.constants.O_NOFOLLOW !== 0 &&
-  Number.isInteger(fs.constants.O_NONBLOCK) &&
-  fs.constants.O_NONBLOCK !== 0;
-const TERMINAL_CONTROL_PAYLOAD = "\u001b\u0007\u0085\u202e\u034f\ufe0f";
-const TERMINAL_CONTROL_BYTES = [
-  Buffer.from([0x1b]),
-  Buffer.from([0x07]),
-  Buffer.from("\u0085"),
-  Buffer.from("\u202e"),
-  Buffer.from("\u034f"),
-  Buffer.from("\ufe0f"),
-];
+const runCli = createRunCli(validatorPath, "validate-findings-", "findings.json");
 
 function source(kind = "entrypoint", file = "src/handler.c", line = 10) {
   return { kind, file, line, scope: "handle", description: "Attacker data reaches the operation." };
@@ -98,32 +93,6 @@ function errorsFor(value) {
   return validateDocument(value, schema);
 }
 
-function runCli(contents, options = {}) {
-  const { nodeArgs = [], timeout = CLI_TIMEOUT_MS } = options;
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-"));
-  const findingsPath = path.join(directory, "findings.json");
-  try {
-    fs.writeFileSync(findingsPath, contents);
-    return spawnSync(process.execPath, [...nodeArgs, validatorPath, findingsPath], {
-      encoding: "utf8",
-      timeout,
-    });
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function cliOutput(result) {
-  return `${result.stdout}${result.stderr}`;
-}
-
-function assertNoInjectedControlBytes(output) {
-  const bytes = Buffer.isBuffer(output) ? output : Buffer.from(output, "utf8");
-  for (const marker of TERMINAL_CONTROL_BYTES) {
-    assert.equal(bytes.indexOf(marker), -1, `found raw control bytes ${marker.toString("hex")}`);
-  }
-}
-
 function producerShapedFindings() {
   const demonstrated = confirmed();
   demonstrated.conditions = [{
@@ -161,7 +130,7 @@ test("schema is an actual top-level array with exactly three branches", () => {
   assert.equal(confirmedSchema.remediation.properties.code_changes.items.properties.fixed_code.minLength, undefined);
 });
 
-test("accepts a producer-shaped findings document through the CLI", () => {
+test("accepts a producer-shaped findings document through the CLI", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const result = runCli(JSON.stringify(producerShapedFindings()));
   assert.equal(result.status, 0, cliOutput(result));
   assert.match(result.stdout, /PASS: 3 findings valid/);
@@ -372,7 +341,7 @@ test("accepts legitimate Unicode source paths and prose", () => {
   assert.deepEqual(errorsFor([finding]), []);
 });
 
-test("CLI rejects input above the byte limit without an exception trace", () => {
+test("CLI rejects input above the byte limit without an exception trace", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const result = runCli(Buffer.alloc(LIMITS.inputBytes + 1, 0x20));
   const output = cliOutput(result);
   assert.equal(result.status, 1, output);
@@ -380,7 +349,7 @@ test("CLI rejects input above the byte limit without an exception trace", () => 
   assert.doesNotMatch(output, /RangeError|Maximum call stack|heap out of memory/i);
 });
 
-test("CLI rejects invalid UTF-8 without replacement or an exception trace", () => {
+test("CLI rejects invalid UTF-8 without replacement or an exception trace", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const findings = producerShapedFindings();
   findings[0].execution.payloads = ["INVALID_UTF8"];
   const encoded = Buffer.from(JSON.stringify(findings));
@@ -426,7 +395,7 @@ test("returns a generic syntax error without parser-supplied controls", { skip: 
   assertNoInjectedControlBytes(result.stderr);
 });
 
-test("does not reflect controls from a failed CLI input path", () => {
+test("does not reflect controls from a failed CLI input path", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-path-"));
   const missingPath = path.join(directory, `missing-${TERMINAL_CONTROL_PAYLOAD}.json`);
   try {
@@ -436,13 +405,14 @@ test("does not reflect controls from a failed CLI input path", () => {
     });
     assert.equal(result.status, 1, cliOutput(result));
     assert.match(result.stderr, /Failed to read findings JSON:/);
+    assert.doesNotMatch(result.stderr, /protection is unavailable/i);
     assertNoInjectedControlBytes(result.stderr);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("CLI rejects lone-surrogate prose without changing payload semantics", () => {
+test("CLI rejects lone-surrogate prose without changing payload semantics", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const findings = producerShapedFindings();
   findings[0].title = "\ud800";
   const result = runCli(JSON.stringify(findings));
@@ -452,7 +422,7 @@ test("CLI rejects lone-surrogate prose without changing payload semantics", () =
   assert.doesNotMatch(output, /stack|at validate-findings/i);
 });
 
-test("CLI rejects Unicode format controls in source paths", () => {
+test("CLI rejects Unicode format controls in source paths", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const findings = producerShapedFindings();
   findings[0].trace[0].file = "src/file\u202ename.c";
   const result = runCli(JSON.stringify(findings));
@@ -504,7 +474,7 @@ test("CLI rejects a symlink without following it", { skip: process.platform === 
   }
 });
 
-test("CLI rejects input above the nesting-depth limit without an exception trace", () => {
+test("CLI rejects input above the nesting-depth limit without an exception trace", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const levels = LIMITS.nestingDepth + 1;
   const result = runCli(`${"[".repeat(levels)}0${"]".repeat(levels)}`);
   const output = cliOutput(result);
@@ -513,7 +483,7 @@ test("CLI rejects input above the nesting-depth limit without an exception trace
   assert.doesNotMatch(output, /RangeError|Maximum call stack|heap out of memory/i);
 });
 
-test("CLI rejects an oversized array without an exception trace", () => {
+test("CLI rejects an oversized array without an exception trace", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
   const result = runCli(JSON.stringify(Array(LIMITS.arrayItems + 1).fill(null)));
   const output = cliOutput(result);
   assert.equal(result.status, 1, output);

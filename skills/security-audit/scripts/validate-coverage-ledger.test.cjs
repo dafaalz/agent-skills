@@ -13,14 +13,18 @@ const {
   preflightJsonText,
   validateDocument,
 } = require("./validate-coverage-ledger.cjs");
+const {
+  CLI_TIMEOUT_MS,
+  HOSTILE_CLI_TIMEOUT_MS,
+  HAS_SAFE_INPUT_OPEN,
+  TERMINAL_CONTROL_PAYLOAD,
+  assertNoInjectedControlBytes,
+  cliOutput,
+  createRunCli,
+} = require("./validate-test-helpers.cjs");
 
 const validatorPath = path.join(__dirname, "validate-coverage-ledger.cjs");
-const CLI_TIMEOUT_MS = 5000;
-const HOSTILE_CLI_TIMEOUT_MS = 15000;
-const HAS_SAFE_INPUT_OPEN = Number.isInteger(fs.constants.O_NOFOLLOW) &&
-  fs.constants.O_NOFOLLOW !== 0 &&
-  Number.isInteger(fs.constants.O_NONBLOCK) &&
-  fs.constants.O_NONBLOCK !== 0;
+const runCli = createRunCli(validatorPath, "validate-coverage-ledger-", "coverage-ledger.json");
 
 function unit(overrides = {}) {
   const canonicalRefs = overrides.canonical_refs || {
@@ -55,40 +59,6 @@ function unit(overrides = {}) {
 
 function errorsFor(value) {
   return validateDocument(value);
-}
-
-function runCli(contents, options = {}) {
-  const { nodeArgs = [], timeout = CLI_TIMEOUT_MS } = options;
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "validate-coverage-ledger-"));
-  const ledgerPath = path.join(directory, "coverage-ledger.json");
-  try {
-    fs.writeFileSync(ledgerPath, contents);
-    return spawnSync(process.execPath, [...nodeArgs, validatorPath, ledgerPath], {
-      encoding: "utf8",
-      timeout,
-    });
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function cliOutput(result) {
-  return `${result.stdout}${result.stderr}`;
-}
-
-const TERMINAL_CONTROL_PAYLOAD = "\u001b\u0007\u0085\u202e";
-const TERMINAL_CONTROL_BYTES = [
-  Buffer.from([0x1b]),
-  Buffer.from([0x07]),
-  Buffer.from("\u0085"),
-  Buffer.from("\u202e"),
-];
-
-function assertNoInjectedControlBytes(output) {
-  const bytes = Buffer.isBuffer(output) ? output : Buffer.from(output, "utf8");
-  for (const marker of TERMINAL_CONTROL_BYTES) {
-    assert.equal(bytes.indexOf(marker), -1, `found raw control bytes ${marker.toString("hex")}`);
-  }
 }
 
 function sourceCheck(agentId = "hunter-1", overrides = {}) {
