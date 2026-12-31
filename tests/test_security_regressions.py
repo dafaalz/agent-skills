@@ -475,6 +475,59 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertEqual(d_mt["runtime_versions"]["node"], ">=22")
             self.assertTrue(all(" " not in t for t in d_mt["recommended_targets"]))
 
+    def test_review_a_skill_validators_hardened(self) -> None:
+        ls = _load_module("reg_ls_b3", "skills/review-a-skill/scripts/lint_skill.py")
+        _, unclosed = ls.compute_outside_fence_mask(["```zsh", "echo hi"])
+        self.assertEqual(unclosed, 1)
+        self.assertEqual(ls.REF_LINK_RE.findall("See .agents/references/auth.md"), [])
+        self.assertTrue(
+            ls.check_r13(
+                ["## Anti-patterns", "", "| ID | Title | Pattern description | Why it fails | Concrete fix |", "|---|---|---|---|---|"],
+                [True] * 5,
+                require_section=True,
+            )
+        )
+        self.assertEqual(len(ls.scan_fuzzy_criterion_line("Completion criterion. Verify `ensure` runs.", 5)), 1)
+        f_r9, _ = ls.check_steps_and_r9(["### Step 1. Check", "Completion criterion.", "- Ensure it works."], [True] * 3, True)
+        self.assertTrue(any(x.category == "r9" for x in f_r9))
+
+        lc = _load_module("reg_lc_b3", "skills/review-a-skill/scripts/lint_code.py")
+        md = "```python\nx = 1\n```\nprose\n```tsx\n<motion.div animate={{ width: 200 }} />\n```\n"
+        self.assertEqual(len(lc.scan_text(md, "doc.md")), 1)
+        self.assertEqual(len(lc.scan_text('<div onClick={() => fn()} className="backdrop-blur-md"><motion.div /></div>', "c.tsx")), 1)
+        self.assertEqual(len(lc.scan_text(".a { container-type: inline-size; grid-template-columns: subgrid; }", "a.css")), 1)
+        self.assertEqual(len(lc.scan_text('<motion.div className="backdrop-blur-md" transition={{ type: "spring" }} />', "b.tsx")), 1)
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+            (repo / "skills" / "unslop" / "scripts").mkdir(parents=True)
+            (repo / "skills" / "unslop" / "SKILL.md").write_text("# s\n", encoding="utf-8")
+            (repo / "skills" / "unslop" / "scripts" / "unslop_rules.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "skills/unslop/SKILL.md", "skills/unslop/scripts/unslop_rules.py"], cwd=repo, check=True)
+            hook = subprocess.run(
+                ["sh", str(REPO_ROOT / "skills/review-a-skill/scripts/pre-commit-check.sh")],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(hook.returncode, 1)
+            self.assertIn("Validator Independence Rule", hook.stderr)
+
+            subprocess.run(["git", "reset"], cwd=repo, check=True)
+            (repo / "evals" / "graders").mkdir(parents=True)
+            (repo / "evals" / "graders" / "checks.py").write_text("y = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "skills/unslop/SKILL.md", "evals/graders/checks.py"], cwd=repo, check=True)
+            hook2 = subprocess.run(
+                ["sh", str(REPO_ROOT / "skills/review-a-skill/scripts/pre-commit-check.sh")],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(hook2.returncode, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
