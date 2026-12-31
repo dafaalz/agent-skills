@@ -523,6 +523,11 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "check_validator_independence.py").write_text(
+                (REPO_ROOT / "scripts/check_validator_independence.py").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
             (repo / "skills" / "unslop" / "scripts").mkdir(parents=True)
             (repo / "skills" / "unslop" / "SKILL.md").write_text("# s\n", encoding="utf-8")
             (repo / "skills" / "unslop" / "scripts" / "unslop_rules.py").write_text("x = 1\n", encoding="utf-8")
@@ -535,7 +540,7 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
                 check=False,
             )
             self.assertEqual(hook.returncode, 1)
-            self.assertIn("Validator Independence Rule", hook.stderr)
+            self.assertIn("Validator Independence violation", hook.stderr)
 
             subprocess.run(["git", "reset"], cwd=repo, check=True)
             (repo / "evals" / "graders").mkdir(parents=True)
@@ -564,7 +569,13 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
                 "-----BEGIN RSA PRIVATE KEY-----\nSECRETBODYLINE1\nSECRETBODYLINE2\n-----END RSA PRIVATE KEY-----\n",
                 encoding="utf-8",
             )
-            xml, cnt = pp.build_context_blocks(["k.pem:2-3"], root)
+            with self.assertRaises(ValueError):
+                pp.build_context_blocks(["k.pem:2-3"], root)
+            (root / "k.txt").write_text(
+                "-----BEGIN RSA PRIVATE KEY-----\nSECRETBODYLINE1\nSECRETBODYLINE2\n-----END RSA PRIVATE KEY-----\n",
+                encoding="utf-8",
+            )
+            xml, cnt = pp.build_context_blocks(["k.txt:2-3"], root, allow_untracked=True)
             self.assertNotIn("SECRETBODYLINE1", xml)
             self.assertEqual(cnt, 2)
 
@@ -596,6 +607,158 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             )
         )
         self.assertTrue(vp.validate_prompt_text(p.replace("</final_verdict_contract>", "- #5 extra\n</final_verdict_contract>"), "en"))
+
+    def test_check_validator_independence_modes(self) -> None:
+        cvi = str(REPO_ROOT / "scripts/check_validator_independence.py")
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            env = {
+                "PATH": subprocess.os.environ["PATH"],
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "t@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "t@example.com",
+            }
+            subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True, env=env)
+            (repo / "skills" / "demo").mkdir(parents=True)
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "skills" / "demo" / "SKILL.md").write_text("# v1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "skills/demo/SKILL.md"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, capture_output=True, check=True, env=env)
+            c1 = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            # Valid skill-only commit
+            (repo / "skills" / "demo" / "SKILL.md").write_text("# v2\n", encoding="utf-8")
+            subprocess.run(["git", "add", "skills/demo/SKILL.md"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-m", "docs"], cwd=repo, capture_output=True, check=True, env=env)
+            c2 = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            # Self-edit violation (SKILL.md + scripts/check_validator_independence.py)
+            (repo / "skills" / "demo" / "SKILL.md").write_text("# v3\n", encoding="utf-8")
+            (repo / "scripts" / "check_validator_independence.py").write_text("# x\n", encoding="utf-8")
+            subprocess.run(["git", "add", "skills/demo/SKILL.md", "scripts/check_validator_independence.py"], cwd=repo, check=True, env=env)
+            self.assertEqual(subprocess.run([sys.executable, cvi, "--staged", "--repo-root", str(repo)], capture_output=True, text=True).returncode, 1)
+            subprocess.run(["git", "commit", "-m", "bad"], cwd=repo, capture_output=True, check=True, env=env)
+            c3 = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+            # PR range catches c3
+            ev_pr = repo / "ev_pr.json"
+            ev_pr.write_text(json.dumps({"pull_request": {"base": {"sha": c1}, "head": {"sha": c3}}}), encoding="utf-8")
+            self.assertEqual(
+                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="pull_request", GITHUB_EVENT_PATH=str(ev_pr)), capture_output=True, text=True).returncode,
+                1,
+            )
+
+            # Normal push passes c1..c2
+            ev_push_ok = repo / "ev_push_ok.json"
+            ev_push_ok.write_text(json.dumps({"before": c1, "after": c2, "commits": [{"id": c2}]}), encoding="utf-8")
+            self.assertEqual(
+                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_push_ok)), capture_output=True, text=True).returncode,
+                0,
+            )
+
+            # Zero-SHA push falls back to commits[].id and catches c3
+            ev_zero = repo / "ev_zero.json"
+            ev_zero.write_text(json.dumps({"before": "0" * 40, "after": c3, "commits": [{"id": c3}]}), encoding="utf-8")
+            self.assertEqual(
+                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_zero)), capture_output=True, text=True).returncode,
+                1,
+            )
+
+            # Force-push (non-ancestor before SHA) falls back to commits[].id and fails closed on empty commits
+            ev_force = repo / "ev_force.json"
+            ev_force.write_text(json.dumps({"before": "a" * 40, "after": c3, "commits": []}), encoding="utf-8")
+            self.assertEqual(
+                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_force)), capture_output=True, text=True).returncode,
+                1,
+            )
+
+    def test_package_prompt_and_audit_response_tier1(self) -> None:
+        pp = _load_module("reg_pp_t1", "skills/web-advisor-prompt/scripts/package_prompt.py")
+        ar = _load_module("reg_ar_t1", "skills/web-advisor-prompt/scripts/audit_response.py")
+
+        # Denylist vs allowed markdown/template
+        for blocked in (".env", ".env.local", ".npmrc", "prod.pem", "id_ed25519", "credentials-template.json", "service_account.yaml"):
+            self.assertIsNotNone(pp.is_denied_sensitive_path(blocked), blocked)
+        for allowed in (".env.example", "docs/credentials-hygiene.md", "src/secret_scanner.py"):
+            self.assertIsNone(pp.is_denied_sensitive_path(allowed), allowed)
+
+        # Entropy catches mixed high-entropy token, skips SHA-256 hex digest
+        hex_digest = "a3f5c91e0b2d478961c4e8f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9"
+        self.assertFalse(pp.is_high_entropy_secret(hex_digest))
+        self.assertTrue(pp.is_high_entropy_secret("K9#mP2!xQ7@zL4$vR8&nW1"))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            subprocess.run(["git", "init"], cwd=root, capture_output=True, check=True)
+            (root / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+            (root / "tracked.txt").write_text("ok line\n", encoding="utf-8")
+            (root / "untracked.txt").write_text("new draft\n", encoding="utf-8")
+            (root / "ignored.txt").write_text("nope\n", encoding="utf-8")
+            subprocess.run(["git", "add", ".gitignore", "tracked.txt"], cwd=root, check=True)
+
+            out_dir = root / "scratch" / "advisor_prompts"
+            state_dir = root / ".agents" / "state" / "web-advisor-prompt"
+
+            with self.assertRaises(ValueError):
+                pp.build_context_blocks(["untracked.txt"], root, allow_untracked=False)
+            self.assertIn("new draft", pp.build_context_blocks(["untracked.txt"], root, allow_untracked=True)[0])
+            with self.assertRaises(ValueError):
+                pp.build_context_blocks(["ignored.txt"], root, allow_untracked=True)
+
+            # Without --write-latest, singleton files are not written
+            pp.assemble_payload(
+                slug="slug_one", profile="adversarial", model="generic", context_specs=["tracked.txt"],
+                proposal_text="Check boundary isolation cleanly.", repo_root=root, out_dir=out_dir, state_dir=state_dir,
+                env_os="macOS", env_shell="zsh", env_userland="BSD", env_extra=[], max_lines=1500, no_clipboard=True, write_latest=False,
+            )
+            self.assertTrue((state_dir / "slug_one.emission.txt").is_file())
+            self.assertFalse((state_dir / "emission.txt").exists())
+
+            # audit_response Tier 1: sh -n, mktemp -t, blank-line citation, line_preview, --write-latest
+            sample = root / "sample.py"
+            sample.write_text("\nreal_code = 42\n", encoding="utf-8")
+            resp = root / "resp.md"
+            resp.write_text(
+                "Bad blank `sample.py:1` and good `sample.py:2`.\n"
+                "```sh\nif [ -f a; then echo broken\n```\n"
+                "```bash\nmktemp -t bare_prefix\n```\n",
+                encoding="utf-8",
+            )
+            rep, man = ar.audit_response(resp, root)
+            self.assertEqual(rep["status_counts"].get("HALLUCINATED_LINE"), 1)
+            self.assertEqual(rep["status_counts"].get("PLATFORM_INVALID"), 2)
+            self.assertEqual(man["verified_previews"]["sample.py:2"], "real_code = 42")
+
+            rc = ar.main(["--repo-root", str(root), "--slug", "s1", "--response", str(resp)])
+            self.assertEqual(rc, 1)
+            self.assertTrue((state_dir / "s1.ingestion-audit.json").is_file())
+            self.assertFalse((state_dir / "ingestion-audit.json").exists())
+
+    def test_scan_topology_tier1_env_and_dotfiles(self) -> None:
+        shim = REPO_ROOT / "skills/upsert-codebase-docs/scripts/scan-topology.sh"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "proj"
+            root.mkdir()
+            (root / ".env").write_text(
+                "DB_CONNECTION=pgsql\nDB_PASSWORD=supersecret999\nCACHE_STORE=redis://u:p@h\n",
+                encoding="utf-8",
+            )
+            (root / ".tool-versions").write_text("nodejs 22.14.0\n", encoding="utf-8")
+            (root / "mise.toml").write_text('[tools]\nnode = "22.14"\n[env]\nTOKEN = "secret"\n', encoding="utf-8")
+            (root / ".npmrc").write_text(
+                "registry=https://u:p@reg.example.com/?token=xyz\n//reg.example.com/:_authToken=secret\n",
+                encoding="utf-8",
+            )
+            link = Path(td) / "shim_link.sh"
+            link.symlink_to(shim)
+            out = subprocess.check_output(["/bin/bash", str(link), str(root)], text=True)
+            d = json.loads(out)
+            self.assertNotIn("supersecret999", out)
+            self.assertNotIn("token=xyz", out)
+            self.assertNotIn("_authToken", out)
+            self.assertEqual(d["env_drivers"], {"DB_CONNECTION": "pgsql", "CACHE_STORE": "[REDACTED_NON_ENUM]"})
+            self.assertEqual(d["runtime_dotfiles"][".npmrc"], ["registry=https://reg.example.com/"])
 
 
 if __name__ == "__main__":
