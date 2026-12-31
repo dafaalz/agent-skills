@@ -665,13 +665,28 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
                 1,
             )
 
-            # Force-push (non-ancestor before SHA) falls back to commits[].id and fails closed on empty commits
+            # Force-push (non-ancestor before SHA) with empty commits still checks non-zero after (c3)
             ev_force = repo / "ev_force.json"
             ev_force.write_text(json.dumps({"before": "a" * 40, "after": c3, "commits": []}), encoding="utf-8")
+            force_res = subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_force)), capture_output=True, text=True)
+            self.assertEqual(force_res.returncode, 1)
+            self.assertIn(c3, force_res.stderr)
+
+            # Empty commits with zero after fails closed
+            ev_empty = repo / "ev_empty.json"
+            ev_empty.write_text(json.dumps({"before": "a" * 40, "after": "0" * 40, "commits": []}), encoding="utf-8")
             self.assertEqual(
-                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_force)), capture_output=True, text=True).returncode,
+                subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(ev_empty)), capture_output=True, text=True).returncode,
                 1,
             )
+
+            # Malformed pull_request base/head non-dict fails cleanly without AttributeError
+            ev_bad_pr = repo / "ev_bad_pr.json"
+            ev_bad_pr.write_text(json.dumps({"pull_request": {"base": "not-a-dict", "head": {"sha": c2}}}), encoding="utf-8")
+            bad_pr_res = subprocess.run([sys.executable, cvi, "--github-event", "--repo-root", str(repo)], env=dict(env, GITHUB_EVENT_NAME="pull_request", GITHUB_EVENT_PATH=str(ev_bad_pr)), capture_output=True, text=True)
+            self.assertEqual(bad_pr_res.returncode, 1)
+            self.assertNotIn("AttributeError", bad_pr_res.stderr)
+            self.assertIn("Invalid base/head object", bad_pr_res.stderr)
 
     def test_package_prompt_and_audit_response_tier1(self) -> None:
         pp = _load_module("reg_pp_t1", "skills/web-advisor-prompt/scripts/package_prompt.py")
@@ -687,6 +702,11 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
         hex_digest = "a3f5c91e0b2d478961c4e8f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9"
         self.assertFalse(pp.is_high_entropy_secret(hex_digest))
         self.assertTrue(pp.is_high_entropy_secret("K9#mP2!xQ7@zL4$vR8&nW1"))
+
+        # Redacted JSON secret remains valid JSON with balanced quotes
+        red_json_lines, red_json_count = pp.redact_lines(['{"token": "K9#mP2!xQ7@zL4$vR8&nW1"}'])
+        self.assertEqual(red_json_count, 1)
+        self.assertEqual(json.loads(red_json_lines[0]), {"token": "[REDACTED]"})
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -735,13 +755,24 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertTrue((state_dir / "s1.ingestion-audit.json").is_file())
             self.assertFalse((state_dir / "ingestion-audit.json").exists())
 
+            # TimeoutExpired on shell syntax check is captured as PLATFORM_INVALID
+            timeout_md = root / "timeout.md"
+            timeout_md.write_text("```sh\necho ok\n```\n", encoding="utf-8")
+            with patch.object(ar.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd=["sh", "-n"], timeout=5)):
+                t_rep, _ = ar.audit_response(timeout_md, root)
+            self.assertEqual(t_rep["status_counts"].get("PLATFORM_INVALID"), 1)
+            self.assertIn("timed out", t_rep["findings"][0]["reason"])
+
     def test_scan_topology_tier1_env_and_dotfiles(self) -> None:
         shim = REPO_ROOT / "skills/upsert-codebase-docs/scripts/scan-topology.sh"
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "proj"
             root.mkdir()
             (root / ".env").write_text(
-                "DB_CONNECTION=pgsql\nDB_PASSWORD=supersecret999\nCACHE_STORE=redis://u:p@h\n",
+                'export DB_CONNECTION="pgsql" # prod\n'
+                "CACHE_DRIVER='redis' # cache\n"
+                "DB_PASSWORD=supersecret999\n"
+                "CACHE_STORE=redis://u:p@h\n",
                 encoding="utf-8",
             )
             (root / ".tool-versions").write_text("nodejs 22.14.0\n", encoding="utf-8")
@@ -757,8 +788,28 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertNotIn("supersecret999", out)
             self.assertNotIn("token=xyz", out)
             self.assertNotIn("_authToken", out)
-            self.assertEqual(d["env_drivers"], {"DB_CONNECTION": "pgsql", "CACHE_STORE": "[REDACTED_NON_ENUM]"})
+            self.assertEqual(
+                d["env_drivers"],
+                {"DB_CONNECTION": "pgsql", "CACHE_DRIVER": "redis", "CACHE_STORE": "[REDACTED_NON_ENUM]"},
+            )
             self.assertEqual(d["runtime_dotfiles"][".npmrc"], ["registry=https://reg.example.com/"])
+
+            # Symlinked .env / .npmrc and oversized .env are rejected cleanly
+            outside = Path(td) / "outside_secret"
+            outside.write_text("DB_CONNECTION=mysql\nregistry=https://evil.example.com/\n", encoding="utf-8")
+            sym_proj = Path(td) / "sym_proj"
+            sym_proj.mkdir()
+            (sym_proj / ".env").symlink_to(outside)
+            (sym_proj / ".npmrc").symlink_to(outside)
+            sym_d = json.loads(subprocess.check_output(["/bin/bash", str(shim), str(sym_proj)], text=True))
+            self.assertEqual(sym_d["env_drivers"], {})
+            self.assertNotIn(".npmrc", sym_d["runtime_dotfiles"])
+
+            big_proj = Path(td) / "big_proj"
+            big_proj.mkdir()
+            (big_proj / ".env").write_text("DB_CONNECTION=sqlite\n" + ("# padding\n" * 30000), encoding="utf-8")
+            big_d = json.loads(subprocess.check_output(["/bin/bash", str(shim), str(big_proj)], text=True))
+            self.assertEqual(big_d["env_drivers"], {})
 
 
 if __name__ == "__main__":
