@@ -15,23 +15,28 @@ export type CompositorTarget = {
 // Declaring reportError for runtime telemetry when available
 declare function reportError(err: any): void;
 
+const isProdEnv = (): boolean =>
+  typeof process !== "undefined" && Boolean(process.env && process.env.NODE_ENV === "production");
+
 export function compositorTarget<T extends Record<string, unknown>>(v: T): CompositorTarget {
-  for (const k of Object.keys(v)) {
-    if (k !== "transform" && k !== "opacity") {
-      if (typeof reportError === "function") {
-        try {
-          reportError(new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`));
-        } catch {}
-      }
-      if (process.env.NODE_ENV !== "production") {
-        throw new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`);
-      }
-      const out = { ...v };
-      delete (out as Record<string, unknown>)[k];
-      return out as unknown as CompositorTarget;
+  const invalidKeys = Object.keys(v).filter((k) => k !== "transform" && k !== "opacity");
+  if (invalidKeys.length === 0) {
+    return v as unknown as CompositorTarget;
+  }
+  for (const k of invalidKeys) {
+    if (typeof reportError === "function") {
+      try {
+        reportError(new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`));
+      } catch {}
     }
   }
-  return v as unknown as CompositorTarget;
+  if (!isProdEnv()) {
+    throw new Error(`Non-compositor property in animation target: "${invalidKeys[0]}". Springs restricted to transform/opacity.`);
+  }
+  const out: Record<string, unknown> = {};
+  if (Object.prototype.hasOwnProperty.call(v, "transform")) out.transform = v.transform;
+  if (Object.prototype.hasOwnProperty.call(v, "opacity")) out.opacity = v.opacity;
+  return out as unknown as CompositorTarget;
 }
 
 /**

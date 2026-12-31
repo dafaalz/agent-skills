@@ -1,21 +1,26 @@
+const isProdEnv = () =>
+    typeof process !== "undefined" && Boolean(process.env && process.env.NODE_ENV === "production");
+
 export function compositorTarget(v) {
-    for (const k of Object.keys(v)) {
-        if (k !== "transform" && k !== "opacity") {
-            if (typeof reportError === "function") {
-                try {
-                    reportError(new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`));
-                }
-                catch { }
+    const invalidKeys = Object.keys(v).filter((k) => k !== "transform" && k !== "opacity");
+    if (invalidKeys.length === 0) {
+        return v;
+    }
+    for (const k of invalidKeys) {
+        if (typeof reportError === "function") {
+            try {
+                reportError(new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`));
             }
-            if (process.env.NODE_ENV !== "production") {
-                throw new Error(`Non-compositor property in animation target: "${k}". Springs restricted to transform/opacity.`);
-            }
-            const out = { ...v };
-            delete out[k];
-            return out;
+            catch { }
         }
     }
-    return v;
+    if (!isProdEnv()) {
+        throw new Error(`Non-compositor property in animation target: "${invalidKeys[0]}". Springs restricted to transform/opacity.`);
+    }
+    const out = {};
+    if (Object.prototype.hasOwnProperty.call(v, "transform")) out.transform = v.transform;
+    if (Object.prototype.hasOwnProperty.call(v, "opacity")) out.opacity = v.opacity;
+    return out;
 }
 /**
  * Runtime check preventing spring animation inside blurred ancestors.
@@ -26,13 +31,16 @@ export function checkNoBlurAncestor(el) {
     while (n) {
         if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
             const cs = window.getComputedStyle(n);
-            const bf = cs.backdropFilter || cs.webkitBackdropFilter || "none";
-            const f = cs.filter || "none";
-            if (bf !== "none" || f.includes("blur")) {
+            const bf = cs.backdropFilter || cs.webkitBackdropFilter || "";
+            const f = cs.filter || "";
+            if ((bf && bf !== "none") || f.includes("blur")) {
                 if (typeof reportError === "function") {
-                    reportError(new Error(`Animated element has blurred ancestor: <${n.tagName.toLowerCase()}>`));
+                    try {
+                        reportError(new Error(`Animated element has blurred ancestor: <${n.tagName.toLowerCase()}>`));
+                    }
+                    catch { }
                 }
-                if (process.env.NODE_ENV !== "production") {
+                if (!isProdEnv()) {
                     throw new Error(`Animated element has blurred ancestor: <${n.tagName.toLowerCase()}>`);
                 }
                 return false;
