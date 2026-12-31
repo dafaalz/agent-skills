@@ -12,9 +12,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)\s*$")
+FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([^\n]*)$")
 URL_STRIP_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 IPV4_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+VERSION_OR_DECIMAL_RE = re.compile(r"^v?\d+(?:\.\d+)+$", re.IGNORECASE)
+BARE_SLASHED_RE = re.compile(r"(?<![`A-Za-z0-9_./-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+):(\d+)(?:-(\d+))?")
+MAX_READ_BYTES = 10 * 1024 * 1024
 
 EXTENSIONLESS_FILES = (
     "Makefile",
@@ -53,24 +56,24 @@ NON_FILE_TLDS = (
     ".localhost",
 )
 
-SHELL_LANGS = {"", "sh", "bash", "zsh", "shell", "console"}
+SHELL_LANGS = {"sh", "bash", "zsh", "shell", "console"}
 
 GNU_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        re.compile(r"\bsed\s+(?:-[^i\s]+\s+)*-i(?!\s*(?:''|\"\"|\.[A-Za-z0-9_-]+))(?=\s)"),
-        "GNU sed -i without BSD backup extension argument",
+        re.compile(r"\bsed\s+(?:-[^i\s]+\s+)*(?:-i(?!\s*(?:''|\"\"|\.[A-Za-z0-9_-]+))(?=\s)|--in-place\b)"),
+        "GNU sed -i/--in-place without BSD backup extension argument",
     ),
     (
         re.compile(r"\bsed\s+-[a-zA-Z]+i\b"),
         "Combined sed -i flag fails BSD backup extension syntax",
     ),
     (
-        re.compile(r"\bsed\s+(?:[^\n;|&]*\s)?-r\b"),
+        re.compile(r"\bsed\s+(?:[^\n;|&]*\s)?(?:-r|--regexp-extended)\b"),
         "GNU sed -r flag unsupported on BSD sed (use -E)",
     ),
     (
-        re.compile(r"\bgrep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*P\b"),
-        "GNU grep -P PCRE flag unsupported on macOS BSD grep",
+        re.compile(r"\bgrep\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*P|--perl-regexp)\b"),
+        "GNU grep -P/--perl-regexp unsupported on macOS BSD grep",
     ),
     (
         re.compile(r"\bdate\s+(?:-[A-Za-z]+\s+)*(?:-d|--date)\b"),
@@ -91,9 +94,9 @@ GNU_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 STUB_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"(?://|#|/\*)\s*rest of\b", re.IGNORECASE),
+    re.compile(r"(?://|#|/\*)\s*(?:rest of|remaining)\b", re.IGNORECASE),
     re.compile(r"(?://|#|/\*)\s*(?:existing code|unchanged|omitted)\b", re.IGNORECASE),
-    re.compile(r"\b(?:TODO|FIXME)\s*:\s*implement\b", re.IGNORECASE),
+    re.compile(r"\b(?:TODO|FIXME)\s*:\s*(?:implement|handle|complete)\b", re.IGNORECASE),
     re.compile(r"^\s*raise\s+NotImplementedError\b"),
 )
 ELLIPSIS_LINE_RE = re.compile(r"^\s*(?://|#|/\*|\*)?\s*\.\.\.\s*(?:\*/|;)?\s*$")
@@ -122,7 +125,7 @@ def extract_prose_citations(
     for regex in regexes:
         for match in regex.finditer(cleaned):
             rel_path = match.group(1)
-            if IPV4_RE.match(rel_path) or rel_path.lower().endswith(NON_FILE_TLDS):
+            if IPV4_RE.match(rel_path) or VERSION_OR_DECIMAL_RE.match(rel_path) or rel_path.lower().endswith(NON_FILE_TLDS):
                 continue
             start_line = int(match.group(2))
             end_line = int(match.group(3)) if match.group(3) else start_line
@@ -132,8 +135,7 @@ def extract_prose_citations(
                 matches.append(key)
 
     if repo_top_entries:
-        bare_slashed = re.compile(r"(?<![`A-Za-z0-9_./-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+):(\d+)(?:-(\d+))?")
-        for match in bare_slashed.finditer(cleaned):
+        for match in BARE_SLASHED_RE.finditer(cleaned):
             rel_path = match.group(1)
             first_seg = rel_path.split("/", 1)[0]
             if first_seg not in repo_top_entries:
@@ -170,11 +172,13 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
         if not in_fence:
             open_match = FENCE_OPEN_RE.match(raw_line)
             if open_match:
-                in_fence = True
-                fence_char = open_match.group(1)[0]
-                fence_len = len(open_match.group(1))
-                fence_lang = open_match.group(2).lower()
-                continue
+                marker, info = open_match.group(1), open_match.group(2)
+                if not (marker[0] == "`" and "`" in info):
+                    in_fence = True
+                    fence_char = marker[0]
+                    fence_len = len(marker)
+                    fence_lang = info.strip().split()[0].lower() if info.strip() else ""
+                    continue
 
             for rel_path, start_line, end_line in extract_prose_citations(raw_line, repo_top_entries):
                 key = (rel_path, start_line, end_line)
@@ -209,9 +213,32 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                     continue
 
                 if target not in line_count_cache:
-                    line_count_cache[target] = len(
-                        target.read_text(encoding="utf-8", errors="replace").splitlines()
-                    )
+                    try:
+                        if target.stat().st_size > MAX_READ_BYTES:
+                            findings.append(
+                                {
+                                    "type": "citation",
+                                    "ref": ref_str,
+                                    "file": rel_path,
+                                    "status": "HALLUCINATED_LINE",
+                                    "reason": f"Cited file exceeds {MAX_READ_BYTES} byte limit",
+                                }
+                            )
+                            continue
+                        line_count_cache[target] = len(
+                            target.read_text(encoding="utf-8", errors="replace").splitlines()
+                        )
+                    except OSError as exc:
+                        findings.append(
+                            {
+                                "type": "citation",
+                                "ref": ref_str,
+                                "file": rel_path,
+                                "status": "HALLUCINATED_LINE",
+                                "reason": f"Unable to read cited file: {exc}",
+                            }
+                        )
+                        continue
                 total_lines = line_count_cache[target]
 
                 if start_line < 1 or end_line < start_line or end_line > total_lines:
@@ -244,8 +271,9 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                 continue
 
             if fence_lang in SHELL_LANGS and not stripped.startswith("#"):
+                cmd_line = re.sub(r"(?:^|\s)#.*$", "", raw_line)
                 for pattern, message in GNU_PATTERNS:
-                    if pattern.search(raw_line):
+                    if pattern.search(cmd_line):
                         findings.append(
                             {
                                 "type": "cli_compatibility",
@@ -302,38 +330,31 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
     return audit_report, verified_manifest
 
 
-def atomic_write_text(dest: Path, content: str) -> None:
+def atomic_write_bytes(dest: Path, data: bytes) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
     tmp_path = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(content)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_path, dest)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def atomic_write_text(dest: Path, content: str) -> None:
+    atomic_write_bytes(dest, content.encode("utf-8"))
 
 
 def capture_clipboard_to_file(dest: Path) -> None:
     env = os.environ.copy()
     env["LC_ALL"] = "en_US.UTF-8"
     env["LANG"] = "en_US.UTF-8"
-    content = subprocess.run(["pbpaste"], capture_output=True, check=True, env=env).stdout
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, dest)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    content = subprocess.run(["pbpaste"], capture_output=True, check=True, env=env, timeout=5).stdout
+    atomic_write_bytes(dest, content)
 
 
 def run_self_test() -> int:
@@ -418,7 +439,11 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = args.repo_root.resolve()
     scope_data: dict[str, object] = {}
     if args.scope:
-        loaded = json.loads(args.scope.read_text(encoding="utf-8"))
+        try:
+            loaded = json.loads(args.scope.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(f"Error: failed to read --scope ({exc}).", file=sys.stderr)
+            return 2
         if not isinstance(loaded, dict):
             print("Error: --scope JSON root must be an object.", file=sys.stderr)
             return 2
@@ -441,30 +466,48 @@ def main(argv: list[str] | None = None) -> int:
         return candidate
 
     prompts_dir = repo_root / "scratch" / "advisor_prompts"
+    allowed_state = (repo_root / ".agents" / "state" / "web-advisor-prompt").resolve()
     response_path = args.response
 
-    if args.from_clipboard:
-        if not slug:
-            print("Error: --slug or --scope with target_slug required with --from-clipboard.", file=sys.stderr)
-            return 2
-        response_path = _safe_child(prompts_dir, f"{slug}.response.md")
-        capture_clipboard_to_file(response_path)
+    out_path = (args.out if args.out.is_absolute() else (repo_root / args.out)).resolve()
+    verified_path = (args.verified_out if args.verified_out.is_absolute() else (repo_root / args.verified_out)).resolve()
+    if not out_path.is_relative_to(allowed_state):
+        print(f"Error: --out violates .agents/state/web-advisor-prompt/ write boundary ({out_path}).", file=sys.stderr)
+        return 2
+    if not verified_path.is_relative_to(allowed_state):
+        print(f"Error: --verified-out violates .agents/state/web-advisor-prompt/ write boundary ({verified_path}).", file=sys.stderr)
+        return 2
 
-    if response_path is None:
-        if slug:
+    try:
+        if args.from_clipboard:
+            if not slug:
+                print("Error: --slug or --scope with target_slug required with --from-clipboard.", file=sys.stderr)
+                return 2
             response_path = _safe_child(prompts_dir, f"{slug}.response.md")
-        else:
-            print("Error: --response or --from-clipboard is required.", file=sys.stderr)
-            return 2
+            capture_clipboard_to_file(response_path)
+
+        if response_path is None:
+            if slug:
+                response_path = _safe_child(prompts_dir, f"{slug}.response.md")
+            else:
+                print("Error: --response or --from-clipboard is required.", file=sys.stderr)
+                return 2
+    except (ValueError, FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        print(f"Error: failed to prepare response input ({exc}).", file=sys.stderr)
+        return 2
 
     if not response_path.is_file():
         print(f"Error: response file not found ({response_path}).", file=sys.stderr)
         return 2
+    try:
+        if response_path.stat().st_size > MAX_READ_BYTES:
+            print(f"Error: response file exceeds {MAX_READ_BYTES} byte limit ({response_path}).", file=sys.stderr)
+            return 2
+    except OSError as exc:
+        print(f"Error: cannot stat response file ({exc}).", file=sys.stderr)
+        return 2
 
     audit_report, verified_manifest = audit_response(response_path, repo_root)
-
-    out_path = args.out if args.out.is_absolute() else (repo_root / args.out)
-    verified_path = args.verified_out if args.verified_out.is_absolute() else (repo_root / args.verified_out)
 
     audit_json = json.dumps(audit_report, indent=2) + "\n"
     verified_json = json.dumps(verified_manifest, indent=2) + "\n"
