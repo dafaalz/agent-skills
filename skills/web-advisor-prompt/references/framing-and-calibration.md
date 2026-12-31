@@ -25,9 +25,9 @@ Keep static prefix blocks (`<system_directive>`, `<target_environment>`, and `<c
 
 | Model family | Minimum cache prefix | Prompt calibration |
 |---|---|---|
-| Anthropic Claude (3.7 Sonnet and 4.x) | 1,024 tokens | Enforce flaw-first order, cap surgical blocks to under 100 lines per unit, and hold thinking effort constant across turns to avoid cache invalidation. |
-| OpenAI (o1, o3-mini, GPT-4o+) | 1,024 tokens (128-token increments) | Omit artificial step-by-step CoT instructions. State POSIX/BSD constraints, complexity bounds, and strict output schemas directly. |
-| Google Gemini 2.5 Pro | 2,048 tokens (implicit) | Demand terse register, tabular trade-off matrices, and explicit relative paths across multi-file dependencies. |
+| Anthropic Claude | 1,024 tokens | Enforce flaw-first order, cap surgical blocks to under 100 lines per unit, and hold thinking effort constant across turns to avoid cache invalidation. |
+| OpenAI reasoning models | 1,024 tokens (128-token increments) | Omit artificial step-by-step CoT instructions. State POSIX/BSD constraints, complexity bounds, and strict output schemas directly. |
+| Google Gemini | 2,048 tokens (implicit) | Demand terse register, tabular trade-off matrices, and explicit relative paths across multi-file dependencies. |
 
 ## Recurring external advisor blind spots
 

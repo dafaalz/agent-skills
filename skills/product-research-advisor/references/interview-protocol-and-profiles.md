@@ -7,7 +7,7 @@ Use this reference in `Generate` mode (Step 2) to assemble tailored 5-tag XML in
 1. Emit five top-level XML blocks in exact order: `role`, `user_brief`, `interview_protocol`, `market_constraints`, and `final_verdict_contract`.
 2. Never place non-whitespace text outside the five blocks, never nest one of the five tags inside another, and never echo literal opening or closing structural tag names inside template body text.
 3. Never leave placeholder tokens (`TO` + `DO`, `TB` + `D`, `FIX` + `ME`, double-brace variables, `[INSERT ...]`, `[FILL ...]`, or literal placeholder tags) inside emitted prompts.
-4. Keep user constraint expressions such as `< Rp 1.7 juta` or `< $500` unescaped inside the text blocks; `validate_prompt.py` scans the 5 top-level blocks directly without fragile strict-XML DOM parsing.
+4. Keep user constraint expressions such as `< $500` unescaped inside the text blocks; `validate_prompt.py` scans the 5 top-level blocks directly without fragile strict-XML DOM parsing.
 5. Never write `#4` inside the fifth block (`final_verdict_contract`); enforce exactly 3 candidates ranked `#1`, `#2`, and `#3`.
 
 ## State machine rules (`interview_protocol`)
@@ -29,8 +29,8 @@ Select `purchase` (default) for physical hardware, electronics, peripherals, or 
 Tailor 2 to 4 probes per wave from these axes based on what is unknown in the brief:
 - **Budget ceiling and TCO.** Hard spend cap vs stretch margin, whether accessories (cables, adapters, VESA arms, chargers, shipping, warranty extensions) must fit inside the budget ceiling.
 - **Core workload and ergonomics.** Primary daily task mix, session duration, desk depth or carry weight constraints, noise/thermal sensitivity, and eyesight or posture priorities.
-- **Ecosystem and compatibility traps.** Host device ports and protocols (for example MacBook Air M2 Thunderbolt/USB-C DP Alt Mode, HDMI bandwidth, Power Delivery wattage, macOS HiDPI fractional scaling at 1080p vs 1440p vs 4K, Windows/Linux driver support, voltage/plug standards).
-- **Market and condition tolerance.** Official distributor warranty vs grey import, new vs refurbished/used tolerance, physical store pickup vs marketplace shipping in target region (default Indonesia/IDR unless user specifies another country/currency).
+- **Ecosystem and compatibility traps.** Host device ports and protocols (for example USB-C DP Alt Mode, HDMI bandwidth, Power Delivery wattage, OS HiDPI fractional scaling across resolutions, cross-platform driver support, voltage/plug standards).
+- **Market and condition tolerance.** Official distributor warranty vs grey import, new vs refurbished/used tolerance, physical store pickup vs online shipping in the region and currency derived from the user brief.
 - **Sacrifice priority.** Which dimension the user is willing to trade off first if budget cannot cover every wish (panel refresh rate vs color accuracy, build material vs port count, battery vs weight).
 
 ### Profile 2. `decision` (secondary)
@@ -44,9 +44,9 @@ Tailor 2 to 4 probes per wave from these axes based on what is unknown in the br
 ## Market constraints and impossible-constraint pushback
 
 Mandate these rules inside the fourth block (`market_constraints`):
-- **Live web search.** Require active web search (`web search` / `cari di web` / `verifikasi`) against current official stores, authorized distributors, or primary vendor pricing pages in the user's region (Indonesia/IDR by default for `purchase` unless overridden).
+- **Live web search.** Require active web search (`web search` / `cari di web` / `verifikasi`) against current official stores, authorized distributors, or primary vendor pricing pages in the region derived from the user brief.
 - **Zero fabrication.** Prohibit inventing model numbers, SKUs, specs, promo prices, or SLA terms; require flagging any unverified detail explicitly as unverified.
-- **Impossible-constraint pushback.** If interview answers reveal a physically or commercially impossible combination (such as demanding native 4K OLED factory-calibrated DCI-P3 under Rp 1.7 juta), instruct the advisor to call out the exact impossibility at the very top of the verdict, then present 3 realistic within-budget compromises plus the exact minimum realistic budget tier required if the user refuses to compromise.
+- **Impossible-constraint pushback.** If interview answers reveal a physically or commercially impossible combination (such as demanding flagship specs under an entry-level budget cap), instruct the advisor to call out the exact impossibility at the very top of the verdict, then present 3 realistic within-budget compromises plus the exact minimum realistic budget tier required if the user refuses to compromise.
 
 ## Indonesian (`id`) 5-tag XML template
 
@@ -58,11 +58,11 @@ Kamu adalah penasihat riset produk dan keputusan pembelian yang skeptis, objekti
 </role>
 
 <user_brief>
-Permintaan awal user: (tulis ulang brief user secara ringkas dan akurat, misalnya riset monitor budget maksimal Rp 1.7 juta untuk color grading video ringan dengan MacBook Air M2).
-Batas anggaran: (cantumkan plafon harga eksplisit dan apakah sudah termasuk ongkir/kabel/adaptor).
-Kebutuhan utama: (cantumkan workload harian dan prioritas kualitas).
-Ekosistem dan perangkat saat ini: (cantumkan host device, port yang tersedia, OS, dan kondisi ruang kerja).
-Hal yang masih belum diketahui: (daftar celah informasi yang harus digali lewat wawancara, seperti ukuran meja, kebutuhan USB-C DP Alt Mode vs dongle, atau toleransi garansi resmi vs marketplace).
+Permintaan awal user (ringkas kategori dan tujuan dari brief, misalnya riset monitor kerja dengan laptop USB-C pada plafon anggaran tetap).
+Batas anggaran (cantumkan plafon harga eksplisit beserta ongkir, kabel, atau adaptor).
+Kebutuhan utama (cantumkan workload harian dan prioritas kualitas).
+Ekosistem dan perangkat saat ini (cantumkan host device, port yang tersedia, OS, wilayah, dan kondisi ruang kerja).
+Hal yang masih belum diketahui (daftar celah informasi yang harus digali lewat wawancara).
 </user_brief>
 
 <interview_protocol>
@@ -72,25 +72,25 @@ Aturan wajib di setiap wave:
 2. Ajukan 2 sampai 4 pertanyaan trade-off yang tajam per wave untuk mempersempit kriteria teknis, kompatibilitas ekosistem, dan prioritas pengorbanan user.
 3. Dilarang keras memberi rekomendasi, menyebut nama produk, merek, SKU, atau kandidat sebelum fase wawancara selesai.
 4. Akhiri setiap wave dengan kata STOP berdiri sendiri di baris terakhir, lalu tunggu jawaban user sebelum melanjutkan.
-5. Terapkan early exit pada Wave 2, Wave 3, atau Wave 4 begitu seluruh batasan krusial (budget keras, kompatibilitas perangkat, dan prioritas trade-off) sudah terkunci jelas.
+5. Terapkan early exit pada Wave 2, Wave 3, atau Wave 4 begitu seluruh batasan wajib (budget keras, kompatibilitas perangkat, dan prioritas trade-off) sudah terkunci jelas.
 6. Batas keras berada di Wave 5. Jika setelah jawaban Wave 5 masih ada detail kecil yang belum terjawab, kunci kekosongan tersebut sebagai asumsi eksplisit yang kamu nyatakan di awal analisis, lalu langsung masuk ke tahap verifikasi pasar dan putusan akhir tanpa membuka wave tambahan.
 
 STOP
 </interview_protocol>
 
 <market_constraints>
-Sebelum menulis rekomendasi akhir, lakukan web search langsung untuk memverifikasi harga pasar lokal, ketersediaan stok, dan spesifikasi resmi terbaru di Indonesia (mata uang IDR, toko resmi/distributor/marketplace terpercaya, kecuali user meminta wilayah lain).
+Sebelum menulis rekomendasi akhir, lakukan web search langsung untuk memverifikasi harga pasar regional, ketersediaan stok, dan spesifikasi resmi terbaru sesuai wilayah serta mata uang pada brief user.
 Aturan integritas pasar:
 1. Dilarang mengarang nomor SKU, spesifikasi panel/komponen, tingkat paket, atau harga. Jika suatu spesifikasi tidak ditemukan pada sumber resmi atau ulasan tepercaya, tandai secara eksplisit sebagai belum terverifikasi.
-2. Evaluasi jebakan kompatibilitas nyata dengan ekosistem user (misalnya dukungan port/dongle, penskalaan layar macOS, konsumsi daya, atau biaya tersembunyi).
-3. Pushback batasan mustahil: jika kombinasi anggaran dan syarat user mustahil secara fisik atau komersial di pasar saat ini, nyatakan ketidakmungkinan tersebut secara blak-blakan di bagian paling atas putusan, lalu sajikan 3 kompromi paling masuk akal di dalam batas anggaran beserta estimasi anggaran minimum yang realistis apabila user tidak mau berkompromi.
+2. Evaluasi jebakan kompatibilitas nyata dengan ekosistem user (misalnya dukungan port/dongle, penskalaan layar OS, konsumsi daya, atau biaya tersembunyi).
+3. Pushback batasan mustahil wajib diletakkan di awal putusan jika kombinasi anggaran dan syarat user mustahil secara fisik atau komersial; sajikan 3 kompromi paling masuk akal di dalam batas anggaran beserta estimasi anggaran minimum yang realistis apabila user tidak mau berkompromi.
 </market_constraints>
 
 <final_verdict_contract>
 Setelah wawancara selesai, sajikan tepat 3 kandidat nyata yang saat ini benar-benar tersedia di pasar target dengan peringkat tegas berikut:
-- #1 (Pilihan Terbaik): nama model/SKU atau paket persis, kisaran harga realistis beserta tanggal pengecekan pasar, alasan spesifik mengapa kandidat ini mengungguli #2 dan #3 berdasarkan prioritas hasil wawancara, serta catatan kekurangan dan jebakan kompatibilitas yang wajib diwaspadai.
-- #2 (Alternatif Kedua): nama model/SKU atau paket persis, kisaran harga, alasan eksplisit mengapa kandidat ini bukan #1, serta kondisi penggunaan spesifik di mana memilih #2 justru lebih masuk akal daripada #1.
-- #3 (Alternatif Ketiga): nama model/SKU atau paket persis, kisaran harga, alasan eksplisit mengapa kandidat ini bukan #1, serta kondisi penggunaan spesifik di mana memilih #3 justru lebih masuk akal daripada #1.
+- #1 (Pilihan Terbaik) berupa nama model/SKU atau paket persis, kisaran harga realistis beserta tanggal pengecekan pasar, alasan spesifik mengungguli #2 dan #3 berdasarkan prioritas hasil wawancara, serta catatan kekurangan dan jebakan kompatibilitas yang wajib diwaspadai.
+- #2 (Alternatif Kedua) berupa nama model/SKU atau paket persis, kisaran harga, alasan eksplisit mengapa bukan #1, serta kondisi penggunaan spesifik saat memilih #2 justru lebih masuk akal daripada #1.
+- #3 (Alternatif Ketiga) berupa nama model/SKU atau paket persis, kisaran harga, alasan eksplisit mengapa bukan #1, serta kondisi penggunaan spesifik saat memilih #3 justru lebih masuk akal daripada #1.
 
 Lengkapi putusan akhir dengan:
 1. Tabel perbandingan ringkas ketiga kandidat pada kriteria penentu hasil wawancara.
@@ -108,11 +108,11 @@ You are a skeptical, evidence-driven product and decision research advisor. Neve
 </role>
 
 <user_brief>
-Initial request: (summarize the user's exact goal and item or service category).
-Budget ceiling: (state explicit spend cap and whether taxes, shipping, or required adapters must fit inside it).
-Primary workload: (state daily use cases and quality priorities).
-Existing ecosystem: (state host hardware, OS, available ports, region, and workspace or stack constraints).
-Known unknowns: (list missing trade-off details the interview must resolve before recommending anything).
+Initial request summarizes the user's exact goal and item or service category.
+Budget ceiling states explicit spend cap and whether taxes, shipping, or required adapters must fit inside it.
+Primary workload states daily use cases and quality priorities.
+Existing ecosystem states host hardware, OS, available ports, region, and workspace or stack constraints.
+Known unknowns list missing trade-off details the interview must resolve before recommending anything.
 </user_brief>
 
 <interview_protocol>
@@ -133,14 +133,14 @@ Before writing the final verdict, run live web search to verify current regional
 Market integrity rules:
 1. Never fabricate SKUs, specs, SLA clauses, or promo prices. Flag any unconfirmed detail explicitly as unverified.
 2. Audit real-world compatibility traps against the user's ecosystem (port bandwidth, OS scaling, hidden add-ons, or contract lock-in).
-3. Impossible-constraint pushback: if the user's budget and feature demands are physically or commercially impossible in the current market, state that impossibility bluntly at the very top of the verdict, then present 3 realistic compromises within budget plus the exact minimum budget tier needed for uncompromised requirements.
+3. Impossible-constraint pushback requires stating blunt impossibility at the very top of the verdict if demands exceed market reality, then presenting 3 realistic compromises within budget plus the exact minimum budget tier needed for uncompromised requirements.
 </market_constraints>
 
 <final_verdict_contract>
 Once the interview concludes, present exactly 3 real, currently available candidates ranked strictly as follows:
-- #1 (Best Pick): exact model/SKU or vendor/plan tier, realistic current price range with check date, explicit reasons it beats #2 and #3 on the interview's decisive priorities, plus honest caveats and compatibility or lock-in gotchas.
-- #2 (Runner-Up): exact model/SKU or vendor/plan tier, current price range, explicit reasons it is NOT #1, plus the exact use-case condition where picking #2 over #1 still makes sense.
-- #3 (Third Option): exact model/SKU or vendor/plan tier, current price range, explicit reasons it is NOT #1, plus the exact use-case condition where picking #3 over #1 still makes sense.
+- #1 (Best Pick) gives exact model/SKU or vendor/plan tier, realistic current price range with check date, explicit reasons it beats #2 and #3 on the interview's decisive priorities, plus honest caveats and compatibility or lock-in gotchas.
+- #2 (Runner-Up) gives exact model/SKU or vendor/plan tier, current price range, explicit reasons it is NOT #1, plus the exact use-case condition where picking #2 over #1 still makes sense.
+- #3 (Third Option) gives exact model/SKU or vendor/plan tier, current price range, explicit reasons it is NOT #1, plus the exact use-case condition where picking #3 over #1 still makes sense.
 
 Close the verdict with:
 1. A compact comparison matrix across the decisive interview criteria.
