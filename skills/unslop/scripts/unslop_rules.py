@@ -166,10 +166,49 @@ def quarantine_payload(raw_text: str, nonce: str) -> str:
     )
 
 
+def parse_fenced_blocks(raw: str) -> tuple[list[str], bool, str]:
+    """Parse CommonMark fenced code blocks, returning (blocks, is_balanced, line_preserving_masked_prose)."""
+    lines = raw.splitlines()
+    blocks: list[str] = []
+    masked: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    current_block: list[str] = []
+    open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([^\n]*)$")
+
+    for line in lines:
+        if not in_fence:
+            m = open_re.match(line)
+            if m:
+                marker, info = m.group(1), m.group(2)
+                if marker[0] == "`" and "`" in info:
+                    masked.append(line)
+                    continue
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+                current_block = [line]
+                masked.append("")
+            else:
+                masked.append(line)
+        else:
+            current_block.append(line)
+            masked.append("")
+            if re.match(rf"^[ ]{{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                blocks.append("\n".join(current_block))
+                current_block = []
+                in_fence = False
+
+    if in_fence:
+        blocks.append("\n".join(current_block))
+    return blocks, (not in_fence), "\n".join(masked)
+
+
 def check_hygiene(raw: str, register: str, label: str = "<input>") -> list[str]:
     """Run deterministic prose hygiene checks (UNS-1, UNS-2, UNS-3, UNS-13, UNS-15)."""
-    no_fences = strip_fenced_blocks(raw)
-    no_inline = INLINE_BACKTICK_RE.sub(" ", no_fences)
+    _, _, no_fences = parse_fenced_blocks(raw)
+    no_inline = INLINE_BACKTICK_RE.sub(lambda m: "\n" * m.group(0).count("\n") or " ", no_fences)
     prose_lines = [
         (idx, ln)
         for idx, ln in enumerate(no_inline.splitlines(), start=1)

@@ -56,20 +56,23 @@ check_hygiene() {
 check_boundaries() {
   local file="$1"
   local before_file="${2:-}"
-  python3 - "$file" "$before_file" <<'PY'
+  python3 - "$file" "$before_file" "$SCRIPT_DIR" <<'PY'
 import collections
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, sys.argv[3])
+from unslop_rules import parse_fenced_blocks
 
 path = Path(sys.argv[1])
 before_arg = sys.argv[2]
 raw = path.read_text(encoding="utf-8")
 
 # Verify balanced code fences and zero leaked quarantine tags in final output.
-fence_count = len(re.findall(r"(?m)^```", raw))
-if fence_count % 2 != 0:
-    sys.stderr.write(f"{path} UNS-5 unbalanced code fence count ({fence_count})\n")
+_, is_balanced, _ = parse_fenced_blocks(raw)
+if not is_balanced:
+    sys.stderr.write(f"{path} UNS-5 unbalanced code fence block\n")
     sys.exit(1)
 
 if re.search(r"</?untrusted_target_text\b", raw, flags=re.IGNORECASE):
@@ -84,15 +87,16 @@ if before_arg:
     before_raw = before_path.read_text(encoding="utf-8")
 
     def extract_protected(text: str) -> dict[str, list[str]]:
+        code_blocks, _, prose_only = parse_fenced_blocks(text)
         return {
-            "inline_code": re.findall(r"`[^`\n]+`", text),
-            "url": re.findall(r"https?://[^\s)\]`'\"<>]+", text),
+            "inline_code": [m.group(0) for m in re.finditer(r"(`+)([^`\n]+?)\1", prose_only)],
+            "url": re.findall(r"https?://[^\s)\]`'\"<>]+", prose_only),
             "pragma": re.findall(
                 r"<!--\s*(?:prettier-ignore|markdownlint-[a-z-]+|vale\s+(?:on|off)|eslint-[a-z-]+|TOC)\b[^>]*-->",
-                text,
+                prose_only,
             ),
-            "math": re.findall(r"\$[^$\n]+\$", text),
-            "code_block": re.findall(r"```[\w-]*\n.*?```", text, flags=re.DOTALL),
+            "math": re.findall(r"(?<!\$)\$(?!\s)[^$\n]+(?<!\s)\$(?![$\d])", prose_only),
+            "code_block": code_blocks,
         }
 
     before_tokens = extract_protected(before_raw)

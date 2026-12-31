@@ -21,9 +21,9 @@ PRIMITIVES = {
 }
 
 LAYOUT_RE = re.compile(
-    r"transition(?:-property)?\s*:[^;]*\b(all|width|height|(?:margin|padding)(?:-[a-z]+)?|"
+    r"transition(?:-property)?\s*:[^;{}]*\b(all|width|height|(?:margin|padding)(?:-[a-z]+)?|"
     r"top|left|right|bottom|background-position|backdrop-filter|grid-template-rows)\b|"
-    r"\btransition-all\b|\bscale-0\b|scale(?:X|Y|3d)?\([^)]*\b0(?:\.0+)?\b",
+    r"\btransition-all\b|\bscale-0\b|scale(?:X|Y|3d)?\([^)]*(?:(?<![0-9.])0+(?:\.0+)?|(?<![0-9])\.0+)(?![0-9.])",
     re.IGNORECASE | re.MULTILINE,
 )
 

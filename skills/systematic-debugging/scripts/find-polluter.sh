@@ -3,61 +3,72 @@
 # Usage: ./find-polluter.sh <file_or_dir_to_check> <test_pattern>
 # Example: ./find-polluter.sh '.git' 'src/**/*.test.ts'
 
-set -e
+set -euo pipefail
 
 if [ $# -ne 2 ]; then
-  echo "Usage: $0 <file_to_check> <test_pattern>"
-  echo "Example: $0 '.git' 'src/**/*.test.ts'"
+  echo "Usage: $0 <file_to_check> <test_pattern>" >&2
+  echo "Example: $0 '.git' 'src/**/*.test.ts'" >&2
   exit 1
 fi
 
 POLLUTION_CHECK="$1"
 TEST_PATTERN="$2"
 
+if ! command -v npm >/dev/null 2>&1; then
+  echo "ERROR: npm not found in PATH" >&2
+  exit 2
+fi
+
+if [ -e "$POLLUTION_CHECK" ]; then
+  echo "ERROR: Pollution already exists before running any test: $POLLUTION_CHECK" >&2
+  echo "Remove it first before bisecting." >&2
+  exit 2
+fi
+
+# Normalize globstar pattern for BSD find -path (where * matches / and paths start with ./)
+NORM_PATTERN="${TEST_PATTERN#./}"
+NORM_PATTERN="${NORM_PATTERN//\/\*\*\//\/}"
+NORM_PATTERN="${NORM_PATTERN/#\*\*\//*}"
+NORM_PATTERN="${NORM_PATTERN//\*\*/*}"
+FIND_PATTERN="./${NORM_PATTERN}"
+
 echo "Searching for test that creates: $POLLUTION_CHECK"
-echo "Test pattern: $TEST_PATTERN"
+echo "Test pattern: $TEST_PATTERN (find -path: $FIND_PATTERN)"
 echo ""
 
-# Get list of test files
-TEST_FILES=$(find . -path "$TEST_PATTERN" | sort)
-TOTAL=$(echo "$TEST_FILES" | wc -l | tr -d ' ')
+TEST_FILES=()
+while IFS= read -r f; do
+  if [ -n "$f" ]; then
+    TEST_FILES+=("$f")
+  fi
+done < <(find . -type f -path "$FIND_PATTERN" | LC_ALL=C sort)
+
+TOTAL="${#TEST_FILES[@]}"
+if [ "$TOTAL" -eq 0 ]; then
+  echo "ERROR: No test files matched pattern: $TEST_PATTERN" >&2
+  exit 2
+fi
 
 echo "Found $TOTAL test files"
 echo ""
 
 COUNT=0
-for TEST_FILE in $TEST_FILES; do
+for TEST_FILE in "${TEST_FILES[@]}"; do
   COUNT=$((COUNT + 1))
-
-  # Skip if pollution already exists
-  if [ -e "$POLLUTION_CHECK" ]; then
-    echo "WARN: Pollution already exists before test $COUNT/$TOTAL"
-    echo "   Skipping: $TEST_FILE"
-    continue
-  fi
-
   echo "[$COUNT/$TOTAL] Testing: $TEST_FILE"
+  npm test -- "$TEST_FILE" >/dev/null 2>&1 || true
 
-  # Run the test
-  npm test "$TEST_FILE" > /dev/null 2>&1 || true
-
-  # Check if pollution appeared
   if [ -e "$POLLUTION_CHECK" ]; then
     echo ""
     echo "FOUND POLLUTER!"
     echo "   Test: $TEST_FILE"
     echo "   Created: $POLLUTION_CHECK"
     echo ""
-    echo "Pollution details:"
     ls -la "$POLLUTION_CHECK"
-    echo ""
-    echo "To investigate:"
-    echo "  npm test $TEST_FILE    # Run just this test"
-    echo "  cat $TEST_FILE         # Review test code"
     exit 1
   fi
 done
 
 echo ""
-echo "No polluter found, all tests clean."
+echo "No polluter found, all $TOTAL tests clean."
 exit 0
