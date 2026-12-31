@@ -12,12 +12,14 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -27,12 +29,13 @@ FORBIDDEN_DUMMY_COMMANDS = {
     "sleep 0", "test 1 -eq 1", "/usr/bin/true", "/bin/true",
 }
 ALLOWED_EXECUTABLES = {"python3", "python", "git", "shasum", "wc", "grep"}
+ALLOWED_GIT_READONLY_SUBS = {"status", "diff", "rev-parse", "log", "show-ref", "ls-files"}
 ALLOWED_PYTHON_FLAGS = {"--all", "--json", "--strict", "--self-test"}
 ALLOWED_UNITTEST_FLAGS = {"-s", "-p", "-v", "-f", "-b", "-q", "-k", "--verbose", "--failfast", "--buffer"}
 UNITTEST_DOTTED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
 UNITTEST_PATTERN_RE = re.compile(r"^[A-Za-z0-9_*?\[\].-]+$")
 UNITTEST_FILTER_RE = re.compile(r"^[A-Za-z0-9_.*?\[\]-]+$")
-FORBIDDEN_PYTHON_INLINE_FLAGS = {"-c", "-m", "-e", "-O", "-W"}
+FORBIDDEN_PYTHON_FLAGS = {"-c", "-m", "-e", "-O", "-OO", "-W", "-I", "-B", "-E", "-s", "-S", "-u", "-X"}
 FORBIDDEN_SHELL_META = {";", "&", "|", "$", "`"}
 EXPECTED_RULE_IDS = {
     "line_budget",
@@ -47,8 +50,10 @@ EXPECTED_RULE_IDS = {
     "references",
     "r13_anti_patterns",
     "r9_fuzzy_criteria",
+    "graft_leak",
 }
-EXCLUDE_SPECS = [":!*.agents", ":!*advisor_prompt.txt"]
+EXCLUDE_PATHSPECS = [".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"]
+DEFAULT_STATE_DIR = Path(".agents/state/verification-before-completion")
 
 
 def compute_sha256(data: bytes) -> str:
@@ -59,15 +64,30 @@ def compute_file_sha256(path: Path) -> str:
     return compute_sha256(path.read_bytes())
 
 
-def parse_linter_json(stdout_text: str) -> dict | None:
+def atomic_write_bytes(dest: Path, data: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=dest.parent)
+    tmp_path = Path(tmp_name)
     try:
-        json_start = stdout_text.find("{\n")
-        if json_start != -1:
-            json_str = stdout_text[json_start:]
-            return json.loads(json_str)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, dest)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def parse_linter_json(stdout_text: str) -> dict | None:
+    json_start = stdout_text.find("{")
+    if json_start == -1:
+        return None
+    try:
+        parsed = json.loads(stdout_text[json_start:])
+        return parsed if isinstance(parsed, dict) else None
     except Exception:
-        pass
-    return None
+        return None
 
 
 def get_git_info(cwd: Path) -> tuple[str, str, str, str, int, bool]:
@@ -85,14 +105,14 @@ def get_git_info(cwd: Path) -> tuple[str, str, str, str, int, bool]:
             stderr=subprocess.DEVNULL,
         ).strip()
         status_out = subprocess.check_output(
-            ["git", "status", "--porcelain", "--", ".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"],
+            ["git", "status", "--porcelain", "--", *EXCLUDE_PATHSPECS],
             cwd=cwd,
             text=True,
             stderr=subprocess.DEVNULL,
         )
         status_sha = compute_sha256(status_out.encode("utf-8"))
         diff_proc = subprocess.run(
-            ["git", "diff", "--exit-code", "--", ".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"],
+            ["git", "diff", "--exit-code", "--", *EXCLUDE_PATHSPECS],
             cwd=cwd,
             capture_output=True,
         )
@@ -104,7 +124,16 @@ def get_git_info(cwd: Path) -> tuple[str, str, str, str, int, bool]:
         return "unknown", "unknown", "unknown", "unknown", 1, False
 
 
-def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_file: Path) -> int:
+def verify_receipt(
+    receipt_file: Path,
+    hash_file: Path,
+    stdout_file: Path,
+    lc_file: Path,
+    profile: str = "skill-lint",
+) -> int:
+    if profile not in {"skill-lint", "generic"}:
+        print(f"VERIFY FAILED: unsupported profile: {profile!r}", file=sys.stderr)
+        return 1
     if not receipt_file.is_file():
         print(f"VERIFY FAILED: receipt file not found: {receipt_file}", file=sys.stderr)
         return 1
@@ -131,9 +160,12 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         return 1
 
     try:
-        receipt = json.loads(receipt_file.read_text())
+        receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
     except Exception as exc:
         print(f"VERIFY FAILED: corrupt JSON in {receipt_file}: {exc}", file=sys.stderr)
+        return 1
+    if not isinstance(receipt, dict):
+        print(f"VERIFY FAILED: receipt root must be a JSON object in {receipt_file}", file=sys.stderr)
         return 1
 
     # Schema Validation
@@ -141,41 +173,63 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
     sha64_pattern = re.compile(r"^[0-9a-f]{64}$")
     sha40_pattern = re.compile(r"^[0-9a-f]{40}$")
 
+    parsed_times: list[datetime] = []
     for tf in ["start_time_iso8601", "end_time_iso8601"]:
-        val = receipt.get(tf, "")
-        if not iso_pattern.match(val):
+        val = receipt.get(tf)
+        if not isinstance(val, str) or not iso_pattern.match(val):
             print(f"VERIFY FAILED: timestamp {tf} is not valid ISO-8601 with timezone: '{val}'", file=sys.stderr)
             return 1
+        parsed_times.append(datetime.fromisoformat(val.replace("Z", "+00:00")))
+    if parsed_times[1] < parsed_times[0]:
+        print("VERIFY FAILED: end_time_iso8601 precedes start_time_iso8601", file=sys.stderr)
+        return 1
 
     for hf in ["stdout_sha256", "stderr_sha256", "worktree_status_sha256", "worktree_diff_sha256"]:
-        val = receipt.get(hf, "")
-        if not sha64_pattern.match(val):
+        val = receipt.get(hf)
+        if not isinstance(val, str) or not sha64_pattern.match(val):
             print(f"VERIFY FAILED: hash field {hf} is not a valid 64-hex SHA-256: '{val}'", file=sys.stderr)
             return 1
 
     for gf in ["git_commit", "git_tree"]:
-        val = receipt.get(gf, "")
-        if not sha40_pattern.match(val):
+        val = receipt.get(gf)
+        if not isinstance(val, str) or not sha40_pattern.match(val):
             print(f"VERIFY FAILED: git field {gf} is not a valid 40-hex SHA-1: '{val}'", file=sys.stderr)
             return 1
 
-    # Check exit code
-    if receipt.get("exit_code") != 0:
-        print(f"VERIFY FAILED: recorded exit code is non-zero: {receipt.get('exit_code')}", file=sys.stderr)
+    # Check exit code (reject booleans because isinstance(False, int) and False == 0)
+    exit_val = receipt.get("exit_code")
+    if isinstance(exit_val, bool) or exit_val != 0:
+        print(f"VERIFY FAILED: recorded exit code is non-zero or invalid: {exit_val!r}", file=sys.stderr)
         return 1
 
     # Check dummy commands
-    cmd = receipt.get("command", "").strip()
-    if cmd in FORBIDDEN_DUMMY_COMMANDS:
+    cmd = receipt.get("command", "")
+    if not isinstance(cmd, str) or cmd.strip() in FORBIDDEN_DUMMY_COMMANDS:
         print(f"VERIFY FAILED: forbidden dummy command detected: '{cmd}'", file=sys.stderr)
         return 1
 
-    # Check committed blob & disk linter SHA-256
+    # Check git commit freshness against live HEAD
     commit_sha = receipt.get("git_commit")
     cwd = Path.cwd()
-    linter_path = Path("skills/review-a-skill/scripts/lint_skill.py")
-    actual_linter_sha = compute_file_sha256(linter_path) if linter_path.is_file() else None
-    if commit_sha:
+    try:
+        live_head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=cwd,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except Exception as exc:
+        print(f"VERIFY FAILED: unable to resolve live HEAD: {exc}", file=sys.stderr)
+        return 1
+    if commit_sha != live_head:
+        print(f"VERIFY FAILED: stale receipt commit ({commit_sha}) != live HEAD ({live_head})", file=sys.stderr)
+        return 1
+
+    # Check committed blob & disk linter SHA-256 (skill-lint profile)
+    actual_linter_sha: str | None = None
+    if profile == "skill-lint":
+        linter_path = Path("skills/review-a-skill/scripts/lint_skill.py")
+        actual_linter_sha = compute_file_sha256(linter_path) if linter_path.is_file() else None
         try:
             committed_linter_blob = subprocess.check_output(
                 ["git", "cat-file", "-p", f"{commit_sha}:skills/review-a-skill/scripts/lint_skill.py"],
@@ -220,7 +274,7 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
 
     # Live Working Tree Re-evaluation (F2 invariant)
     live_status_proc = subprocess.run(
-        ["git", "status", "--porcelain", "--", ".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"],
+        ["git", "status", "--porcelain", "--", *EXCLUDE_PATHSPECS],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -233,7 +287,7 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         return 1
     live_status_sha = compute_sha256(live_status_proc.stdout.encode("utf-8"))
     live_diff_proc = subprocess.run(
-        ["git", "diff", "--exit-code", "--", ".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"],
+        ["git", "diff", "--exit-code", "--", *EXCLUDE_PATHSPECS],
         cwd=cwd,
         capture_output=True,
     )
@@ -265,6 +319,30 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         print("VERIFY FAILED: recorded worktree hashes do not match live worktree hashes", file=sys.stderr)
         return 1
 
+    # Captured Log Re-read & Verification (F3)
+    if not stdout_file.is_file():
+        print(f"VERIFY FAILED: captured stdout file not found: {stdout_file}", file=sys.stderr)
+        return 1
+    actual_stdout_hash = compute_file_sha256(stdout_file)
+    if actual_stdout_hash != receipt.get("stdout_sha256"):
+        print(
+            f"VERIFY FAILED: stdout hash mismatch (actual {actual_stdout_hash} != receipt {receipt.get('stdout_sha256')})",
+            file=sys.stderr,
+        )
+        return 1
+
+    if profile == "generic":
+        print("=" * 70)
+        print("VERIFY INVARIANT AUDIT (generic profile):")
+        print(f"[PASS] sha256(verification-receipt.json) == expected ({actual_receipt_hash})")
+        print("[PASS] recorded exit_code == 0")
+        print(f"[PASS] git_commit matches live HEAD ({live_head})")
+        print(f"[PASS] live worktree clean (status_sha == EMPTY_SHA, diff_exit == 0)")
+        print(f"[PASS] stdout_sha256 matches captured log at {stdout_file} ({actual_stdout_hash})")
+        print("=" * 70)
+        print(f"RECEIPT VERIFIED: {receipt_file} (hash: {actual_receipt_hash}, exit_code: 0)")
+        return 0
+
     # Discover live active skill directory count on disk (fail-closed minimum guard)
     skills_dir = cwd / "skills"
     if not skills_dir.is_dir():
@@ -288,7 +366,7 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         )
         return 1
 
-    rule_ids = {r.get("id") for r in rules}
+    rule_ids = {r.get("id") for r in rules if isinstance(r, dict)}
     if rule_ids != EXPECTED_RULE_IDS:
         print(f"VERIFY FAILED: rule IDs {rule_ids} != expected set {EXPECTED_RULE_IDS}", file=sys.stderr)
         return 1
@@ -314,16 +392,14 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
             )
             return 1
 
-    # Captured Log Re-read & Verification (F3)
-    if not stdout_file.is_file():
-        print(f"VERIFY FAILED: captured stdout file not found: {stdout_file}", file=sys.stderr)
+    # Cross-check parsed stdout JSON against receipt rules, line_counts, and F0093 unmapped categories
+    stdout_json = parse_linter_json(stdout_file.read_text(encoding="utf-8", errors="replace"))
+    if stdout_json is None or stdout_json.get("rules") != rules or stdout_json.get("line_counts") != receipt.get("line_counts"):
+        print("VERIFY FAILED: captured stdout JSON does not match receipt rules/line_counts", file=sys.stderr)
         return 1
-    actual_stdout_hash = compute_file_sha256(stdout_file)
-    if actual_stdout_hash != receipt.get("stdout_sha256"):
-        print(
-            f"VERIFY FAILED: stdout hash mismatch (actual {actual_stdout_hash} != receipt {receipt.get('stdout_sha256')})",
-            file=sys.stderr,
-        )
+    unmapped = stdout_json.get("unmapped_error_categories", {})
+    if not isinstance(unmapped, dict) or any(v for v in unmapped.values()):
+        print(f"VERIFY FAILED: unmapped linter error categories present: {unmapped}", file=sys.stderr)
         return 1
 
     # Line Counts Cross-Check into --verify (F4)
@@ -339,16 +415,17 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         )
         return 1
 
-    # Parse line-counts.txt and verify equality with receipt["line_counts"]
+    # Parse line-counts.txt and verify equality with receipt["line_counts"] and live disk
     parsed_counts: dict[str, int] = {}
-    for line in lc_file.read_text().splitlines():
+    for line in lc_file.read_text(encoding="utf-8").splitlines():
         parts = line.strip().split()
-        if len(parts) == 2 and parts[1].endswith("/SKILL.md"):
-            sk_name = parts[1].split("/")[1]
-            try:
-                parsed_counts[sk_name] = int(parts[0])
-            except ValueError:
-                pass
+        if len(parts) == 2 and parts[1].startswith("skills/") and parts[1].endswith("/SKILL.md"):
+            segs = parts[1].split("/")
+            if len(segs) == 3:
+                try:
+                    parsed_counts[segs[1]] = int(parts[0])
+                except ValueError:
+                    pass
 
     receipt_line_counts = receipt.get("line_counts", {})
     if (
@@ -421,6 +498,12 @@ def main() -> int:
     parser.add_argument("--stderr-out", default=".agents/state/verification-before-completion/last-stderr.log", help="Path to write stderr log")
     parser.add_argument("--line-counts-file", default=".agents/state/verification-before-completion/line-counts.txt", help="Path to line counts file")
     parser.add_argument("--verify", action="store_true", help="Verify existing receipt integrity")
+    parser.add_argument(
+        "--profile",
+        choices=("skill-lint", "generic"),
+        default="skill-lint",
+        help="Verification profile for --verify (default: skill-lint)",
+    )
     parser.add_argument("--allow-noop", action="store_true", help="Allow no-op command")
 
     args = parser.parse_args()
@@ -431,19 +514,35 @@ def main() -> int:
     stderr_path = Path(args.stderr_out)
     lc_path = Path(args.line_counts_file)
 
+    cwd = Path.cwd().resolve()
     if args.verify:
-        return verify_receipt(receipt_path, hash_path, stdout_path, lc_path)
+        return verify_receipt(receipt_path, hash_path, stdout_path, lc_path, profile=args.profile)
+
+    allowed_state = (cwd / DEFAULT_STATE_DIR).resolve()
+    for out_p in (receipt_path, hash_path, stdout_path, stderr_path):
+        resolved_out = (out_p if out_p.is_absolute() else (cwd / out_p)).resolve()
+        if not resolved_out.is_relative_to(allowed_state):
+            print(f"Error: Output path escapes {allowed_state}: {out_p}", file=sys.stderr)
+            return 1
 
     if not args.command and not args.argv:
         print("Error: Either --command or --argv must be provided.", file=sys.stderr)
         return 1
 
-    if args.argv:
-        argv = json.loads(args.argv)
-        cmd_str = " ".join(shlex.quote(a) for a in argv)
-    else:
-        cmd_str = args.command.strip()
-        argv = shlex.split(cmd_str)
+    try:
+        if args.argv:
+            loaded_argv = json.loads(args.argv)
+            if not isinstance(loaded_argv, list) or not all(isinstance(x, str) and x for x in loaded_argv):
+                print("Error: --argv must be a JSON list of non-empty strings.", file=sys.stderr)
+                return 1
+            argv = loaded_argv
+            cmd_str = " ".join(shlex.quote(a) for a in argv)
+        else:
+            cmd_str = args.command.strip()
+            argv = shlex.split(cmd_str)
+    except (json.JSONDecodeError, ValueError) as exc:
+        print(f"Error: Invalid command syntax: {exc}", file=sys.stderr)
+        return 1
 
     if not argv:
         print("Error: Empty command cannot be executed.", file=sys.stderr)
@@ -458,17 +557,16 @@ def main() -> int:
     resolved_exe = shutil.which(argv[0]) or argv[0]
 
     # Subcommand allowlist & argument security
-    if base_exe in {"python3", "python"}:
+    if base_exe == "git":
+        if len(argv) < 2 or argv[1].startswith("-") or argv[1] not in ALLOWED_GIT_READONLY_SUBS:
+            print(f"Error: Forbidden git flag or non-readonly subcommand: {argv[1:]}", file=sys.stderr)
+            return 1
+    elif base_exe in {"python3", "python"}:
         if len(argv) < 2:
             print("Error: python invocation requires a script path.", file=sys.stderr)
             return 1
         is_unittest = len(argv) >= 3 and argv[1] == "-m" and argv[2] == "unittest"
-        for idx, a in enumerate(argv[1:], start=1):
-            if a in FORBIDDEN_PYTHON_INLINE_FLAGS and not (is_unittest and idx == 1 and a == "-m"):
-                print(f"Error: Inline execution flag '{a}' is forbidden. Only script paths under the workspace are permitted.", file=sys.stderr)
-                return 1
         if is_unittest:
-            repo_root = Path.cwd()
             i = 3
             while i < len(argv):
                 tok = argv[i]
@@ -482,7 +580,7 @@ def main() -> int:
                             print(f"Error: Flag '{tok}' requires an argument.", file=sys.stderr)
                             return 1
                         val = argv[i]
-                        if tok == "-s" and not _is_safe_repo_rel_path(val, repo_root):
+                        if tok == "-s" and not _is_safe_repo_rel_path(val, cwd):
                             print(f"Error: Unsafe unittest start directory '{val}'. Must stay inside repo root with no '..' or symlinks.", file=sys.stderr)
                             return 1
                         if tok == "-p" and ("/" in val or "\\" in val or ".." in val or not UNITTEST_PATTERN_RE.match(val)):
@@ -493,15 +591,20 @@ def main() -> int:
                             return 1
                 elif tok != "discover":
                     is_dotted = bool(UNITTEST_DOTTED_RE.match(tok))
-                    is_safe_py = tok.endswith(".py") and _is_safe_repo_rel_path(tok, repo_root)
+                    is_safe_py = tok.endswith(".py") and _is_safe_repo_rel_path(tok, cwd)
                     if not (is_dotted or is_safe_py):
                         print(f"Error: Invalid unittest target '{tok}'.", file=sys.stderr)
                         return 1
                 i += 1
         else:
-            script_file = Path(argv[1])
-            if not script_file.is_file() or not script_file.name.endswith(".py"):
-                print(f"Error: python script target '{argv[1]}' must be an existing .py file.", file=sys.stderr)
+            for a in argv[1:]:
+                if a in FORBIDDEN_PYTHON_FLAGS or (
+                    a.startswith("-") and a[:2] in {"-c", "-m", "-W", "-X", "-O", "-I", "-B", "-E", "-s", "-S", "-u"}
+                ):
+                    print(f"Error: Inline execution flag '{a}' is forbidden. Only script paths under the workspace are permitted.", file=sys.stderr)
+                    return 1
+            if not (argv[1].endswith(".py") and _is_safe_repo_rel_path(argv[1], cwd) and (cwd / argv[1]).is_file()):
+                print(f"Error: python script target '{argv[1]}' must be an existing repo-relative .py file with no symlinks.", file=sys.stderr)
                 return 1
             for a in argv[2:]:
                 if a.startswith("-") and a not in ALLOWED_PYTHON_FLAGS:
@@ -524,18 +627,17 @@ def main() -> int:
     stdout_path.parent.mkdir(parents=True, exist_ok=True)
     stderr_path.parent.mkdir(parents=True, exist_ok=True)
 
-    cwd = Path.cwd()
     commit, tree, status_sha, diff_sha, diff_exit, worktree_clean = get_git_info(cwd)
 
     linter_path = Path("skills/review-a-skill/scripts/lint_skill.py")
     linter_sha = compute_file_sha256(linter_path) if linter_path.is_file() else None
 
     start_iso = datetime.now(timezone.utc).isoformat()
-    proc = subprocess.run(argv, capture_output=True)
+    proc = subprocess.run(argv, capture_output=True, timeout=300)
     end_iso = datetime.now(timezone.utc).isoformat()
 
-    stdout_path.write_bytes(proc.stdout)
-    stderr_path.write_bytes(proc.stderr)
+    atomic_write_bytes(stdout_path, proc.stdout)
+    atomic_write_bytes(stderr_path, proc.stderr)
 
     stdout_hash = compute_sha256(proc.stdout)
     stderr_hash = compute_sha256(proc.stderr)
@@ -622,10 +724,10 @@ def main() -> int:
     }
 
     receipt_json_bytes = (json.dumps(receipt_payload, indent=2) + "\n").encode("utf-8")
-    receipt_path.write_bytes(receipt_json_bytes)
+    atomic_write_bytes(receipt_path, receipt_json_bytes)
 
     receipt_sha = compute_sha256(receipt_json_bytes)
-    hash_path.write_text(f"{receipt_sha}  {receipt_path.as_posix()}\n")
+    atomic_write_bytes(hash_path, f"{receipt_sha}  {receipt_path.as_posix()}\n".encode("utf-8"))
 
     print(f"EXECUTED: {cmd_str}")
     print(f"EXIT CODE: {effective_rc} (passed: {passed_count}, failed: {failed_count})")

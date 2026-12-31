@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,20 +69,55 @@ def main() -> int:
     else:
         print(f"[FAIL] Evasion 4: Dummy command was NOT rejected (exit {code})")
 
-    # 5. Untracked evil.txt created after receipt -> live worktree check in --verify
+    # 5. Untracked evil.txt created after receipt -> live worktree check in --verify (hermetic temp repo)
     tests_run += 1
-    evil_file = repo_root / "evil.txt"
-    try:
-        evil_file.write_text("untracked evil content\n")
-        code, out, err = run_cmd([sys.executable, str(run_receipt), "--verify"], repo_root)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_repo = Path(tmpdir) / "repo"
+        tmp_repo.mkdir()
+        git_env = {
+            "PATH": subprocess.os.environ["PATH"],
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+        }
+        subprocess.run(["git", "init"], cwd=tmp_repo, capture_output=True, check=True, env=git_env)
+        (tmp_repo / "a.txt").write_text("clean\n", encoding="utf-8")
+        subprocess.run(["git", "add", "a.txt"], cwd=tmp_repo, check=True, env=git_env)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_repo, capture_output=True, check=True, env=git_env)
+        t_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_repo, text=True).strip()
+        t_tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=tmp_repo, text=True).strip()
+        empty_sha = hashlib.sha256(b"").hexdigest()
+        t_state = tmp_repo / ".agents" / "state" / "verification-before-completion"
+        t_state.mkdir(parents=True)
+        (t_state / "last-stdout.log").write_bytes(b"")
+        (t_state / "line-counts.txt").write_bytes(b"")
+        t_receipt = {
+            "command": "git status",
+            "start_time_iso8601": "2026-12-31T00:00:00Z",
+            "end_time_iso8601": "2026-12-31T00:00:01Z",
+            "stdout_sha256": empty_sha,
+            "stderr_sha256": empty_sha,
+            "worktree_status_sha256": empty_sha,
+            "worktree_diff_sha256": empty_sha,
+            "worktree_diff_exit": 0,
+            "worktree_clean": True,
+            "git_commit": t_head,
+            "git_tree": t_tree,
+            "exit_code": 0,
+        }
+        t_bytes = (json.dumps(t_receipt, indent=2) + "\n").encode("utf-8")
+        t_rp = t_state / "verification-receipt.json"
+        t_hp = t_state / "receipt-hash.txt"
+        t_rp.write_bytes(t_bytes)
+        t_hp.write_text(f"{hashlib.sha256(t_bytes).hexdigest()}  {t_rp.as_posix()}\n", encoding="utf-8")
+        (tmp_repo / "evil.txt").write_text("untracked evil content\n", encoding="utf-8")
+        code, out, err = run_cmd([sys.executable, str(run_receipt), "--verify", "--profile", "generic"], tmp_repo)
         if code != 0 and "live worktree is dirty" in (out + err).lower():
             print("[PASS] Evasion 5: Untracked evil.txt detected by live worktree verify")
             tests_passed += 1
         else:
-            print(f"[FAIL] Evasion 5: Untracked evil.txt was NOT caught by --verify (exit {code})")
-    finally:
-        if evil_file.exists():
-            evil_file.unlink()
+            print(f"[FAIL] Evasion 5: Untracked evil.txt was NOT caught by --verify (exit {code}, err={err.strip()!r})")
 
     # 6. Tampered line_counts in temporary receipt
     tests_run += 1
@@ -219,27 +253,88 @@ def main() -> int:
         else:
             print(f"[FAIL] {label} (exit {code}, out={err.strip()!r})")
 
-    # 18. Unittest -s symlink escaping repo root rejected
+    # 18. Unittest -s symlink escaping repo root rejected (hermetic temp repo)
     tests_run += 1
-    with tempfile.TemporaryDirectory() as ext_dir:
-        sym_path = repo_root / ".agents" / "_tmp_evasion_sym"
+    with tempfile.TemporaryDirectory() as ext_dir, tempfile.TemporaryDirectory() as tmp_repo_dir:
+        tmp_repo = Path(tmp_repo_dir)
+        sym_path = tmp_repo / ".agents" / "_tmp_evasion_sym"
         sym_path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            if sym_path.exists() or sym_path.is_symlink():
-                sym_path.unlink()
-            sym_path.symlink_to(ext_dir)
-            code, out, err = run_cmd(
-                [sys.executable, str(run_receipt), "--command", "python3 -m unittest discover -s .agents/_tmp_evasion_sym"],
-                repo_root,
-            )
-            if code != 0 and "unsafe unittest start directory" in (out + err).lower():
-                print("[PASS] Evasion 18: unittest -s symlink escape rejected")
-                tests_passed += 1
-            else:
-                print(f"[FAIL] Evasion 18: unittest -s symlink escape NOT rejected (exit {code})")
-        finally:
-            if sym_path.is_symlink():
-                sym_path.unlink()
+        sym_path.symlink_to(ext_dir)
+        code, out, err = run_cmd(
+            [sys.executable, str(run_receipt), "--command", "python3 -m unittest discover -s .agents/_tmp_evasion_sym"],
+            tmp_repo,
+        )
+        if code != 0 and "unsafe unittest start directory" in (out + err).lower():
+            print("[PASS] Evasion 18: unittest -s symlink escape rejected")
+            tests_passed += 1
+        else:
+            print(f"[FAIL] Evasion 18: unittest -s symlink escape NOT rejected (exit {code}, err={err.strip()!r})")
+
+    # 19-22. Direct code execution, git RCE/mutation, and --out write-boundary escapes
+    exec_evasions = [
+        ("Evasion 19: python3 /tmp/evil.py rejected", [sys.executable, str(run_receipt), "--command", "python3 /tmp/evil.py"], "repo-relative .py"),
+        ("Evasion 20: git -c alias.x=!id x rejected", [sys.executable, str(run_receipt), "--command", "git -c alias.x=!id x"], "forbidden git flag"),
+        ("Evasion 21: git reset --hard rejected", [sys.executable, str(run_receipt), "--command", "git reset --hard"], "non-readonly subcommand"),
+        ("Evasion 22: --out /tmp/escape.json rejected", [sys.executable, str(run_receipt), "--out", "/tmp/escape.json", "--command", "git status"], "output path escapes"),
+    ]
+    for label, cmd, expected in exec_evasions:
+        tests_run += 1
+        code, out, err = run_cmd(cmd, repo_root)
+        if code != 0 and expected in (out + err).lower():
+            print(f"[PASS] {label}")
+            tests_passed += 1
+        else:
+            print(f"[FAIL] {label} (exit {code}, err={err.strip()!r})")
+
+    # 23. exit_code: false (bool == 0 in Python) rejected in --verify
+    tests_run += 1
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        receipt_path = tmp_path / "verification-receipt.json"
+        hash_path = tmp_path / "receipt-hash.txt"
+        src_receipt = json.loads((repo_root / ".agents" / "state" / "verification-before-completion" / "verification-receipt.json").read_text())
+        tampered = dict(src_receipt)
+        tampered["exit_code"] = False
+        tb = (json.dumps(tampered, indent=2) + "\n").encode("utf-8")
+        receipt_path.write_bytes(tb)
+        hash_path.write_text(f"{hashlib.sha256(tb).hexdigest()}  {receipt_path.as_posix()}\n")
+        code, out, err = run_cmd([
+            sys.executable, str(run_receipt), "--verify",
+            "--out", str(receipt_path),
+            "--hash-out", str(hash_path),
+            "--stdout-out", str(repo_root / ".agents" / "state" / "verification-before-completion" / "last-stdout.log"),
+            "--line-counts-file", str(repo_root / ".agents" / "state" / "verification-before-completion" / "line-counts.txt"),
+        ], repo_root)
+        if code != 0 and "non-zero or invalid" in (out + err).lower():
+            print("[PASS] Evasion 23: boolean exit_code False rejected")
+            tests_passed += 1
+        else:
+            print(f"[FAIL] Evasion 23: boolean exit_code False NOT rejected (exit {code}, err={err.strip()!r})")
+
+    # 24. Stale receipt commit (git_commit != live HEAD) rejected in --verify
+    tests_run += 1
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        receipt_path = tmp_path / "verification-receipt.json"
+        hash_path = tmp_path / "receipt-hash.txt"
+        src_receipt = json.loads((repo_root / ".agents" / "state" / "verification-before-completion" / "verification-receipt.json").read_text())
+        tampered = dict(src_receipt)
+        tampered["git_commit"] = "0" * 40
+        tb = (json.dumps(tampered, indent=2) + "\n").encode("utf-8")
+        receipt_path.write_bytes(tb)
+        hash_path.write_text(f"{hashlib.sha256(tb).hexdigest()}  {receipt_path.as_posix()}\n")
+        code, out, err = run_cmd([
+            sys.executable, str(run_receipt), "--verify",
+            "--out", str(receipt_path),
+            "--hash-out", str(hash_path),
+            "--stdout-out", str(repo_root / ".agents" / "state" / "verification-before-completion" / "last-stdout.log"),
+            "--line-counts-file", str(repo_root / ".agents" / "state" / "verification-before-completion" / "line-counts.txt"),
+        ], repo_root)
+        if code != 0 and "stale receipt commit" in (out + err).lower():
+            print("[PASS] Evasion 24: stale receipt commit != HEAD rejected")
+            tests_passed += 1
+        else:
+            print(f"[FAIL] Evasion 24: stale receipt commit NOT rejected (exit {code}, err={err.strip()!r})")
 
     print("=" * 70)
     print(f"ADVERSARIAL EVASION TEST RESULTS: {tests_passed}/{tests_run} passed")

@@ -1173,7 +1173,7 @@ def main() -> int:
                 except Exception:
                     line_counts[item.name] = 0
             for f in item_findings:
-                if f.level == "ERROR":
+                if f.level == "ERROR" or (args.strict and f.level == "WARNING"):
                     cat_errors[f.category] = cat_errors.get(f.category, 0) + 1
 
         rule_keys = [
@@ -1189,6 +1189,7 @@ def main() -> int:
             ("references", "reference"),
             ("r13_anti_patterns", "r13"),
             ("r9_fuzzy_criteria", "r9"),
+            ("graft_leak", "graft_leak"),
         ]
         mapped_cats = {cat for _, cat in rule_keys}
         unmapped_error_categories = {
