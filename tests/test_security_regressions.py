@@ -811,6 +811,120 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             big_d = json.loads(subprocess.check_output(["/bin/bash", str(shim), str(big_proj)], text=True))
             self.assertEqual(big_d["env_drivers"], {})
 
+    def test_batch5_pr_helper_and_f0093_sync(self) -> None:
+        pr = _load_module("reg_pr_b5", "skills/pull-request/scripts/pr_helper.py")
+        rr = _load_module("reg_rr_b5", "skills/verification-before-completion/scripts/run_receipt.py")
+
+        self.assertTrue(pr.SECRET_FILE_RE.search("gcp_credentials.json"))
+        self.assertTrue(pr.SECRET_FILE_RE.search(".npmrc"))
+        self.assertIsNone(pr.SECRET_LINE_RE.search("Use Bearer authentication in headers."))
+        self.assertTrue(pr.SECRET_LINE_RE.search("DB_PASSWORD=supersecretvalue99"))
+        self.assertTrue(pr.SECRET_LINE_RE.search("-----BEGIN PGP PRIVATE KEY BLOCK-----"))
+
+        self.assertIn("graft_leak", rr.EXPECTED_RULE_IDS)
+        self.assertEqual(len(rr.EXPECTED_RULE_IDS), 13)
+        out = subprocess.check_output(
+            [sys.executable, str(REPO_ROOT / "skills/review-a-skill/scripts/lint_skill.py"), "--all", "--strict", "--json"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        rep = json.loads(out)
+        self.assertEqual(set(rep["rules_executed"]), rr.EXPECTED_RULE_IDS)
+        self.assertEqual(rep["unmapped_error_categories"], {})
+
+        # python3 -m unittest discover -s skills/unslop/tests must not be blocked by python -s flag check
+        with tempfile.TemporaryDirectory() as td:
+            res = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/verification-before-completion/scripts/run_receipt.py"), "--command", "python3 -m unittest discover -s skills/unslop/tests -p test_*.py", "--out", str(Path(td) / "r.json")],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("output path escapes", res.stderr.lower())
+
+        # pr_helper catches secret deleted in a later commit, rejects PR_RUN_DIR escape, and quotes finalize command
+        with tempfile.TemporaryDirectory() as td:
+            env = {
+                "PATH": subprocess.os.environ["PATH"],
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "t@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "t@example.com",
+            }
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, capture_output=True, check=True, env=env)
+            (repo / "app.txt").write_text("base\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.txt"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, capture_output=True, check=True, env=env)
+            subprocess.run(["git", "checkout", "-b", "feat/sec"], cwd=repo, capture_output=True, check=True, env=env)
+            (repo / "app.txt").write_text("DB_PASSWORD=supersecretvalue99\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.txt"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-m", "add secret"], cwd=repo, capture_output=True, check=True, env=env)
+            (repo / "app.txt").write_text("clean\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.txt"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "commit", "-m", "remove secret"], cwd=repo, capture_output=True, check=True, env=env)
+
+            pf = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/pull-request/scripts/pr_helper.py"), "preflight"],
+                cwd=repo,
+                env=dict(env, STACK_BASE="main"),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(pf.returncode, 1)
+            self.assertIn("Credential pattern matched", pf.stderr)
+            self.assertTrue((repo / ".agents/state/pull-request/HALT_SECRET").exists())
+
+            esc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/pull-request/scripts/pr_helper.py"), "preflight"],
+                cwd=repo,
+                env=dict(env, PR_RUN_DIR=str(Path(td) / "outside")),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(esc.returncode, 1)
+            self.assertIn("escapes", esc.stderr)
+
+            # shlex.quote protects branch name containing $(id) in finalize output
+            (repo / ".agents/state/pull-request/HALT_SECRET").unlink()
+            run_dir = repo / ".agents/state/pull-request/default"
+            run_dir.mkdir(parents=True, exist_ok=True)
+            head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            (run_dir / "base-ref.txt").write_text("feat/$(id)\n", encoding="utf-8")
+            (run_dir / "candidate-base.txt").write_text("main\n", encoding="utf-8")
+            (run_dir / "head-sha.txt").write_text(head_sha + "\n", encoding="utf-8")
+            (run_dir / "pr-body.md.tmp").write_text("x" * 240 + "\n", encoding="utf-8")
+            fin = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/pull-request/scripts/pr_helper.py"), "finalize"],
+                cwd=repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(fin.returncode, 0, fin.stderr)
+            self.assertIn("'feat/$(id)'", fin.stdout)
+
+            # stack.json non-dict fails cleanly without AttributeError
+            (run_dir / "pr-body.md.tmp").write_text("x" * 240 + "\n", encoding="utf-8")
+            (run_dir / "stack.json").write_text("[]", encoding="utf-8")
+            fin_bad = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/pull-request/scripts/pr_helper.py"), "finalize"],
+                cwd=repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(fin_bad.returncode, 1)
+            self.assertIn("must be a JSON object", fin_bad.stderr)
+            self.assertNotIn("AttributeError", fin_bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
