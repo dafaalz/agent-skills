@@ -878,6 +878,7 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertEqual(pf.returncode, 1)
             self.assertIn("Credential pattern matched", pf.stderr)
             self.assertTrue((repo / ".agents/state/pull-request/HALT_SECRET").exists())
+            (repo / ".agents/state/pull-request/HALT_SECRET").unlink()
 
             esc = subprocess.run(
                 [sys.executable, str(REPO_ROOT / "skills/pull-request/scripts/pr_helper.py"), "preflight"],
@@ -891,7 +892,6 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertIn("escapes", esc.stderr)
 
             # shlex.quote protects branch name containing $(id) in finalize output
-            (repo / ".agents/state/pull-request/HALT_SECRET").unlink()
             run_dir = repo / ".agents/state/pull-request/default"
             run_dir.mkdir(parents=True, exist_ok=True)
             head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
