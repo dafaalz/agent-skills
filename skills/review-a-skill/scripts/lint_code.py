@@ -136,7 +136,7 @@ def run_self_test() -> bool:
     good_html = "<style>:root { --agentfx-line-height: 1.5rem; --line-height-body: 1.55; } body { line-height: 1.55; }</style>"
     bad_backdrop = '<div className="backdrop-blur-md"><motion.div /></div>'
     good_backdrop = '<div className="backdrop-blur-md">static</div><motion.div />'
-    bad_backdrop_spring = '<motion.div className="backdrop-blur-md" transition={{ type: "spring" }} />'
+    bad_backdrop_spring = '.card { backdrop-filter: blur(8px); type: "spring"; }'
     bad_findings = scan_text(bad_code, "fixture_bad.tsx")
     good_findings = scan_text(good_code, "fixture_good.tsx")
     bad_html_findings = scan_text(bad_html, "fixture_bad.html")
