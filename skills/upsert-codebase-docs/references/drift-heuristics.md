@@ -30,7 +30,7 @@ Last verified on YYYY-MM-DD
 If the elapsed time between the verified date and the current system date exceeds 28 days (4 weeks), trigger an automatic verification pass across database migrations, routes, and operational commands.
 
 ### 6. Environment and database configuration drift
-Compare non-secret driver keys in `.env` (`DB_CONNECTION` only, never reading or copying passwords, tokens, or credentials) and live runtime database status (`php artisan db:show` or equivalent) against the Technology Stack table in `CODEBASE.md`. Never assume `.env.example` or existing documentation reflects the active driver when `.env` exists on disk, and never write raw `.env` values into docs or `$UCD_RUN_DIR/`.
+Compare `env_drivers` (`env_source`) and `runtime_dotfiles` emitted into `$UCD_RUN_DIR/topology.json` by `scripts/scan_topology.py` (never opening `.env` or `.npmrc` directly in LLM context) plus live runtime database status (`php artisan db:show` or equivalent) against the Technology Stack table in `CODEBASE.md`. Never copy passwords, tokens, credentials, or raw `.env`/`.npmrc` lines into docs or `$UCD_RUN_DIR/`.
 
 ### 7. Behavioral claim contradiction
 Audit inherited behavioral claims in `AGENTS.md` and `CODEBASE.md` against actual code symbols before keeping or paraphrasing them:

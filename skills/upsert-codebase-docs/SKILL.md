@@ -9,7 +9,8 @@ Create and maintain concise operational documentation files (`AGENTS.md`, `CODEB
 
 <HARD-GATE>
 Write-Target Boundary. Declare `UCD_RUN_ID` before Step 1 and store run artifacts and backups under `$UCD_RUN_DIR` (defaulting to `.agents/state/upsert-codebase-docs/$UCD_RUN_ID`). Modify only topology-approved documentation files (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, and scoped subdirectory `AGENTS.md`/`CODEBASE.md` listed in `$UCD_RUN_DIR/topology.json` under `backend/`, `frontend/`, `client/`, or `packages/*/`). Never edit application source code, configuration files, test suites, or database migrations. Before overwriting any existing documentation file, back it up under `$UCD_RUN_DIR/backups/<rel_flat>.<timestamp>.bak` and obtain user confirmation.
-Secret-Exposure Boundary. When inspecting `.env` to verify `DB_CONNECTION` or active drivers, read only non-secret driver/engine keys (`DB_CONNECTION`, `CACHE_DRIVER`, `QUEUE_CONNECTION`). Never copy passwords, tokens, API keys, private hostnames, or raw `.env` lines into `AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`, or `$UCD_RUN_DIR/`.
+Secret-Exposure Boundary. Never read `.env` directly inside LLM context. Consume only allowlisted enum values from `env_drivers` (and `env_source`) emitted into `$UCD_RUN_DIR/topology.json` by `scripts/scan-topology.sh` (`scripts/scan_topology.py`). Never copy passwords, tokens, API keys, private hostnames, or raw `.env`/`.npmrc` lines into `AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`, or `$UCD_RUN_DIR/`.
+CLAUDE.md Single-Source Contract. Keep `AGENTS.md` as the single source of truth; when `CLAUDE.md` is needed, maintain it strictly as a symlink or minimal pointer referencing `AGENTS.md` instead of duplicating rules.
 </HARD-GATE>
 
 ## Modes
@@ -50,9 +51,9 @@ mkdir -p "$UCD_RUN_DIR/backups"
 
 ### Step 1. Workspace topology and stack profiling
 
-Run `bash "$UCD_SCAN_SCRIPT" . > "$UCD_RUN_DIR/topology.json"`, classify the project (`single-root`, `multi-tier-decoupled`, `desktop-hybrid`, or `monorepo-workspace`) via `references/topology-detection.md`, and inspect manifests plus non-secret driver keys via `references/stack-profilers.md`.
+Run `bash "$UCD_SCAN_SCRIPT" . > "$UCD_RUN_DIR/topology.json"`, classify the project (`single-root`, `multi-tier-decoupled`, `desktop-hybrid`, or `monorepo-workspace`) via `references/topology-detection.md`, and inspect manifests, `runtime_dotfiles` (`.tool-versions`, `.nvmrc`, `.node-version`, `.python-version`, `mise.toml`, sanitized `.npmrc` registries), and `env_drivers` via `references/stack-profilers.md` without opening `.env` directly.
 
-Completion criterion. `python3 -m json.tool "$UCD_RUN_DIR/topology.json" >/dev/null` exits with status `0` and records `topology`, `manifests`, `runtime_versions`, and clean relative paths in `recommended_targets`.
+Completion criterion. `python3 -m json.tool "$UCD_RUN_DIR/topology.json" >/dev/null` exits with status `0` and records `topology`, `manifests`, `runtime_versions`, `runtime_dotfiles`, `env_source`, `env_drivers`, and clean relative paths in `recommended_targets`.
 
 ### Step 2. Mode selection and contradiction audit
 
@@ -70,7 +71,7 @@ Completion criterion. User approves the discovery brief and `$UCD_RUN_DIR/backup
 
 ### Step 4. Drafting `AGENTS.md` (`Mode 1` and `Mode 2` only)
 
-Author or update each target `AGENTS.md` strictly within 150 lines per `references/agents-standard.md`, preserving custom developer rules in Mode 2 and extracting overflow sections (> 150 lines) into `.agents/references/`.
+Author or update each target `AGENTS.md` strictly within 150 lines per `references/agents-standard.md`, preserving custom developer rules in Mode 2, keeping `CLAUDE.md` as a symlink or minimal pointer to `AGENTS.md`, and extracting overflow sections (> 150 lines) into `.agents/references/`.
 
 Completion criterion. Every target `AGENTS.md` exists on disk with verified commands, positive rule framing, and `awk 'END{exit (NR>150)}' "$target_agents"` exits with status `0`.
 
@@ -104,7 +105,7 @@ Completion criterion. Line-budget `awk` checks exit `0`, `$UCD_RUN_DIR/verificat
 
 ## Boundary isolation
 
-Confine writes strictly to topology-approved documentation targets (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, scoped subdirectory `AGENTS.md`/`CODEBASE.md` from `topology.json`) and `$UCD_RUN_DIR/`. Leave application source code, configs, tests, and database migrations untouched, and never copy secret values from `.env`.
+Confine writes strictly to topology-approved documentation targets (`AGENTS.md`, `CLAUDE.md` symlink or pointer to `AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, scoped subdirectory `AGENTS.md`/`CODEBASE.md` from `topology.json`) and `$UCD_RUN_DIR/`. Leave application source code, configs, tests, and database migrations untouched, and never read `.env` directly in LLM context.
 
 ## Quick audit checklist
 
