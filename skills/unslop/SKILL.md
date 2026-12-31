@@ -26,7 +26,7 @@ Metric and Mechanism Integrity. State only metrics, latencies, counts, protocols
 Declare the operating mode before Step 1:
 - **`respond` (default for chat, reviews, and net-new replies without a file target).** Run Step 1 and Step 4 (`respond` path). Apply the inline kernel below with zero reference reads and zero writes to `$UNSLOP_RUN_DIR`.
 - **`detect` (default when a repo file path is supplied without a rewrite command).** Run Step 1 and Step 4 (`detect` path). Write `$UNSLOP_RUN_DIR/findings.md` and `$UNSLOP_RUN_DIR/audit-meta.json`, leaving `$UNSLOP_TARGET` untouched.
-- **`edit` (when the user commands rewriting a target file).** Run Steps 1 through 4. Modify only `$UNSLOP_TARGET` and write `$UNSLOP_RUN_DIR/audit-meta.json`.
+- **`edit` (when the user commands rewriting a target file).** Run Steps 1 through 4. Modify only `$UNSLOP_TARGET` and write run artifacts (`audit-meta.json`, `before.bak`, and optional `extracted.txt`) inside `$UNSLOP_RUN_DIR`.
 
 ## Reference quick routing
 
@@ -81,7 +81,7 @@ UNSLOP_REGISTER="${UNSLOP_REGISTER:-technical-prose}"
 
 1. Lock mode, register (`REG-1` to `REG-5`), and pronoun policy (`UNS-11`) from sanitized input.
 2. In `respond` mode, skip disk writes and reference reads and proceed directly to Step 4.
-3. In `detect` and `edit` modes, run `mkdir -p "$UNSLOP_RUN_DIR"`, load matching language references, and scan unquoted prose, headings, and prose-only table cells. Flag primary tells on first sighting and secondary tells when corroborated in the same paragraph.
+3. In `detect` and `edit` modes, run `mkdir -p "$UNSLOP_RUN_DIR"`, load matching language references, and scan unquoted prose, headings, and prose-only table cells. Flag primary tells (formulaic contrasts, staged run-ups, forced triads, decorative dashes, mid-sentence colons, repetitive closers) on first sighting and secondary tells (stacked qualifiers, hyphenated pairs) when corroborated in the same paragraph.
 4. In `edit` mode, create the rollback snapshot via `cp "$UNSLOP_TARGET" "$UNSLOP_RUN_DIR/before.bak"`.
 5. In `detect` mode, write `$UNSLOP_RUN_DIR/findings.md` (`| Line | Rule | Span | Action |`). Write `$UNSLOP_RUN_DIR/audit-meta.json` (`run_id`, `mode`, `register`, `target_scope`, `target_path`, `match_count`) in both file modes.
 
@@ -95,7 +95,7 @@ Rewrite flagged spans in `$UNSLOP_TARGET` using plain words, active root verbs, 
 * Delete generic marketing claims without inventing replacement metrics or components (`UNS-6`).
 * Preserve external human author voice and explicit user lexical overrides (such as keeping `menganalisa` or `antrian` over prescriptive dictionary swaps across follow-up `edit` passes) only inside `<HARD-GATE>`, `UNS-1`, `UNS-2`, and `UNS-13` boundaries.
 
-Completion criterion. `bash "$UNSLOP_SCRIPT" --check-boundaries "$UNSLOP_TARGET" --before "$UNSLOP_RUN_DIR/before.bak" --register "$UNSLOP_REGISTER"` exits with status `0`.
+Completion criterion. For plain-text targets, `bash "$UNSLOP_SCRIPT" --check-boundaries "$UNSLOP_TARGET" --before "$UNSLOP_RUN_DIR/before.bak" --register "$UNSLOP_REGISTER"` exits with status `0`. For binary containers (`.pptx`, `.docx`), run `--check-boundaries` against `$UNSLOP_RUN_DIR/extracted.txt` with `$UNSLOP_RUN_DIR/before-extracted.txt`.
 
 ### Step 3. Calibrate syntax and rhythm (`edit` mode only)
 
@@ -105,14 +105,14 @@ Verify local sentence clarity across edited passages:
 * Match clause length to technical density and split comma splices or nested conjunction chains with periods.
 * When editing structured containers (`.pptx`, `.docx`, `.html`), extract visible prose to `$UNSLOP_RUN_DIR/extracted.txt` and run `verify_unslop.sh --check-hygiene` against it instead of skipping hygiene checks.
 
-Completion criterion. `bash "$UNSLOP_SCRIPT" --check-hygiene "$UNSLOP_TARGET" --register "$UNSLOP_REGISTER"` exits with status `0`.
+Completion criterion. `bash "$UNSLOP_SCRIPT" --check-hygiene "$UNSLOP_TARGET" --register "$UNSLOP_REGISTER"` exits with status `0` for plain-text targets, or exits with status `0` against `$UNSLOP_RUN_DIR/extracted.txt` for structured containers (`.pptx`, `.docx`, `.html`).
 
 ### Step 4. Verify artifacts and emit output
 
 Enforce strict mode isolation before completing the turn:
 
 * In `detect` mode, leave `$UNSLOP_TARGET` unmodified and keep outputs confined to `$UNSLOP_RUN_DIR`.
-* In `edit` mode, confine file mutations strictly to `$UNSLOP_TARGET` and `$UNSLOP_RUN_DIR/audit-meta.json`.
+* In `edit` mode, confine file mutations strictly to `$UNSLOP_TARGET` and run artifacts (`audit-meta.json`, `before.bak`, and optional `extracted.txt`) inside `$UNSLOP_RUN_DIR`.
 * In `respond` mode, emit audited prose directly to chat with zero repository file writes.
 
 Completion criterion. In `detect` and `edit` modes, `bash "$UNSLOP_SCRIPT" --verify-run "$UNSLOP_RUN_DIR/audit-meta.json"` exits with status `0`. In `respond` mode, the emitted reply passes every row in `## Quick audit checklist` and adds zero untracked files.
