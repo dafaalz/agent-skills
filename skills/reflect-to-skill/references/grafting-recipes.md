@@ -62,12 +62,38 @@ Use this structure when updating audit playbooks or inspection tables.
 
 ---
 
-## Template 4. Incident postmortem and triage table
+## Template 4. Five-column anti-pattern row
 
-Use this table during Step 1 of the reflection workflow to map session events to skills:
+Use this schema when appending a recurring failure class to `## Anti-patterns` in `SKILL.md` (zero pipe characters inside cells):
 
-| Incident ID | User symptom or failure trigger | Root cause mechanism | Governing skill | Target file | Action taken |
-|---|---|---|---|---|---|
-| INC-01 | Distorted bubble width and height | Newline in template literal with `whitespace-pre-wrap` | `frontend-design` | `references/anti-patterns.md` | Grafted named anti-pattern |
-| INC-02 | Chat history deleted on submit | Presentation class queried as placeholder guard | `frontend-design` | `references/anti-patterns.md` | Grafted named anti-pattern |
-| INC-03 | Screen flash on conversation switch | Static animation class executed on initial 30 items | `ui-motion` | `SKILL.md` | Added invariant #5 |
+```markdown
+| <PREFIX>-<N> | <Short defect title> | <Observable trigger or bad action> | <Concrete runtime or audit failure> | <Required positive action or command> |
+```
+
+---
+
+## Template 5. `<HARD-GATE>` boundary clause
+
+Use this structure when adding a non-negotiable write, execution, or secret-handling boundary inside `<HARD-GATE>`:
+
+```markdown
+<Boundary Name>. <Explicit allowed targets or preconditions>. Never <prohibited mutation or secret leak>; <required safe alternative or rollback step>.
+```
+
+---
+
+## Template 6. Step 1 `incident-log.json` entry
+
+Use this JSON schema in Step 1 (`$RTS_RUN_DIR/incident-log.json`) before mapping target skills in Step 2 (`target-resolution.json`):
+
+```json
+[
+  {
+    "incident_id": "INC-01",
+    "category": "verification-gap",
+    "trigger": "Concrete failing command or user correction snippet",
+    "root_cause": "Missing invariant or script drift mechanism",
+    "evidence_ref": "file.ext:line or turn index"
+  }
+]
+```
