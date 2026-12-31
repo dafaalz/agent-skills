@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,6 +55,45 @@ SECRET_ASSIGN_RE = re.compile(
 )
 
 SAFE_VALUE_PREFIXES = ("[REDACTED",)
+
+DENY_EXACT_NAMES = frozenset({
+    ".env",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".pgpass",
+    ".htpasswd",
+})
+ENV_SAFE_SUFFIXES = (".example", ".sample", ".template")
+DENY_EXTS = frozenset({
+    ".pem",
+    ".key",
+    ".p12",
+    ".pfx",
+    ".jks",
+    ".keystore",
+    ".kdbx",
+    ".ppk",
+})
+SSH_KEY_RE = re.compile(r"^id_(?:rsa|dsa|ecdsa|ed25519|[a-z0-9_]+_sk)$", re.IGNORECASE)
+DATA_EXTS = frozenset({
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".conf",
+    ".cfg",
+    ".xml",
+    ".txt",
+    ".csv",
+    ".properties",
+})
+SENSITIVE_NAME_RE = re.compile(r"(?:^|[^a-z0-9])(secrets?|credentials?|service_account)(?:[^a-z0-9]|$)", re.IGNORECASE)
+JSON_SECRET_RE = re.compile(
+    r'(?i)("(?:token|secret|key|password|passwd|api_key|apikey|client_secret|access_token|refresh_token|auth_token|private_key|bearer_token|signing_key|encryption_key|session_secret)"\s*:\s*)"([^"\n]{6,})"'
+)
+HEX_ONLY_RE = re.compile(r"^[0-9a-fA-F]+$")
 
 EM_DASH = "\u2014"
 EN_DASH = "\u2013"
@@ -174,6 +215,111 @@ def is_safe_placeholder(value: str) -> bool:
     return any(pattern.fullmatch(stripped) for pattern in SAFE_PLACEHOLDER_RES)
 
 
+def _shannon_entropy(value: str) -> float:
+    if not value:
+        return 0.0
+    counts: dict[str, int] = {}
+    for ch in value:
+        counts[ch] = counts.get(ch, 0) + 1
+    length = len(value)
+    return -sum((c / length) * math.log2(c / length) for c in counts.values())
+
+
+def is_high_entropy_secret(value: str) -> bool:
+    stripped = value.strip()
+    if len(stripped) < 20 or is_safe_placeholder(stripped):
+        return False
+    if HEX_ONLY_RE.fullmatch(stripped):
+        return False
+    classes = sum((
+        bool(re.search(r"[a-z]", stripped)),
+        bool(re.search(r"[A-Z]", stripped)),
+        bool(re.search(r"[0-9]", stripped)),
+        bool(re.search(r"[^A-Za-z0-9]", stripped)),
+    ))
+    if classes < 3:
+        return False
+    return _shannon_entropy(stripped) >= 4.3
+
+
+def is_denied_sensitive_path(rel_norm: str) -> str | None:
+    name = Path(rel_norm).name
+    lower = name.lower()
+    if lower in DENY_EXACT_NAMES:
+        return f"sensitive filename ({name})"
+    if lower.startswith(".env."):
+        if not lower.endswith(ENV_SAFE_SUFFIXES):
+            return f"non-template env file ({name})"
+        return None
+    suffix = Path(lower).suffix
+    if suffix in DENY_EXTS:
+        return f"sensitive key/certificate extension ({suffix})"
+    if SSH_KEY_RE.fullmatch(name):
+        return f"SSH private key filename ({name})"
+    if suffix in DATA_EXTS and SENSITIVE_NAME_RE.search(Path(lower).stem):
+        return f"sensitive data file ({name})"
+    return None
+
+
+def check_git_file_policy(rel_norm: str, repo_root: Path, allow_untracked: bool) -> None:
+    """Enforce fail-closed gitignored and untracked policy; allow_untracked never overrides ignore."""
+    inside = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        if not allow_untracked:
+            raise ValueError(f"Non-git repository blocks context file ({rel_norm}); pass --allow-untracked to override")
+        return
+
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "--", rel_norm],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ignored.returncode == 0:
+        raise ValueError(f"Gitignored context file blocked ({rel_norm})")
+    if ignored.returncode not in (0, 1):
+        raise ValueError(f"git check-ignore failed for {rel_norm} (rc={ignored.returncode})")
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", rel_norm],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if tracked.returncode != 0 and not allow_untracked:
+        raise ValueError(f"Untracked context file blocked ({rel_norm}); pass --allow-untracked to override")
+
+
+def run_optional_gitleaks(payload: str) -> list[str]:
+    gitleaks_bin = shutil.which("gitleaks")
+    if not gitleaks_bin:
+        return []
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".xml", delete=False) as tf:
+        tf.write(payload)
+        tmp_path = Path(tf.name)
+    try:
+        res = subprocess.run(
+            [gitleaks_bin, "detect", "--no-git", "--source", str(tmp_path), "--no-banner", "--redact"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if res.returncode != 0:
+            return [f"gitleaks detected potential secret (rc={res.returncode})"]
+        return []
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 def sanitize_xml_control_chars(text: str) -> str:
     return ILLEGAL_XML_CTRL_RE.sub(lambda m: f"[CTRL-0x{ord(m.group(0)):02X}]", text)
 
@@ -247,6 +393,16 @@ def redact_lines(lines: list[str], initial_in_pem: bool = False) -> tuple[list[s
             return f"{prefix}[REDACTED]"
 
         line = SECRET_ASSIGN_RE.sub(replace_assign, line)
+
+        def replace_json_secret(match: re.Match[str]) -> str:
+            nonlocal redaction_count
+            val = match.group(2)
+            if not is_high_entropy_secret(val):
+                return match.group(0)
+            redaction_count += 1
+            return f'{match.group(1)}[REDACTED]"'
+
+        line = JSON_SECRET_RE.sub(replace_json_secret, line)
         redacted.append(line)
 
     return redacted, redaction_count
@@ -271,6 +427,9 @@ def scan_residual_secrets(text: str) -> list[str]:
             val = match.group(2) or match.group(3) or match.group(4) or ""
             if val and not is_safe_placeholder(val):
                 hits.append(f"line {lineno}: unredacted secret assignment")
+        for match in JSON_SECRET_RE.finditer(line):
+            if is_high_entropy_secret(match.group(2)):
+                hits.append(f"line {lineno}: unredacted high-entropy JSON secret")
     return hits
 
 
@@ -293,13 +452,22 @@ def parse_slice_spec(spec: str, repo_root: Path) -> tuple[str, Path, int | None,
     return rel_norm, target, start, end
 
 
-def build_context_blocks(context_specs: list[str], repo_root: Path) -> tuple[str, int]:
+def build_context_blocks(
+    context_specs: list[str],
+    repo_root: Path,
+    *,
+    allow_untracked: bool = False,
+) -> tuple[str, int]:
     """Slice, redact, and number files preserving exact original 1-indexed line numbers."""
     blocks: list[str] = []
     total_redactions = 0
 
     for spec in context_specs:
         rel_norm, target, start, end = parse_slice_spec(spec, repo_root)
+        deny_reason = is_denied_sensitive_path(rel_norm)
+        if deny_reason:
+            raise ValueError(f"Denied context file ({rel_norm}): {deny_reason}")
+        check_git_file_policy(rel_norm, repo_root, allow_untracked=allow_untracked)
         raw_text = target.read_text(encoding="utf-8", errors="replace")
         all_lines = raw_text.splitlines()
         total_lines = len(all_lines)
@@ -423,6 +591,9 @@ def assemble_payload(
     max_lines: int,
     no_clipboard: bool,
     enforce_write_boundary: bool = True,
+    allow_untracked: bool = False,
+    max_tokens: int = 0,
+    write_latest: bool = False,
 ) -> dict[str, int | str]:
     if not SLUG_RE.match(slug):
         raise ValueError(f"Invalid target_slug ({slug}); require lowercase alphanumeric and underscores")
@@ -463,7 +634,9 @@ def assemble_payload(
     proposal_lines, prop_redactions = redact_lines(proposal_clean.splitlines())
     proposal_redacted = "\n".join(proposal_lines)
 
-    context_xml, ctx_redactions = build_context_blocks(context_specs, root_resolved)
+    context_xml, ctx_redactions = build_context_blocks(
+        context_specs, root_resolved, allow_untracked=allow_untracked
+    )
     total_redactions = ctx_redactions + prop_redactions
 
     hygiene_errors = lint_prose_hygiene(
@@ -488,6 +661,7 @@ def assemble_payload(
     )
 
     residual_hits = scan_residual_secrets(payload)
+    residual_hits.extend(run_optional_gitleaks(payload))
     redaction_audit_lines = [
         f"SLUG={slug}",
         f"REDACTIONS={total_redactions}",
@@ -496,14 +670,16 @@ def assemble_payload(
     redaction_audit_lines.extend(f"HIT={hit}" for hit in residual_hits)
     audit_bytes = ("\n".join(redaction_audit_lines) + "\n").encode("utf-8")
     atomic_write_bytes(state_resolved / f"{slug}.redaction-audit.txt", audit_bytes)
-    atomic_write_bytes(state_resolved / "redaction-audit.txt", audit_bytes)
+    if write_latest:
+        atomic_write_bytes(state_resolved / "redaction-audit.txt", audit_bytes)
 
     if residual_hits:
         raise RuntimeError(f"Residual unredacted secrets detected ({len(residual_hits)} matches)")
 
     redacted_context_bytes = f"<codebase_context>\n{context_xml}\n</codebase_context>\n".encode("utf-8")
-    atomic_write_bytes(state_resolved / "redacted_context.xml", redacted_context_bytes)
     atomic_write_bytes(state_resolved / f"{slug}.redacted_context.xml", redacted_context_bytes)
+    if write_latest:
+        atomic_write_bytes(state_resolved / "redacted_context.xml", redacted_context_bytes)
 
     ET.fromstring(payload)
     xml_valid = 1
@@ -514,11 +690,12 @@ def assemble_payload(
     within_budget = 1 if line_count <= max_lines else 0
     hygiene_exit = 0 if not hygiene_errors else 1
     estimated_tokens = max(1, len(payload) // 4)
+    within_token_budget = 1 if (max_tokens <= 0 or estimated_tokens <= max_tokens) else 0
 
     clipboard_bytes = 0
     clipboard_match = 0
     clipboard_skipped = 1 if no_clipboard else 0
-    if not hygiene_errors and within_budget:
+    if not hygiene_errors and within_budget and within_token_budget:
         atomic_write_bytes(xml_path, payload_bytes)
         if not no_clipboard:
             clipboard_bytes, matched = sync_clipboard_macos(payload_bytes)
@@ -535,6 +712,8 @@ def assemble_payload(
         f"MAX_LINES={max_lines}",
         f"LINE_COUNT_LE_1500={within_budget}",
         f"ESTIMATED_TOKENS={estimated_tokens}",
+        f"MAX_TOKENS={max_tokens}",
+        f"TOKENS_WITHIN_BUDGET={within_token_budget}",
         f"FILE_BYTES={len(payload_bytes)}",
         f"CLIPBOARD_BYTES={clipboard_bytes}",
         f"CLIPBOARD_MATCH={clipboard_match}",
@@ -543,12 +722,15 @@ def assemble_payload(
     emission_lines.extend(f"HYGIENE_ERROR={err}" for err in hygiene_errors)
     emission_bytes = ("\n".join(emission_lines) + "\n").encode("utf-8")
     atomic_write_bytes(state_resolved / f"{slug}.emission.txt", emission_bytes)
-    atomic_write_bytes(state_resolved / "emission.txt", emission_bytes)
+    if write_latest:
+        atomic_write_bytes(state_resolved / "emission.txt", emission_bytes)
 
     if hygiene_errors:
         raise RuntimeError("Hygiene lint failed (" + "; ".join(hygiene_errors) + ")")
     if not within_budget:
         raise RuntimeError(f"Payload line count {line_count} exceeds budget {max_lines}")
+    if not within_token_budget:
+        raise RuntimeError(f"Payload estimated tokens {estimated_tokens} exceeds --max-tokens {max_tokens}")
     if not no_clipboard and not clipboard_match:
         raise RuntimeError(f"Clipboard byte mismatch ({clipboard_bytes} != {len(payload_bytes)})")
 
@@ -589,6 +771,8 @@ def run_self_test() -> int:
 
         out_dir = root / "scratch" / "advisor_prompts"
         state_dir = root / ".agents" / "state" / "web-advisor-prompt"
+        subprocess.run(["git", "init"], cwd=root, capture_output=True, check=True)
+        subprocess.run(["git", "add", "src/sample.py"], cwd=root, capture_output=True, check=True)
 
         for profile in ("adversarial", "synthesis"):
             result = assemble_payload(
@@ -670,6 +854,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--env-userland", default="BSD sed, awk, grep")
     parser.add_argument("--env-extra", action="append", default=[], help="Extra environment constraint line.")
     parser.add_argument("--max-lines", type=int, default=1500, help="Hard line ceiling for payload.")
+    parser.add_argument("--max-tokens", type=int, default=0, help="Optional estimated token ceiling (0 disables).")
+    parser.add_argument("--allow-untracked", action="store_true", help="Allow untracked context files (never overrides denylist or gitignore).")
+    parser.add_argument("--write-latest", action="store_true", help="Also write unprefixed singleton state files.")
     parser.add_argument("--no-clipboard", action="store_true", help="Skip macOS pbcopy sync.")
     return parser
 
@@ -737,6 +924,9 @@ def main(argv: list[str] | None = None) -> int:
             max_lines=args.max_lines,
             no_clipboard=args.no_clipboard,
             enforce_write_boundary=True,
+            allow_untracked=args.allow_untracked,
+            max_tokens=args.max_tokens,
+            write_latest=args.write_latest,
         )
     except (ValueError, FileNotFoundError, RuntimeError, ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         print(f"PACKAGING_FAILED: {exc}", file=sys.stderr)

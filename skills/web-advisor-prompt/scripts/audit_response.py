@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,22 @@ GNU_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"\bawk\b[^\n;|&]*\b(?:gensub|strftime)\s*\("),
         "GNU gawk extension unsupported on macOS BSD awk",
     ),
+    (
+        re.compile(r"\bhead\s+(?:-[A-Za-z]+\s+)*-n\s*-\d+\b"),
+        "GNU head -n -N negative count unsupported on macOS BSD head",
+    ),
+    (
+        re.compile(r"\btar\b[^\n;|&]*\s(?:--transform|--xform)\b"),
+        "GNU tar --transform/--xform unsupported on macOS BSD tar",
+    ),
+    (
+        re.compile(r"\b(?:cp|mv)\b[^\n;|&]*\s(?:--target-directory|--parents)\b"),
+        "GNU cp/mv --target-directory/--parents unsupported on macOS BSD userland",
+    ),
+    (
+        re.compile(r"\bmktemp\b[^\n;|&]*\s-t\s+(?!['\"]?[^\s'\"]*XXXXXX)['\"]?[^\s'\"]+"),
+        "BSD-only mktemp -t prefix without XXXXXX fails portably on GNU mktemp",
+    ),
 )
 
 STUB_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -159,12 +176,41 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
     )
     findings: list[dict[str, str]] = []
     seen_citations: set[tuple[str, int, int]] = set()
-    line_count_cache: dict[Path, int] = {}
+    line_cache: dict[Path, list[str]] = {}
 
     in_fence = False
     fence_char = ""
     fence_len = 0
     fence_lang = ""
+    shell_buf: list[str] = []
+    shell_start_line = 0
+
+    def _check_shell_syntax() -> None:
+        if not shell_buf or fence_lang not in SHELL_LANGS:
+            return
+        candidates = ("zsh", "bash", "sh") if fence_lang == "zsh" else (("bash", "sh") if fence_lang == "bash" else ("sh",))
+        shell_bin = next((shutil.which(c) for c in candidates if shutil.which(c)), None)
+        if not shell_bin:
+            return
+        res = subprocess.run(
+            [shell_bin, "-n"],
+            input="\n".join(shell_buf) + "\n",
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode != 0:
+            detail = (res.stderr.strip().splitlines() or ["syntax error"])[0][:120]
+            findings.append(
+                {
+                    "type": "cli_compatibility",
+                    "ref": f"response:{shell_start_line}",
+                    "file": str(response_path),
+                    "status": "PLATFORM_INVALID",
+                    "reason": f"Shell syntax check failed ({Path(shell_bin).name} -n): {detail}",
+                }
+            )
 
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
         stripped = raw_line.strip()
@@ -178,6 +224,8 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                     fence_char = marker[0]
                     fence_len = len(marker)
                     fence_lang = info.strip().split()[0].lower() if info.strip() else ""
+                    shell_buf = []
+                    shell_start_line = line_no + 1
                     continue
 
             for rel_path, start_line, end_line in extract_prose_citations(raw_line, repo_top_entries):
@@ -212,7 +260,7 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                     )
                     continue
 
-                if target not in line_count_cache:
+                if target not in line_cache:
                     try:
                         if target.stat().st_size > MAX_READ_BYTES:
                             findings.append(
@@ -225,9 +273,7 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                                 }
                             )
                             continue
-                        line_count_cache[target] = len(
-                            target.read_text(encoding="utf-8", errors="replace").splitlines()
-                        )
+                        line_cache[target] = target.read_text(encoding="utf-8", errors="replace").splitlines()
                     except OSError as exc:
                         findings.append(
                             {
@@ -239,7 +285,8 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                             }
                         )
                         continue
-                total_lines = line_count_cache[target]
+                file_lines = line_cache[target]
+                total_lines = len(file_lines)
 
                 if start_line < 1 or end_line < start_line or end_line > total_lines:
                     findings.append(
@@ -252,6 +299,19 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                         }
                     )
                 else:
+                    cited_slice = file_lines[start_line - 1 : end_line]
+                    non_empty = [ln.strip() for ln in cited_slice if ln.strip()]
+                    if not non_empty:
+                        findings.append(
+                            {
+                                "type": "citation",
+                                "ref": ref_str,
+                                "file": rel_path,
+                                "status": "HALLUCINATED_LINE",
+                                "reason": "Cited line range contains only blank lines",
+                            }
+                        )
+                        continue
                     norm_rel = target.relative_to(root_resolved).as_posix()
                     findings.append(
                         {
@@ -260,15 +320,21 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
                             "file": norm_rel,
                             "status": "VERIFIED",
                             "reason": f"Verified within 1..{total_lines}",
+                            "line_preview": non_empty[0][:120],
                         }
                     )
         else:
             if stripped and set(stripped) == {fence_char} and len(stripped) >= fence_len:
+                _check_shell_syntax()
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
                 fence_lang = ""
+                shell_buf = []
                 continue
+
+            if fence_lang in SHELL_LANGS:
+                shell_buf.append(raw_line)
 
             if fence_lang in SHELL_LANGS and not stripped.startswith("#"):
                 cmd_line = re.sub(r"(?:^|\s)#.*$", "", raw_line)
@@ -326,6 +392,7 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
         "response_file": str(response_path),
         "verified_files": verified_files,
         "verified_citations": [item["ref"] for item in verified],
+        "verified_previews": {item["ref"]: item.get("line_preview", "") for item in verified},
     }
     return audit_report, verified_manifest
 
@@ -428,6 +495,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path(".agents/state/web-advisor-prompt/verified-findings.json"),
         help="Output path for verified files and citations allowlist.",
     )
+    parser.add_argument(
+        "--write-latest",
+        action="store_true",
+        help="Also write unprefixed singleton state files when --slug is set.",
+    )
     return parser
 
 
@@ -512,11 +584,15 @@ def main(argv: list[str] | None = None) -> int:
     audit_json = json.dumps(audit_report, indent=2) + "\n"
     verified_json = json.dumps(verified_manifest, indent=2) + "\n"
 
-    atomic_write_text(out_path, audit_json)
-    atomic_write_text(verified_path, verified_json)
     if slug:
         atomic_write_text(_safe_child(out_path.parent, f"{slug}.ingestion-audit.json"), audit_json)
         atomic_write_text(_safe_child(verified_path.parent, f"{slug}.verified-findings.json"), verified_json)
+        if args.write_latest:
+            atomic_write_text(out_path, audit_json)
+            atomic_write_text(verified_path, verified_json)
+    else:
+        atomic_write_text(out_path, audit_json)
+        atomic_write_text(verified_path, verified_json)
 
     print(f"VERIFIED={audit_report['verified_count']} UNVERIFIED={audit_report['unverified_count']}")
     return 1 if int(audit_report["unverified_count"]) > 0 else 0
