@@ -643,8 +643,20 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
         if len(argv) < 2 or os.path.basename(argv[1]) != "oxlint":
             sys.stderr.write("[DISPATCH DENIED 72] Raw node interpreter or unapproved script prohibited.\n")
             sys.exit(EC_DENIED_BINARY)
+        repo_root = Path.cwd().resolve()
+        candidate = (repo_root / argv[1]).resolve() if not os.path.isabs(argv[1]) else Path(argv[1]).resolve()
+        allowed_root = (repo_root / "node_modules").resolve()
+        if not candidate.is_file() or not candidate.is_relative_to(allowed_root):
+            sys.stderr.write("[DISPATCH DENIED 72] oxlint binary must resolve inside local node_modules.\n")
+            sys.exit(EC_DENIED_BINARY)
     elif bin_name == "npm":
-        if len(argv) < 3 or argv[1] != "run" or argv[2] not in ALLOWED_NPM_RUN:
+        banned_npm_flags = ("--prefix", "-C", "--cwd", "--userconfig", "--globalconfig", "--script-shell")
+        has_banned_flag = any(
+            arg == flag or arg.startswith(f"{flag}=")
+            for arg in argv[3:]
+            for flag in banned_npm_flags
+        )
+        if len(argv) < 3 or argv[1] != "run" or argv[2] not in ALLOWED_NPM_RUN or has_banned_flag:
             sys.stderr.write(f"[DISPATCH DENIED 72] NPM script '{' '.join(argv[1:])}' not on operational allowlist.\n")
             sys.exit(EC_DENIED_BINARY)
 
