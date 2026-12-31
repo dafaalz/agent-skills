@@ -409,8 +409,9 @@ def validate_and_emit(
     if errors:
         try:
             output_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            print(f"Error: Failed to remove stale prompt {output_path}: {exc}", file=sys.stderr)
+            return 2
         fail_receipt = build_emission_payload(
             run_id=run_id,
             slug=slug,
@@ -469,8 +470,8 @@ def validate_and_emit(
     except OSError as exc:
         try:
             output_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as rm_exc:
+            print(f"Error: Also failed to remove orphaned prompt {output_path}: {rm_exc}", file=sys.stderr)
         print(f"Error: Failed to write emission.json after emitting prompt: {exc}", file=sys.stderr)
         return 2
 

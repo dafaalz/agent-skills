@@ -299,12 +299,17 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         return 1
 
     for r in rules:
-        if r.get("failed", 0) != 0:
-            print(f"VERIFY FAILED: rule '{r.get('id')}' has failed count {r.get('failed')}", file=sys.stderr)
+        if not isinstance(r, dict):
+            print("VERIFY FAILED: rule entry must be a JSON object", file=sys.stderr)
             return 1
-        if r.get("checked", 0) != expected_skill_count:
+        failed_val = r.get("failed")
+        checked_val = r.get("checked")
+        if isinstance(failed_val, bool) or not isinstance(failed_val, int) or failed_val != 0:
+            print(f"VERIFY FAILED: rule '{r.get('id')}' has invalid or non-zero failed count {failed_val!r}", file=sys.stderr)
+            return 1
+        if isinstance(checked_val, bool) or not isinstance(checked_val, int) or checked_val != expected_skill_count:
             print(
-                f"VERIFY FAILED: rule '{r.get('id')}' has checked count {r.get('checked')} != {expected_skill_count}",
+                f"VERIFY FAILED: rule '{r.get('id')}' has checked count {checked_val!r} != {expected_skill_count}",
                 file=sys.stderr,
             )
             return 1
@@ -326,9 +331,10 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         print(f"VERIFY FAILED: line-counts file not found: {lc_file}", file=sys.stderr)
         return 1
     actual_lc_sha = compute_file_sha256(lc_file)
-    if "line_counts_sha256" in receipt and actual_lc_sha != receipt.get("line_counts_sha256"):
+    expected_lc_sha = receipt.get("line_counts_sha256")
+    if not isinstance(expected_lc_sha, str) or not expected_lc_sha or actual_lc_sha != expected_lc_sha:
         print(
-            f"VERIFY FAILED: line_counts_sha256 mismatch (actual {actual_lc_sha} != receipt {receipt.get('line_counts_sha256')})",
+            f"VERIFY FAILED: line_counts_sha256 missing or mismatch (actual {actual_lc_sha} != receipt {expected_lc_sha!r})",
             file=sys.stderr,
         )
         return 1

@@ -53,10 +53,18 @@ echo "Found $TOTAL test files"
 echo ""
 
 COUNT=0
+RUNNER_LOG="$(mktemp -t find_polluter_log)"
+trap 'rm -f "$RUNNER_LOG"' EXIT
 for TEST_FILE in "${TEST_FILES[@]}"; do
   COUNT=$((COUNT + 1))
   echo "[$COUNT/$TOTAL] Testing: $TEST_FILE"
-  npm test -- "$TEST_FILE" >/dev/null 2>&1 || true
+  RC=0
+  npm test -- "$TEST_FILE" >"$RUNNER_LOG" 2>&1 || RC=$?
+  if [ "$RC" -eq 126 ] || [ "$RC" -eq 127 ] || grep -q "Missing script:" "$RUNNER_LOG"; then
+    echo "ERROR: Test runner failed (exit $RC) on $TEST_FILE:" >&2
+    cat "$RUNNER_LOG" >&2
+    exit 2
+  fi
 
   if [ -e "$POLLUTION_CHECK" ]; then
     echo ""

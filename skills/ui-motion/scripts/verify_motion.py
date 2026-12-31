@@ -28,7 +28,7 @@ LAYOUT_RE = re.compile(
 )
 
 ANCHOR_SCALE_RE = re.compile(
-    r"(?:aria-haspopup|role=[\"']combobox[\"'])[^>]*active:scale-|active:scale-[^>]*aria-haspopup",
+    r"(?:aria-haspopup|role=[\"']combobox[\"'])[^>]*active:scale-|active:scale-[^>]*(?:aria-haspopup|role=[\"']combobox[\"'])",
     re.IGNORECASE,
 )
 
@@ -45,6 +45,8 @@ def check_author(run_dir: pathlib.Path, targets: list[pathlib.Path]) -> list[str
         gate = json.loads(gate_path.read_text(encoding="utf-8"))
     except Exception as exc:
         return [f"malformed gate.json: {exc}"]
+    if not isinstance(gate, dict):
+        return ["malformed gate.json: root must be a JSON object"]
 
     if gate.get("mode") != "author":
         errs.append("gate.mode must equal 'author'")
@@ -52,8 +54,9 @@ def check_author(run_dir: pathlib.Path, targets: list[pathlib.Path]) -> list[str
         errs.append("blocked: reduced_motion_confirm is pending user approval")
 
     eligible = gate.get("eligible")
+    max_duration = gate.get("max_duration_ms")
     prim = gate.get("primitive")
-    if not isinstance(eligible, bool) or not isinstance(gate.get("max_duration_ms"), int):
+    if not isinstance(eligible, bool) or isinstance(max_duration, bool) or not isinstance(max_duration, int):
         errs.append("gate requires boolean eligible and int max_duration_ms")
     if not gate.get("frequency_tier") or not gate.get("purpose"):
         errs.append("gate requires frequency_tier and purpose")

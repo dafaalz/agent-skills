@@ -105,13 +105,17 @@ def resolve_base() -> tuple[str, str]:
 
     target = cand.removeprefix("refs/heads/")
     if git("show-ref", "--verify", "--quiet", f"refs/heads/{target}", check=False).returncode != 0:
+        matched = False
         for r in remotes:
             for pfx in (f"refs/remotes/{r}/", f"{r}/"):
                 if target.startswith(pfx):
                     short = target[len(pfx):]
                     if git("show-ref", "--verify", "--quiet", f"refs/remotes/{r}/{short}", check=False).returncode == 0:
                         target = short
+                        matched = True
                         break
+            if matched:
+                break
     if git("check-ref-format", "--branch", target, check=False).returncode != 0:
         die(f"FATAL: Invalid target branch format '{target}'.")
     return cand, target

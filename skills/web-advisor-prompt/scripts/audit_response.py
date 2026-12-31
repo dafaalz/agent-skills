@@ -65,11 +65,11 @@ GNU_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "Combined sed -i flag fails BSD backup extension syntax",
     ),
     (
-        re.compile(r"\bsed\s+(?:[^\n]*\s)?-r\b"),
+        re.compile(r"\bsed\s+(?:[^\n;|&]*\s)?-r\b"),
         "GNU sed -r flag unsupported on BSD sed (use -E)",
     ),
     (
-        re.compile(r"\bgrep\s+-[A-Za-z]*P"),
+        re.compile(r"\bgrep\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*P\b"),
         "GNU grep -P PCRE flag unsupported on macOS BSD grep",
     ),
     (
@@ -81,11 +81,11 @@ GNU_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "GNU stat -c flag unsupported on BSD stat (use -f)",
     ),
     (
-        re.compile(r"\bfind\b[^\n]*\s-printf\b"),
+        re.compile(r"\bfind\b[^\n;|&]*\s-printf\b"),
         "GNU find -printf action unsupported on BSD find",
     ),
     (
-        re.compile(r"\bawk\b[^\n]*\b(?:gensub|strftime)\s*\("),
+        re.compile(r"\bawk\b[^\n;|&]*\b(?:gensub|strftime)\s*\("),
         "GNU gawk extension unsupported on macOS BSD awk",
     ),
 )

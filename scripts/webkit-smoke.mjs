@@ -28,16 +28,23 @@ async function executeScript(sessionId, script, args = []) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ script, args }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.value?.error) {
+    throw new Error(`WebDriver executeScript failed (${res.status}): ${data?.value?.message || data?.value?.error || res.statusText}`);
+  }
   return data.value;
 }
 
 async function navigate(sessionId, url) {
-  await fetch(`${DRIVER_URL}/session/${sessionId}/url`, {
+  const res = await fetch(`${DRIVER_URL}/session/${sessionId}/url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url }),
   });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.value?.error) {
+    throw new Error(`WebDriver navigate(${url}) failed (${res.status}): ${data?.value?.message || data?.value?.error || res.statusText}`);
+  }
 }
 
 async function run() {

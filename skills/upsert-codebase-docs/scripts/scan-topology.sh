@@ -49,28 +49,21 @@ fi
 [[ -f "pyproject.toml" ]] && MANIFESTS+=("pyproject.toml")
 [[ -f "go.mod" ]] && MANIFESTS+=("go.mod")
 [[ -f "backend/composer.json" ]] && MANIFESTS+=("backend/composer.json")
+[[ -f "backend/package.json" ]] && MANIFESTS+=("backend/package.json")
+[[ -f "backend/Cargo.toml" ]] && MANIFESTS+=("backend/Cargo.toml")
 [[ -f "frontend/package.json" ]] && MANIFESTS+=("frontend/package.json")
 [[ -f "src-tauri/Cargo.toml" ]] && MANIFESTS+=("src-tauri/Cargo.toml")
 
-echo "{"
-echo "  \"directory\": \"$(pwd)\","
-echo "  \"topology\": \"$TOPOLOGY\","
-echo "  \"manifests\": ["
-for i in "${!MANIFESTS[@]}"; do
-    if [[ $i -lt $((${#MANIFESTS[@]} - 1)) ]]; then
-        echo "    \"${MANIFESTS[$i]}\","
-    else
-        echo "    \"${MANIFESTS[$i]}\""
-    fi
-done
-echo "  ],"
-echo "  \"recommended_targets\": ["
-for i in "${!TARGETS[@]}"; do
-    if [[ $i -lt $((${#TARGETS[@]} - 1)) ]]; then
-        echo "    \"${TARGETS[$i]}\","
-    else
-        echo "    \"${TARGETS[$i]}\""
-    fi
-done
-echo "  ]"
-echo "}"
+python3 - "$TOPOLOGY" "${#MANIFESTS[@]}" "${MANIFESTS[@]}" "${TARGETS[@]}" <<'PY'
+import json, os, sys
+topology = sys.argv[1]
+m_count = int(sys.argv[2])
+manifests = sys.argv[3 : 3 + m_count]
+targets = sys.argv[3 + m_count :]
+print(json.dumps({
+    "directory": os.getcwd(),
+    "topology": topology,
+    "manifests": manifests,
+    "recommended_targets": targets,
+}, indent=2))
+PY
