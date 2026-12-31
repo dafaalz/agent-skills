@@ -61,11 +61,13 @@ def compare_matrices(
     *,
     min_k: int = 3,
 ) -> dict[str, object]:
-    case_ids = sorted(set(ctrl) & set(trmt))
+    case_ids = sorted(set(ctrl) | set(trmt))
+    if not case_ids:
+        return {"verdict": "UNBALANCED_OR_INCOMPLETE_RUNS", "min_k": min_k, "unbalanced": []}
     unbalanced = [
-        {"case_id": cid, "ctrl_k": len(ctrl[cid]), "trmt_k": len(trmt[cid])}
+        {"case_id": cid, "ctrl_k": len(ctrl.get(cid, [])), "trmt_k": len(trmt.get(cid, []))}
         for cid in case_ids
-        if len(ctrl[cid]) != len(trmt[cid]) or len(ctrl[cid]) < min_k
+        if len(ctrl.get(cid, [])) != len(trmt.get(cid, [])) or len(ctrl.get(cid, [])) < min_k
     ]
     if unbalanced:
         return {
@@ -122,9 +124,15 @@ def compare_matrices(
 
 
 def main(argv: list[str]) -> int:
+    if argv.count("--vs") != 1:
+        print("Error: exactly one '--vs' separator is required.", file=sys.stderr)
+        return 2
     sep = argv.index("--vs")
     left = argv[1:sep]
     right = argv[sep + 1 :]
+    if not right or any(arg.startswith("-") for arg in right):
+        print("Error: treatment file paths after '--vs' must be non-empty and contain no flags.", file=sys.stderr)
+        return 2
     ap = argparse.ArgumentParser(description="Compare paired A/B eval JSON files")
     ap.add_argument("--min-k", type=int, default=3)
     ap.add_argument("ctrl", nargs="+")

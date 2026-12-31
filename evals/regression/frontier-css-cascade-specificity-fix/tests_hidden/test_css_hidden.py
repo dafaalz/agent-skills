@@ -96,7 +96,9 @@ def _parse_rules(css_text: str) -> list[tuple[str, dict[str, str]]]:
     return rules
 
 
-def _compute_prop(node: _DomNode, prop: str, rules: list[tuple[str, dict[str, str]]]) -> str | None:
+def _compute_prop_with_key(
+    node: _DomNode, prop: str, rules: list[tuple[str, dict[str, str]]]
+) -> tuple[tuple[tuple[int, int, int], int] | None, str | None]:
     best_key: tuple[tuple[int, int, int], int] | None = None
     best_val: str | None = None
     for order, (sel, decls) in enumerate(rules):
@@ -105,7 +107,11 @@ def _compute_prop(node: _DomNode, prop: str, rules: list[tuple[str, dict[str, st
             if best_key is None or key >= best_key:
                 best_key = key
                 best_val = decls[prop]
-    return best_val
+    return best_key, best_val
+
+
+def _compute_prop(node: _DomNode, prop: str, rules: list[tuple[str, dict[str, str]]]) -> str | None:
+    return _compute_prop_with_key(node, prop, rules)[1]
 
 
 class TestCssCascadeHidden(unittest.TestCase):
@@ -130,7 +136,28 @@ class TestCssCascadeHidden(unittest.TestCase):
         self.assertTrue(headers, "Expected a <header> element in index.html")
         header = headers[0]
         self.assertEqual(_compute_prop(header, "display", rules), "flex")
-        bg = _compute_prop(header, "background", rules) or _compute_prop(header, "background-color", rules)
+        root_vars: dict[str, str] = {}
+        for sel, decls in rules:
+            if ":root" in sel:
+                for k, v in decls.items():
+                    if k.startswith("--"):
+                        root_vars[k] = v.strip()
+
+        def _resolve_val(raw: str | None) -> str | None:
+            if not raw:
+                return raw
+            val = raw.strip()
+            if val.startswith("var(") and val.endswith(")"):
+                var_name = val[4:-1].split(",", 1)[0].strip()
+                return root_vars.get(var_name, val)
+            return val
+
+        k_short, v_short = _compute_prop_with_key(header, "background", rules)
+        k_color, v_color = _compute_prop_with_key(header, "background-color", rules)
+        if k_short is not None and (k_color is None or k_short > k_color):
+            bg = _resolve_val(v_short)
+        else:
+            bg = _resolve_val(v_color)
         self.assertEqual(bg, "#0f172a")
 
         nav_links = [n for n in dom.all_nodes if n.tag == "a" and "nav-child" in n.classes()]

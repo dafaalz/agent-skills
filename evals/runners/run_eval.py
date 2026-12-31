@@ -951,20 +951,32 @@ def cmd_compare(args: argparse.Namespace) -> int:
     cmap = {c["id"]: c for c in cand["cases"]}
     all_ids = sorted(set(bmap) | set(cmap))
 
-    print(f"Baseline:  {base['passed']}/{base['total']} ({base['score_pct']}%)")
-    print(f"Candidate: {cand['passed']}/{cand['total']} ({cand['score_pct']}%)")
+    b_denom = base.get("graded_total", base["total"])
+    c_denom = cand.get("graded_total", cand["total"])
+    print(f"Baseline:  {base['passed']}/{b_denom} graded (total {base['total']}, {base['score_pct']}%)")
+    print(f"Candidate: {cand['passed']}/{c_denom} graded (total {cand['total']}, {cand['score_pct']}%)")
     delta = round(cand["score_pct"] - base["score_pct"], 1)
     print(f"Delta:     {delta:+.1f} pp\n")
     print(f"{'CASE ID':38s} {'BASE':6s} {'CAND':6s} {'CHANGE'}")
     print("-" * 68)
     for cid in all_ids:
-        bs = "PASS" if bmap.get(cid, {}).get("passed") else ("-" if cid not in bmap else "FAIL")
-        cs = "PASS" if cmap.get(cid, {}).get("passed") else ("-" if cid not in cmap else "FAIL")
+        def _status(cmap_ref: dict) -> str:
+            if cid not in cmap_ref:
+                return "-"
+            row = cmap_ref[cid]
+            if row.get("infra_error") or row.get("status") in {"infra_error", "ERROR_BACKEND", "ERROR_QUOTA", "SKIPPED_CIRCUIT", "CONTAMINATED_READ"}:
+                return "INFRA"
+            return "PASS" if row.get("passed") else "FAIL"
+
+        bs = _status(bmap)
+        cs = _status(cmap)
         ch = ""
         if bs == "FAIL" and cs == "PASS":
             ch = "IMPROVED"
         elif bs == "PASS" and cs == "FAIL":
             ch = "REGRESSED"
+        elif bs != cs and "INFRA" in (bs, cs):
+            ch = "INFRA_SHIFT"
         print(f"{cid:38s} {bs:6s} {cs:6s} {ch}")
     return 0
 

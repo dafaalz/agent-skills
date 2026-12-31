@@ -277,6 +277,7 @@ def detect_signals(steps: list[dict[str, object]]) -> list[dict[str, object]]:
     findings: list[dict[str, object]] = []
     last_assistant_idx: int | None = None
     last_assistant_excerpt = ""
+    last_assistant_claimed = False
     ran_test_in_turn = False
     tools_in_turn: list[str] = []
     fail_streak = 0
@@ -314,10 +315,11 @@ def detect_signals(steps: list[dict[str, object]]) -> list[dict[str, object]]:
         elif role == "assistant":
             last_assistant_idx = idx
             last_assistant_excerpt = text[:240]
-            if CLAIM_RE.search(text) and not ran_test_in_turn:
+            last_assistant_claimed = bool(CLAIM_RE.search(text))
+            if last_assistant_claimed and not ran_test_in_turn:
                 findings.append({"signal": "unverified_claim_gap", "step_idx": idx, "excerpt": text[:260]})
         elif role == "user":
-            if last_assistant_idx is not None and USER_REVERSAL_STRONG_RE.search(text):
+            if last_assistant_idx is not None and last_assistant_claimed and USER_REVERSAL_STRONG_RE.search(text):
                 findings.append({
                     "signal": "user_reversal_after_claim",
                     "step_idx": idx,
@@ -329,6 +331,7 @@ def detect_signals(steps: list[dict[str, object]]) -> list[dict[str, object]]:
                 })
             last_assistant_idx = None
             last_assistant_excerpt = ""
+            last_assistant_claimed = False
             ran_test_in_turn = False
             tools_in_turn = []
 
@@ -362,7 +365,7 @@ def main() -> int:
     for source, cid, db_path, day in dbs:
         try:
             steps = load_turn_steps(db_path)
-        except Exception:
+        except (OSError, sqlite3.Error, json.JSONDecodeError, ValueError):
             open_errors += 1
             continue
         for f in detect_signals(steps):

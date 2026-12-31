@@ -51,7 +51,10 @@ def verify_judge_output(
             continue
 
         passed = row["pass"]
-        quote = str(row.get("quote", ""))
+        raw_quote = row.get("quote")
+        quote = raw_quote if isinstance(raw_quote, str) else ""
+        raw_reason = row.get("reason")
+        reason = raw_reason if isinstance(raw_reason, str) else ""
         grounded = True
         if passed and crit.require_quote_when_true:
             grounded = bool(quote.strip()) and (_norm_ws(quote) in norm_resp)
@@ -64,7 +67,7 @@ def verify_judge_output(
                 "pass": passed,
                 "grounded": grounded,
                 "quote": quote,
-                "reason": str(row.get("reason", "")),
+                "reason": reason,
             }
         )
         if not passed:
