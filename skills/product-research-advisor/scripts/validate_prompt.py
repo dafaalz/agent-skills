@@ -20,7 +20,7 @@ from typing import Callable
 
 MAX_INPUT_BYTES = 262144  # 256 KiB
 
-RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+RUN_ID_RE = re.compile(r"(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 SLUG_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 
 CANONICAL_TAGS: tuple[str, ...] = (
@@ -32,7 +32,7 @@ CANONICAL_TAGS: tuple[str, ...] = (
 )
 
 WAVE_RANGE_RE = re.compile(r"\b2\s*(?:to|sampai|-|\.\.)\s*5\b", re.IGNORECASE)
-STOP_WORD_RE = re.compile(r"\bSTOP\b")
+STOP_STANDALONE_RE = re.compile(r"(?m)^\s*STOP\s*$")
 
 WAIT_PHRASE_RE: dict[str, re.Pattern[str]] = {
     "id": re.compile(r"(?:tunggu|menunggu)\s+jawaban", re.IGNORECASE),
@@ -40,9 +40,9 @@ WAIT_PHRASE_RE: dict[str, re.Pattern[str]] = {
 }
 
 NO_PREMATURE_RE: dict[str, re.Pattern[str]] = {
-    "id": re.compile(r"dilarang[^.\n]{0,80}(?:rekomendasi|menyebut)", re.IGNORECASE),
+    "id": re.compile(r"dilarang(?:\s+keras)?\s+(?:memberi(?:kan)?\s+)?(?:rekomendasi|menyebut)", re.IGNORECASE),
     "en": re.compile(
-        r"(?:do not|never|forbidden to)[^.\n]{0,60}(?:recommend|name|list|suggest)"
+        r"(?:do not|never|forbidden to)\s+(?:recommend|name|list|suggest)\b"
         r"|no premature (?:product|option|vendor|recommendation)",
         re.IGNORECASE,
     ),
@@ -53,23 +53,37 @@ MARKET_VERIFY_RE: dict[str, re.Pattern[str]] = {
     "en": re.compile(r"web search|verify", re.IGNORECASE),
 }
 
+MARKET_NO_FABRICATE_RE: dict[str, re.Pattern[str]] = {
+    "id": re.compile(r"mengarang|belum terverifikasi|tidak terverifikasi", re.IGNORECASE),
+    "en": re.compile(r"fabricat|invent|unverified|unconfirmed", re.IGNORECASE),
+}
+
+MARKET_PUSHBACK_RE: dict[str, re.Pattern[str]] = {
+    "id": re.compile(r"mustahil|pushback|kompromi", re.IGNORECASE),
+    "en": re.compile(r"impossible|pushback|compromise", re.IGNORECASE),
+}
+
 CANDIDATE_COUNT_RE: dict[str, re.Pattern[str]] = {
-    "id": re.compile(r"(?<!#)\b3\b[^.\n]{0,40}\bkandidat\b", re.IGNORECASE),
-    "en": re.compile(r"(?<!#)\b3\b[^.\n]{0,40}\bcandidates?\b", re.IGNORECASE),
+    "id": re.compile(r"(?<!#)\b(?:tepat\s+)?3\b(?!\s*(?:sampai|hingga|-|\.\.|\+))\s+[^.\n]{0,30}\bkandidat\b", re.IGNORECASE),
+    "en": re.compile(r"(?<!#)\b(?:exactly\s+)?3\b(?!\s*(?:to|-|\.\.|\+))\s+[^.\n]{0,30}\bcandidates?\b", re.IGNORECASE),
 }
 
 RANK_1_RE = re.compile(r"(?<!\w)#1\b")
 RANK_2_RE = re.compile(r"(?<!\w)#2\b")
 RANK_3_RE = re.compile(r"(?<!\w)#3\b")
-RANK_4_RE = re.compile(r"(?<!\w)#4\b")
+RANK_OVER_3_RE = re.compile(r"(?<!\w)#[4-9]\b")
 
 PLACEHOLDER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("unfinished-work token", re.compile(r"\b(?:TODO|TBD|FIXME)\b")),
+    ("unfinished-work token", re.compile(r"\b(?:TODO|TBD|FIXME|CHANGEME)\b", re.IGNORECASE)),
     ("double-brace template variable", re.compile(r"\{\{[^}]+\}\}")),
     ("bracketed insertion stub", re.compile(r"\[(?:INSERT|FILL)[^\]]*\]", re.IGNORECASE)),
     (
         "angle-bracket placeholder token",
         re.compile(r"<(?:placeholder|[a-z0-9_]+_placeholder)>", re.IGNORECASE),
+    ),
+    (
+        "unfilled template stub",
+        re.compile(r"\((?:tulis ulang|cantumkan|daftar celah|summarize the user|state explicit|state daily|state host|list missing)[^)\n]*\)", re.IGNORECASE),
     ),
 )
 
@@ -86,7 +100,7 @@ class TagSpan:
 
 
 def default_clipboard_runner(payload_bytes: bytes) -> tuple[bool, str | None]:
-    """Copy canonical UTF-8 payload bytes to macOS clipboard via pbcopy."""
+    """Copy canonical UTF-8 payload bytes to macOS clipboard via pbcopy and verify readback."""
     env = os.environ.copy()
     env["LC_ALL"] = "en_US.UTF-8"
     env["LANG"] = "en_US.UTF-8"
@@ -99,17 +113,25 @@ def default_clipboard_runner(payload_bytes: bytes) -> tuple[bool, str | None]:
             timeout=5,
             check=False,
         )
+        if proc.returncode != 0:
+            detail = proc.stderr.decode("utf-8", errors="replace").strip()
+            suffix = f": {detail}" if detail else ""
+            return False, f"pbcopy_exit_{proc.returncode}{suffix}"
+        rb = subprocess.run(
+            ["pbpaste"],
+            capture_output=True,
+            env=env,
+            timeout=5,
+            check=False,
+        )
+        if rb.returncode != 0 or rb.stdout != payload_bytes:
+            return False, "pbpaste_verify_mismatch"
     except FileNotFoundError:
         return False, "pbcopy_not_found"
     except subprocess.TimeoutExpired:
         return False, "pbcopy_timeout"
     except OSError as exc:
         return False, f"pbcopy_oserror: {exc}"
-
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", errors="replace").strip()
-        suffix = f": {detail}" if detail else ""
-        return False, f"pbcopy_exit_{proc.returncode}{suffix}"
     return True, None
 
 
@@ -228,8 +250,8 @@ def validate_prompt_text(text: str, lang: str) -> list[str]:
             errors.append("<interview_protocol> must specify wave range (2 to 5 / 2 sampai 5).")
         if "[Wave X/5]" not in proto and "[Wave 1/5]" not in proto:
             errors.append("<interview_protocol> must include literal '[Wave X/5]' or '[Wave 1/5]'.")
-        if not STOP_WORD_RE.search(proto):
-            errors.append("<interview_protocol> must include whole-word uppercase 'STOP'.")
+        if not STOP_STANDALONE_RE.search(proto):
+            errors.append("<interview_protocol> must include standalone uppercase 'STOP' line.")
         if not WAIT_PHRASE_RE[lang].search(proto):
             errors.append(f"<interview_protocol> missing '{lang}' wait-for-user phrase.")
         if not NO_PREMATURE_RE[lang].search(proto):
@@ -241,6 +263,10 @@ def validate_prompt_text(text: str, lang: str) -> list[str]:
         market = spans["market_constraints"].body
         if not MARKET_VERIFY_RE[lang].search(market):
             errors.append(f"<market_constraints> missing '{lang}' live web verification cue.")
+        if not MARKET_NO_FABRICATE_RE[lang].search(market):
+            errors.append(f"<market_constraints> missing '{lang}' no-fabrication/unverified rule.")
+        if not MARKET_PUSHBACK_RE[lang].search(market):
+            errors.append(f"<market_constraints> missing '{lang}' pushback rule for impossible constraints.")
 
     if "final_verdict_contract" in spans:
         verdict = spans["final_verdict_contract"].body
@@ -249,8 +275,8 @@ def validate_prompt_text(text: str, lang: str) -> list[str]:
         for label, rx in (("#1", RANK_1_RE), ("#2", RANK_2_RE), ("#3", RANK_3_RE)):
             if not rx.search(verdict):
                 errors.append(f"<final_verdict_contract> missing required rank marker '{label}'.")
-        if RANK_4_RE.search(verdict):
-            errors.append("<final_verdict_contract> must not contain '#4' rank marker.")
+        if RANK_OVER_3_RE.search(verdict):
+            errors.append("<final_verdict_contract> must not contain '#4' through '#9' rank markers.")
 
     for label, rx in PLACEHOLDER_PATTERNS:
         match = rx.search(text)
@@ -365,35 +391,43 @@ def validate_and_emit(
         print("Error: --input cannot target emission.json.", file=sys.stderr)
         return 2
 
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        st = input_resolved.stat()
+        fd = os.open(input_resolved, flags)
     except OSError as exc:
-        print(f"Error: Cannot stat --input '{input_path}': {exc}", file=sys.stderr)
+        print(f"Error: Cannot open --input '{input_path}': {exc}", file=sys.stderr)
         return 2
-
-    if not stat.S_ISREG(st.st_mode):
-        print(f"Error: --input must be a regular file: {input_path}", file=sys.stderr)
-        return 2
-
-    if st.st_size > MAX_INPUT_BYTES:
-        print(
-            f"Error: --input exceeds {MAX_INPUT_BYTES} byte limit ({st.st_size} bytes).",
-            file=sys.stderr,
-        )
-        return 2
-
     try:
-        raw_bytes = input_resolved.read_bytes()
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            print(f"Error: --input must be a regular file: {input_path}", file=sys.stderr)
+            return 2
+        if st.st_size > MAX_INPUT_BYTES:
+            print(
+                f"Error: --input exceeds {MAX_INPUT_BYTES} byte limit ({st.st_size} bytes).",
+                file=sys.stderr,
+            )
+            return 2
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            buf = os.read(fd, 65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > MAX_INPUT_BYTES:
+                print(
+                    f"Error: --input exceeds {MAX_INPUT_BYTES} byte limit (>{MAX_INPUT_BYTES} bytes).",
+                    file=sys.stderr,
+                )
+                return 2
+            chunks.append(buf)
+        raw_bytes = b"".join(chunks)
     except OSError as exc:
         print(f"Error: Cannot read --input '{input_path}': {exc}", file=sys.stderr)
         return 2
-
-    if len(raw_bytes) > MAX_INPUT_BYTES:
-        print(
-            f"Error: --input exceeds {MAX_INPUT_BYTES} byte limit ({len(raw_bytes)} bytes).",
-            file=sys.stderr,
-        )
-        return 2
+    finally:
+        os.close(fd)
 
     try:
         text = raw_bytes.decode("utf-8", errors="strict")
@@ -503,7 +537,7 @@ def _valid_prompt(lang: str, extra_brief: str = "", crlf: bool = False) -> str:
             "Kamu penasihat riset produk yang skeptis dan objektif.\n"
             "</role>\n\n"
             "<user_brief>\n"
-            "Budget < Rp 1.7 juta untuk monitor color grading ringan MacBook Air M2.\n"
+            "Budget < $500 untuk workstation display dan dock harian.\n"
             f"{extra_brief}"
             "</user_brief>\n\n"
             "<interview_protocol>\n"
@@ -513,7 +547,7 @@ def _valid_prompt(lang: str, extra_brief: str = "", crlf: bool = False) -> str:
             "STOP\n"
             "</interview_protocol>\n\n"
             "<market_constraints>\n"
-            "Lakukan web search langsung untuk memverifikasi harga IDR resmi saat ini.\n"
+            "Lakukan web search langsung untuk memverifikasi harga resmi saat ini. Dilarang mengarang SKU; tandai belum terverifikasi dan lakukan pushback jika batasan mustahil.\n"
             "</market_constraints>\n\n"
             "<final_verdict_contract>\n"
             "Sajikan tepat 3 kandidat tersedia:\n"
@@ -538,7 +572,7 @@ def _valid_prompt(lang: str, extra_brief: str = "", crlf: bool = False) -> str:
             "STOP\n"
             "</interview_protocol>\n\n"
             "<market_constraints>\n"
-            "Run live web search to verify current regional pricing and stock.\n"
+            "Run live web search to verify current regional pricing and stock. Never fabricate SKUs; flag unverified specs and pushback on impossible constraints.\n"
             "</market_constraints>\n\n"
             "<final_verdict_contract>\n"
             "Present exactly 3 candidates available now:\n"
@@ -877,6 +911,8 @@ def main(
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.self_test:
+        if any((args.run_id, args.slug, args.profile, args.lang, args.input, args.no_clipboard, args.require_clipboard)):
+            parser.error("--self-test cannot be combined with emission flags")
         return run_self_test()
 
     missing = [
