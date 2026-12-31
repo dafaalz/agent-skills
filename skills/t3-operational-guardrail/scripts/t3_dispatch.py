@@ -19,6 +19,7 @@ import subprocess
 import fnmatch
 import fcntl
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # De-collided Exit Codes (70-89: exactly 20 codes)
 EC_SHELL_META = 70
@@ -305,17 +306,21 @@ def is_secret_path(p: str) -> bool:
         clean_p = clean_p[2:].strip()
     elif clean_p.startswith(":"):
         clean_p = clean_p.lstrip(":").strip()
-    elif ":" in clean_p:
-        clean_p = clean_p.split(":")[-1]
 
-    if clean_p.startswith("--"):
-        clean_p = clean_p.lstrip("-").strip()
-    clean_lower = clean_p.lower()
+    raw_candidates = [clean_p]
+    if ":" in clean_p:
+        parts = [part.strip() for part in clean_p.split(":") if part.strip()]
+        raw_candidates.extend(parts)
 
-    stripped_p = normalize_backup_path(clean_lower)
-    candidates = [clean_lower]
-    if stripped_p != clean_lower:
-        candidates.append(stripped_p)
+    candidates: list[str] = []
+    for raw in raw_candidates:
+        item = raw.lstrip("-").strip() if raw.startswith("--") else raw
+        low = item.lower()
+        if low and low not in candidates:
+            candidates.append(low)
+        stripped_p = normalize_backup_path(low)
+        if stripped_p and stripped_p not in candidates:
+            candidates.append(stripped_p)
 
     for cand in candidates:
         for sec in SECRET_PATHS:
@@ -500,7 +505,8 @@ def check_config_file_hygiene(cfg_path: Path):
                 continue
             if line.startswith("["):
                 sec_name = line.strip("[] ").lower()
-                if any(p in sec_name for p in prohibited_sections):
+                sec_type = re.split(r'[\s"]', sec_name, maxsplit=1)[0]
+                if sec_type in prohibited_sections:
                     sys.stderr.write(f"[DISPATCH DENIED 73] Prohibited INI section in {cfg_path}: [{sec_name}]\n")
                     sys.exit(EC_GIT_BYPASS_FLAGS)
             else:
@@ -728,7 +734,7 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
                     if idx + 1 < len(argv):
                         commit_msg_indices.add(idx + 1)
                         skip_c = True
-                elif tok.startswith("--message="):
+                elif tok.startswith("--message=") or (tok.startswith("-m") and len(tok) > 2):
                     commit_msg_indices.add(idx)
 
     # 8. Check ALL arguments for secret paths (EC 76) & control path mutation (EC 80)
@@ -1070,12 +1076,16 @@ def validate_file_tool(tool_name: str, file_path: str, allowed_targets: list = N
 def validate_network_tool(tool_name: str, payload: str, allowed_hosts: list = None, allowed_keywords: list = None):
     verify_runtime_attestation()
     if tool_name == "read_url_content":
-        match = re.search(r"https?://([^/]+)", payload)
-        if not match:
+        raw_url = payload.strip() if isinstance(payload, str) else ""
+        if not raw_url or any(ch.isspace() for ch in raw_url):
             sys.stderr.write("[DISPATCH DENIED 76] Invalid URL schema.\n")
             sys.exit(EC_SECRET_PATH_ACCESS)
-        host = match.group(1).lower()
-        if allowed_hosts and host not in [h.lower() for h in allowed_hosts]:
+        parsed = urlsplit(raw_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+            sys.stderr.write("[DISPATCH DENIED 76] Invalid URL schema or prohibited userinfo.\n")
+            sys.exit(EC_SECRET_PATH_ACCESS)
+        host = parsed.hostname.lower()
+        if allowed_hosts is not None and host not in [h.lower() for h in allowed_hosts]:
             sys.stderr.write(f"[DISPATCH DENIED 76] Host '{host}' not on egress allowlist.\n")
             sys.exit(EC_SECRET_PATH_ACCESS)
     elif tool_name == "search_web":

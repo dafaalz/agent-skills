@@ -74,9 +74,12 @@ def lint_brief(brief_path: str, session_id: str = None) -> int:
         return EC_LINT_TRAVERSAL
 
     for t in targets:
+        if not isinstance(t, str) or not t.strip():
+            sys.stderr.write(f"[LINT DENIED 85] Target path must be a non-empty string: {t!r}\n")
+            return EC_LINT_TRAVERSAL
         p = Path(t)
         # Traversal check (EC 85)
-        if ".." in t or t.startswith("/"):
+        if "\\" in t or p.is_absolute() or ".." in p.parts:
             sys.stderr.write(f"[LINT DENIED 85] Traversal or absolute path prohibited: {t}\n")
             return EC_LINT_TRAVERSAL
         # Symlink check across leaf and parent components (EC 88)

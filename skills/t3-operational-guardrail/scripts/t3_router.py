@@ -30,19 +30,30 @@ PRIMARY_MODEL = "gemini-3.8-flash-high"
 FALLBACK_MODEL = "deepseek-v4.1-flash-free"
 
 def load_state() -> dict:
-    if STATE_FILE.exists():
-        try:
-            with open(STATE_FILE, "r") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "circuits": {
-            PRIMARY_MODEL: {"failures": 0, "open_until": 0, "state": "CLOSED"},
-            FALLBACK_MODEL: {"failures": 0, "open_until": 0, "state": "CLOSED"}
-        },
-        "stats": {"routed_primary": 0, "routed_fallback": 0, "tripped_count": 0}
-    }
+    if not STATE_FILE.exists():
+        return {
+            "circuits": {
+                PRIMARY_MODEL: {"failures": 0, "open_until": 0, "state": "CLOSED"},
+                FALLBACK_MODEL: {"failures": 0, "open_until": 0, "state": "CLOSED"},
+            },
+            "stats": {"routed_primary": 0, "routed_fallback": 0, "tripped_count": 0},
+        }
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or not isinstance(data.get("circuits"), dict):
+            raise ValueError("router state missing circuits object")
+        return data
+    except Exception as exc:
+        sys.stderr.write(f"[ROUTER FAIL-CLOSED 78] Corrupt router state ({STATE_FILE}): {exc}\n")
+        lock_until = time.time() + 3600
+        return {
+            "circuits": {
+                PRIMARY_MODEL: {"failures": 999, "open_until": lock_until, "state": "OPEN"},
+                FALLBACK_MODEL: {"failures": 999, "open_until": lock_until, "state": "OPEN"},
+            },
+            "stats": {"routed_primary": 0, "routed_fallback": 0, "tripped_count": 1},
+        }
 
 def save_state(state: dict):
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -157,7 +168,7 @@ def probe_model(model: str):
     if model not in approved:
         sys.stderr.write(f"[ROUTER DENIED 83] Model '{model}' unavailable or unapproved at probe.\n")
         sys.exit(83)
-    print(f"[ROUTER PROBE PASS] Model '{model}' verified active.")
+    print(f"[ROUTER PROBE PASS] Model '{model}' in approved allowlist (static check; no live probe).")
     sys.exit(0)
 
 def run_self_test() -> int:
