@@ -418,21 +418,41 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = args.repo_root.resolve()
     scope_data: dict[str, object] = {}
     if args.scope:
-        scope_data = json.loads(args.scope.read_text(encoding="utf-8"))
+        loaded = json.loads(args.scope.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            print("Error: --scope JSON root must be an object.", file=sys.stderr)
+            return 2
+        scope_data = loaded
 
-    slug = args.slug or str(scope_data.get("target_slug", ""))
+    raw_slug = args.slug if args.slug is not None else scope_data.get("target_slug")
+    if raw_slug is None or raw_slug == "":
+        slug = ""
+    elif isinstance(raw_slug, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", raw_slug) and ".." not in raw_slug:
+        slug = raw_slug
+    else:
+        print(f"Error: invalid slug {raw_slug!r}; allowed pattern is [A-Za-z0-9][A-Za-z0-9._-]{{0,127}} without '..'.", file=sys.stderr)
+        return 2
+
+    def _safe_child(base_dir: Path, filename: str) -> Path:
+        base_resolved = base_dir.resolve()
+        candidate = (base_resolved / filename).resolve()
+        if not candidate.is_relative_to(base_resolved):
+            raise ValueError(f"path escapes boundary: {candidate}")
+        return candidate
+
+    prompts_dir = repo_root / "scratch" / "advisor_prompts"
     response_path = args.response
 
     if args.from_clipboard:
         if not slug:
             print("Error: --slug or --scope with target_slug required with --from-clipboard.", file=sys.stderr)
             return 2
-        response_path = repo_root / "scratch" / "advisor_prompts" / f"{slug}.response.md"
+        response_path = _safe_child(prompts_dir, f"{slug}.response.md")
         capture_clipboard_to_file(response_path)
 
     if response_path is None:
         if slug:
-            response_path = repo_root / "scratch" / "advisor_prompts" / f"{slug}.response.md"
+            response_path = _safe_child(prompts_dir, f"{slug}.response.md")
         else:
             print("Error: --response or --from-clipboard is required.", file=sys.stderr)
             return 2
@@ -452,8 +472,8 @@ def main(argv: list[str] | None = None) -> int:
     atomic_write_text(out_path, audit_json)
     atomic_write_text(verified_path, verified_json)
     if slug:
-        atomic_write_text(out_path.parent / f"{slug}.ingestion-audit.json", audit_json)
-        atomic_write_text(verified_path.parent / f"{slug}.verified-findings.json", verified_json)
+        atomic_write_text(_safe_child(out_path.parent, f"{slug}.ingestion-audit.json"), audit_json)
+        atomic_write_text(_safe_child(verified_path.parent, f"{slug}.verified-findings.json"), verified_json)
 
     print(f"VERIFIED={audit_report['verified_count']} UNVERIFIED={audit_report['unverified_count']}")
     return 1 if int(audit_report["unverified_count"]) > 0 else 0

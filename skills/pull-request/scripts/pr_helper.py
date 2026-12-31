@@ -12,13 +12,17 @@ STATE_ROOT = Path(".agents/state/pull-request")
 HALT_FILE = STATE_ROOT / "HALT_SECRET"
 MIN_BODY_BYTES = 200  # Minimum non-trivial PR body size across required sections
 SECRET_FILE_RE = re.compile(
-    r"(^|/)(\.env(\.[^/]+)?|\.envrc|credentials([-_.]?[^/]+)?\.json|id_rsa$|[^/]+\.(pem|key))$"
+    r"(^|/)(\.env(\.[^/]+)?|\.envrc|credentials([-_.]?[^/]+)?\.json|id_(rsa|ed25519|ecdsa|dsa)$|[^/]+\.(pem|key|p12|pfx))$",
+    re.IGNORECASE,
 )
-SECRET_EXEMPT_RE = re.compile(r"(\.(pub|example|sample|template)(\.json)?|[-_]template.*)$")
+SECRET_EXEMPT_RE = re.compile(
+    r"(^|/)[^/]+(\.(pub|example|sample|template)|[-_]template\.(example|sample|txt|md|yaml|yml|toml|ini))$",
+    re.IGNORECASE,
+)
 SECRET_LINE_RE = re.compile(
-    r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,}|AKIA[0-9A-Z]{16}|"
+    r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,}|A[KS]IA[0-9A-Z]{16}|"
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[baprs]-[0-9A-Za-z]{10,48}|"
-    r"sk-(proj-)?[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|sk_live_[0-9A-Za-z]{24}|"
+    r"sk-(proj-|ant-)?[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[0-9A-Za-z]{24}|"
     r"[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9_.-]+)"
 )
 RUNNERS = [

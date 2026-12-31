@@ -146,17 +146,38 @@ SYNTHESIS_SCHEMA = (
 )
 
 
+SAFE_EXACT_PLACEHOLDERS = frozenset({
+    "REDACTED",
+    "CHANGEME",
+    "PLACEHOLDER",
+    "YOUR_KEY_HERE",
+    "YOUR_API_KEY",
+    "YOUR_TOKEN_HERE",
+    "DUMMY_VALUE",
+    "TEST_KEY",
+})
+SAFE_PLACEHOLDER_RES = (
+    re.compile(r"^<[A-Za-z0-9_.-]+>$"),
+    re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$"),
+    re.compile(r"^(YOUR|EXAMPLE|DUMMY|MOCK|FAKE|TEST|PLACEHOLDER)_[A-Z0-9_]{2,}$"),
+    re.compile(r"^os\.(?:environ\.get|getenv)\(['\"][A-Za-z_][A-Za-z0-9_]*['\"](?:\s*,\s*['\"][^'\"]*['\"])?\)$"),
+    re.compile(r"^process\.env\.[A-Za-z_][A-Za-z0-9_]*$"),
+)
+KNOWN_KEY_PREFIX_RE = re.compile(
+    r"^(AKIA|ASIA|AIDA|AROA|GH[POUSR]_|GITHUB_PAT_|AI[Zz][Aa]|SK[-_]|XOX[BAPRS]-)",
+    re.IGNORECASE,
+)
+
+
 def is_safe_placeholder(value: str) -> bool:
     stripped = value.strip()
+    if not stripped or KNOWN_KEY_PREFIX_RE.match(stripped):
+        return False
     if any(stripped.startswith(prefix) for prefix in SAFE_VALUE_PREFIXES):
         return True
-    if "(" in stripped or ")" in stripped:
+    if stripped.upper() in SAFE_EXACT_PLACEHOLDERS:
         return True
-    if stripped.upper() in {"REDACTED", "CHANGEME", "PLACEHOLDER", "YOUR_KEY_HERE"}:
-        return True
-    if re.fullmatch(r"[A-Z0-9_]+", stripped):
-        return True
-    return False
+    return any(pattern.fullmatch(stripped) for pattern in SAFE_PLACEHOLDER_RES)
 
 
 def sanitize_xml_control_chars(text: str) -> str:

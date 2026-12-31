@@ -225,6 +225,12 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         capture_output=True,
         text=True,
     )
+    if live_status_proc.returncode != 0:
+        print(
+            f"VERIFY FAILED: git status failed (rc={live_status_proc.returncode}): {live_status_proc.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 1
     live_status_sha = compute_sha256(live_status_proc.stdout.encode("utf-8"))
     live_diff_proc = subprocess.run(
         ["git", "diff", "--exit-code", "--", ".", ":(exclude).agents", ":(exclude)advisor_prompt.txt"],
@@ -241,20 +247,23 @@ def verify_receipt(receipt_file: Path, hash_file: Path, stdout_file: Path, lc_fi
         )
         return 1
 
-    if receipt.get("worktree_clean"):
-        if (
-            receipt.get("worktree_status_sha256") != EMPTY_SHA
-            or receipt.get("worktree_diff_sha256") != EMPTY_SHA
-            or receipt.get("worktree_diff_exit") != 0
-        ):
-            print(
-                f"VERIFY FAILED: recorded worktree_clean inconsistent with recorded status/diff hashes",
-                file=sys.stderr,
-            )
-            return 1
-        if live_status_sha != receipt.get("worktree_status_sha256") or live_diff_sha != receipt.get("worktree_diff_sha256"):
-            print("VERIFY FAILED: recorded worktree hashes do not match live worktree hashes", file=sys.stderr)
-            return 1
+    if receipt.get("worktree_clean") is not True:
+        print("VERIFY FAILED: receipt worktree_clean must be explicitly true.", file=sys.stderr)
+        return 1
+
+    if (
+        receipt.get("worktree_status_sha256") != EMPTY_SHA
+        or receipt.get("worktree_diff_sha256") != EMPTY_SHA
+        or receipt.get("worktree_diff_exit") != 0
+    ):
+        print(
+            "VERIFY FAILED: recorded worktree_clean inconsistent with recorded status/diff hashes",
+            file=sys.stderr,
+        )
+        return 1
+    if live_status_sha != receipt.get("worktree_status_sha256") or live_diff_sha != receipt.get("worktree_diff_sha256"):
+        print("VERIFY FAILED: recorded worktree hashes do not match live worktree hashes", file=sys.stderr)
+        return 1
 
     # Discover live active skill directory count on disk (fail-closed minimum guard)
     skills_dir = cwd / "skills"
