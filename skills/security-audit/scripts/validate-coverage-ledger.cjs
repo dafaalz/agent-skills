@@ -7,22 +7,36 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { TextDecoder } = require("node:util");
+const {
+  JsonStructureError,
+  PATH_FORBIDDEN_CHARACTER,
+  SHARED_LIMITS,
+  SafeInputError,
+  UNSAFE_DIAGNOSTIC_CHARACTER,
+  VISIBLE_CONTENT,
+  WINDOWS_RESERVED_COMPONENT,
+  createErrorList: createBoundedErrorList,
+  hasOwn,
+  hasVisibleProse,
+  isSafeRelativePath,
+  readFileWithinLimit: readBoundedFile,
+  safeQuote,
+} = require("./validate-common.cjs");
 
 // Conservative bounds apply before JSON.parse and again to the parsed document.
 const LIMITS = Object.freeze({
-  inputBytes: 5 * 1024 * 1024,
+  ...SHARED_LIMITS,
   units: 10000,
   collectionItems: 1000,
   objectFields: 1000,
-  nestingDepth: 64,
   preflightValues: 500000,
-  validationErrors: 100,
 });
 const MAX_INPUT_BYTES = LIMITS.inputBytes;
 const MAX_UNITS = LIMITS.units;
 const MAX_LIST_ITEMS = LIMITS.collectionItems;
 const MAX_TEXT_LENGTH = 4096;
+const createErrorList = () => createBoundedErrorList(LIMITS.validationErrors);
+const readFileWithinLimit = (file) => readBoundedFile(file, MAX_INPUT_BYTES);
 const REQUIRED_FIELDS = [
   "coverage_id",
   "canonical_refs",
@@ -82,57 +96,6 @@ const PRIOR_STATUSES = new Set([
 const FINGERPRINT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/;
 const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const WINDOWS_RESERVED_AGENT_ID = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
-const VISIBLE_CONTENT = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
-const PATH_FORBIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u;
-const WINDOWS_RESERVED_COMPONENT = /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/iu;
-const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const UNSAFE_DIAGNOSTIC_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
-const MAX_DIAGNOSTIC_STRING_LENGTH = 256;
-
-const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-
-class JsonStructureError extends Error {}
-class SafeInputError extends Error {}
-
-function escapeUnsafeDiagnosticCharacters(value) {
-  return String(value).replace(UNSAFE_DIAGNOSTIC_CHARACTER, (character) => {
-    const codePoint = character.codePointAt(0);
-    return codePoint <= 0xffff
-      ? `\\u${codePoint.toString(16).padStart(4, "0")}`
-      : `\\u{${codePoint.toString(16)}}`;
-  });
-}
-
-function safeQuote(value) {
-  let serialized;
-  if (typeof value === "string") {
-    const clipped = value.length > MAX_DIAGNOSTIC_STRING_LENGTH
-      ? `${value.slice(0, MAX_DIAGNOSTIC_STRING_LENGTH)}...`
-      : value;
-    serialized = JSON.stringify(clipped);
-  } else if (value === null || typeof value === "boolean") {
-    serialized = String(value);
-  } else if (typeof value === "number" && Number.isFinite(value)) {
-    serialized = String(value);
-  } else {
-    serialized = `"<${Array.isArray(value) ? "array" : typeof value}>"`;
-  }
-  return escapeUnsafeDiagnosticCharacters(serialized);
-}
-
-function createErrorList() {
-  const errors = [];
-  Object.defineProperty(errors, "push", {
-    value(...messages) {
-      const remaining = LIMITS.validationErrors - this.length;
-      if (remaining > 0) {
-        Array.prototype.push.apply(this, messages.slice(0, remaining).map(escapeUnsafeDiagnosticCharacters));
-      }
-      return this.length;
-    },
-  });
-  return errors;
-}
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -318,25 +281,6 @@ function preflightDocument(root) {
   return errors;
 }
 
-function hasValidUnicodeScalarValues(value) {
-  let index = 0;
-  while (index < value.length) {
-    const first = value.charCodeAt(index++);
-    if (first >= 0xd800 && first <= 0xdbff) {
-      if (index >= value.length) return false;
-      const second = value.charCodeAt(index++);
-      if (second < 0xdc00 || second > 0xdfff) return false;
-    } else if (first >= 0xdc00 && first <= 0xdfff) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function hasVisibleProse(value) {
-  return hasValidUnicodeScalarValues(value) && VISIBLE_CONTENT.test(value);
-}
-
 function isVisibleText(value, maxLength = MAX_TEXT_LENGTH) {
   return typeof value === "string" &&
     value.length > 0 &&
@@ -372,17 +316,6 @@ function canonicalCoverageId(refs) {
     throw new TypeError("canonical_refs has missing or unexpected fields");
   }
   return fields.map((field) => encodeCanonicalRef(refs[field])).join("::");
-}
-
-function isSafeRelativePath(value) {
-  if (typeof value !== "string" || value.length === 0 || !hasValidUnicodeScalarValues(value) || value.trim() !== value || PATH_FORBIDDEN_CHARACTER.test(value) || value.includes("\\") || value.includes(":")) return false;
-  if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value) || /^[A-Za-z]:/.test(value) || value.startsWith("~")) return false;
-  return value.split("/").every((segment) =>
-    segment !== "" &&
-    segment !== "." &&
-    segment !== ".." &&
-    !/[ .]$/u.test(segment) &&
-    !WINDOWS_RESERVED_COMPONENT.test(segment));
 }
 
 function isSafeAgentId(value) {
@@ -716,46 +649,6 @@ function collectUnitErrors(unit, index) {
   validateStateInvariants(unit, base, errors);
 
   return errors;
-}
-
-function readFileWithinLimit(file) {
-  const noFollow = fs.constants.O_NOFOLLOW;
-  const nonBlock = fs.constants.O_NONBLOCK;
-  if (!Number.isInteger(noFollow) || noFollow === 0 || !Number.isInteger(nonBlock) || nonBlock === 0) {
-    // Node exposes no race-safe fallback on these platforms, so reject all inputs.
-    throw new SafeInputError("OS no-follow and nonblocking input protection is unavailable");
-  }
-
-  let descriptor;
-  try {
-    descriptor = fs.openSync(file, fs.constants.O_RDONLY | noFollow | nonBlock);
-  } catch (error) {
-    if (error && (error.code === "ELOOP" || error.code === "EMLINK")) throw new SafeInputError("input must not be a symlink");
-    throw error;
-  }
-  try {
-    const stat = fs.fstatSync(descriptor);
-    if (!stat.isFile()) throw new SafeInputError("input must be a regular file");
-    if (stat.size > MAX_INPUT_BYTES) throw new SafeInputError(`input exceeds ${MAX_INPUT_BYTES} byte limit`);
-
-    const chunks = [];
-    const buffer = Buffer.allocUnsafe(64 * 1024);
-    let bytesRead = 0;
-    while (true) {
-      const count = fs.readSync(descriptor, buffer, 0, buffer.length, null);
-      if (count === 0) break;
-      bytesRead += count;
-      if (bytesRead > MAX_INPUT_BYTES) throw new SafeInputError(`input exceeds ${MAX_INPUT_BYTES} byte limit`);
-      chunks.push(Buffer.from(buffer.subarray(0, count)));
-    }
-    try {
-      return UTF8_DECODER.decode(Buffer.concat(chunks, bytesRead));
-    } catch {
-      throw new SafeInputError("input is not valid UTF-8");
-    }
-  } finally {
-    fs.closeSync(descriptor);
-  }
 }
 
 function validateDocument(ledger) {
