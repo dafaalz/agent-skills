@@ -376,10 +376,22 @@ export function scheduleRefineBudget(): void {
     }
   }
 
+  let refined = false;
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  const runRefineOnce = () => {
+    if (refined) return;
+    refined = true;
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    void refineBudget();
+  };
+
   const post = (typeof (window as any).scheduler !== "undefined" && typeof (window as any).scheduler.postTask === "function")
     ? (cb: () => void) => (window as any).scheduler.postTask(cb, { priority: "background", delay: MIN_DELAY_MS })
     : (cb: () => void) => setTimeout(cb, MIN_DELAY_MS);
 
-  post(() => void refineBudget());
-  setTimeout(() => void refineBudget(), MAX_WAIT_MS);
+  post(runRefineOnce);
+  fallbackTimer = setTimeout(runRefineOnce, MAX_WAIT_MS);
 }

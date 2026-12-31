@@ -11,18 +11,22 @@ export function detectUnlayeredHostCollision(): string[] {
     try {
       const rules = sheet.cssRules || sheet.rules;
       if (!rules) continue;
-      for (const rule of Array.from(rules)) {
-        if (
-          rule instanceof CSSStyleRule &&
-          rule.selectorText === ":root" &&
-          !rule.parentRule // Parent rule is null when outside any @layer, @media, etc.
-        ) {
-          const text = rule.style.cssText;
-          if (text.includes("--agentfx-sem-")) {
-            collisions.push(sheet.href ?? "<inline>");
+      const scanRules = (ruleList: CSSRuleList, inLayer: boolean): void => {
+        for (const rule of Array.from(ruleList)) {
+          const isLayer = typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule;
+          if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) {
+            scanRules((rule as CSSGroupingRule).cssRules, inLayer || isLayer);
+            continue;
+          }
+          if (rule instanceof CSSStyleRule && !inLayer) {
+            const selectors = rule.selectorText.split(",").map((s) => s.trim().toLowerCase());
+            if (selectors.some((s) => s === ":root" || s === "html") && rule.style.cssText.includes("--agentfx-sem-")) {
+              collisions.push(sheet.href ?? "<inline>");
+            }
           }
         }
-      }
+      };
+      scanRules(rules, false);
     } catch {
       // Cross-origin stylesheet access restriction - safely ignore
     }
