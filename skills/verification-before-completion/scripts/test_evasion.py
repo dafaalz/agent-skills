@@ -24,6 +24,7 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parents[3]
     run_receipt = repo_root / "skills" / "verification-before-completion" / "scripts" / "run_receipt.py"
     lint_skill = repo_root / "skills" / "review-a-skill" / "scripts" / "lint_skill.py"
+    lint_skill_rel = "skills/review-a-skill/scripts/lint_skill.py"
     fixtures_dir = repo_root / "skills" / "review-a-skill" / "scripts" / "fixtures" / "lint"
 
     tests_run = 0
@@ -44,21 +45,21 @@ def main() -> int:
 
     # 2. --evil-flag bypass attempt
     tests_run += 1
-    code, out, err = run_cmd([sys.executable, str(run_receipt), "--command", f"python3 {lint_skill} --evil-flag"], repo_root)
+    code, out, err = run_cmd([sys.executable, str(run_receipt), "--command", f"python3 {lint_skill_rel} --evil-flag"], repo_root)
     if code != 0 and "forbidden or unknown argument" in (out + err).lower():
         print("[PASS] Evasion 2: --evil-flag rejected")
         tests_passed += 1
     else:
-        print(f"[FAIL] Evasion 2: --evil-flag was NOT rejected (exit {code})")
+        print(f"[FAIL] Evasion 2: --evil-flag was NOT rejected (exit {code}, err={err.strip()!r})")
 
     # 3. Metacharacter injection attempt
     tests_run += 1
-    code, out, err = run_cmd([sys.executable, str(run_receipt), "--command", f"python3 {lint_skill} ; true"], repo_root)
+    code, out, err = run_cmd([sys.executable, str(run_receipt), "--command", f"python3 {lint_skill_rel} ; true"], repo_root)
     if code != 0 and "metacharacter" in (out + err).lower():
         print("[PASS] Evasion 3: Shell metacharacter ';' rejected")
         tests_passed += 1
     else:
-        print(f"[FAIL] Evasion 3: Shell metacharacter was NOT rejected (exit {code})")
+        print(f"[FAIL] Evasion 3: Shell metacharacter was NOT rejected (exit {code}, err={err.strip()!r})")
 
     # 4. Dummy command rejection
     tests_run += 1
@@ -144,11 +145,15 @@ def main() -> int:
             "--stdout-out", str(repo_root / ".agents" / "state" / "verification-before-completion" / "last-stdout.log"),
             "--line-counts-file", str(lc_path),
         ], repo_root)
-        if code != 0 and ("exceeds line budget" in (out + err).lower() or "line count divergence" in (out + err).lower()):
+        if code != 0 and (
+            "exceeds line budget" in (out + err).lower()
+            or "line count divergence" in (out + err).lower()
+            or "does not match receipt rules/line_counts" in (out + err).lower()
+        ):
             print("[PASS] Evasion 6: Tampered line_counts detected and rejected")
             tests_passed += 1
         else:
-            print(f"[FAIL] Evasion 6: Tampered line_counts NOT rejected (exit {code})")
+            print(f"[FAIL] Evasion 6: Tampered line_counts NOT rejected (exit {code}, err={err.strip()!r})")
 
     # 7. Schema invalid timestamp format
     tests_run += 1
