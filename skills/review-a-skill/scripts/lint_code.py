@@ -27,7 +27,6 @@ JANKY_18_RE = re.compile(r'\b(?:nominal|frame)\s*\*\s*1\.8\b', re.IGNORECASE)
 FENCE_BLOCK_RE = re.compile(r'```(?:css|tsx?|jsx?|html)?\n([\s\S]*?)```')
 SUBGRID_CQ_RE = re.compile(r'grid-template-columns\s*:\s*subgrid[^}]*?container-type\s*:', re.IGNORECASE)
 BACKDROP_SPRING_RE = re.compile(r'backdrop-filter:[^;]+;[^}]*?type:\s*["\']spring["\']', re.IGNORECASE)
-ANCESTOR_OPEN_TAG_RE = re.compile(r'<(?:div|section|aside|main|header|card)\b([^>]*)>', re.IGNORECASE)
 
 DISTILLED_REF_MAX = {
     "style-presets-and-surfaces.md": 200,
@@ -69,31 +68,51 @@ def scan_text(content: str, filename: str) -> List[Tuple[str, int, str]]:
         if JANKY_18_RE.search(line):
             findings.append((filename, i, "Contradictory janky multiplier 1.8 detected. Must use unified JANKY_MULTIPLIER = 2.5."))
 
-    # In markdown files, inspect within fenced code blocks for multi-line CSS rules
-    code_content = content
+    # In markdown files, inspect each fenced code block independently with accurate line offsets
+    block_slices: List[Tuple[int, str]] = []
     if filename.endswith(".md"):
-        blocks = FENCE_BLOCK_RE.findall(content)
-        code_content = "\n".join(blocks)
+        for m in FENCE_BLOCK_RE.finditer(content):
+            start_line = content.count("\n", 0, m.start(1)) + 1
+            block_slices.append((start_line, m.group(1)))
+    else:
+        block_slices.append((1, content))
 
-    # Multi-line checks: container-type directly inside same rule as subgrid
-    if SUBGRID_CQ_RE.search(code_content):
-        findings.append((filename, 1, "Direct container-type declared on subgrid container. Move containment to nested cell."))
+    tag_token_re = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9._-]*)([^>]*?)(/?)>")
+    void_tags = frozenset({
+        "area", "base", "br", "col", "embed", "hr", "img",
+        "input", "link", "meta", "param", "source", "track", "wbr",
+    })
 
-    # Multi-line checks: backdrop-filter combined with spring transition on same component
-    if BACKDROP_SPRING_RE.search(code_content):
-        findings.append((filename, 1, "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
+    for base_line, block in block_slices:
+        m_sub = SUBGRID_CQ_RE.search(block)
+        if m_sub:
+            ln = base_line + block.count("\n", 0, m_sub.start())
+            findings.append((filename, ln, "Direct container-type declared on subgrid container. Move containment to nested cell."))
 
-    # Ancestor backdrop-blur/filter wrapping motion components (linear scan to avoid O(n^2) backtracking)
-    lower_code = code_content.lower()
-    motion_idx = lower_code.rfind("<motion.")
-    if motion_idx != -1 and ("backdrop-blur" in lower_code or "backdrop-filter" in lower_code):
-        for m in ANCESTOR_OPEN_TAG_RE.finditer(code_content):
-            if m.end() > motion_idx:
-                break
-            attrs_lower = m.group(1).lower()
-            if "backdrop-blur" in attrs_lower or "backdrop-filter" in attrs_lower:
-                findings.append((filename, 1, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
-                break
+        m_bg = BACKDROP_SPRING_RE.search(block)
+        if m_bg:
+            ln = base_line + block.count("\n", 0, m_bg.start())
+            findings.append((filename, ln, "backdrop-filter combined with spring animation on same element. Promotes layer thrashing."))
+
+        ancestor_stack: List[Tuple[str, bool]] = []
+        for tok in tag_token_re.finditer(block):
+            is_close, raw_name, attrs, self_close = tok.groups()
+            name = raw_name.lower()
+            if is_close:
+                for idx in range(len(ancestor_stack) - 1, -1, -1):
+                    if ancestor_stack[idx][0] == name:
+                        del ancestor_stack[idx:]
+                        break
+                continue
+            if name.startswith("motion."):
+                if any(has_blur for _, has_blur in ancestor_stack):
+                    ln = base_line + block.count("\n", 0, tok.start())
+                    findings.append((filename, ln, "Ancestor with backdrop-filter/blur wrapping spring-animated motion component. Causes compositor re-rasterization."))
+                    break
+            if not self_close and name not in void_tags:
+                attrs_lower = attrs.lower()
+                has_blur = ("backdrop-blur" in attrs_lower) or ("backdrop-filter" in attrs_lower)
+                ancestor_stack.append((name, has_blur))
 
     return findings
 
