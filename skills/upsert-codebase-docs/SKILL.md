@@ -8,7 +8,8 @@ description: Use when creating or updating AGENTS.md, CODEBASE.md, and GLOSSARY.
 Create and maintain concise operational documentation files (`AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`) anchored to live repository symbols and manifests.
 
 <HARD-GATE>
-Write-Target Boundary. Declare `UCD_RUN_ID` before Step 1 and store run artifacts and backups under `$UCD_RUN_DIR` (defaulting to `.agents/state/upsert-codebase-docs/$UCD_RUN_ID`). Modify only `AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, and `.agents/references/*.md`. Never edit application source code, configuration files, test suites, or database migrations. Before overwriting any existing documentation file, back it up under `$UCD_RUN_DIR/backups/` and obtain user confirmation.
+Write-Target Boundary. Declare `UCD_RUN_ID` before Step 1 and store run artifacts and backups under `$UCD_RUN_DIR` (defaulting to `.agents/state/upsert-codebase-docs/$UCD_RUN_ID`). Modify only topology-approved documentation files (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, and scoped subdirectory `AGENTS.md`/`CODEBASE.md` listed in `$UCD_RUN_DIR/topology.json` under `backend/`, `frontend/`, `client/`, or `packages/*/`). Never edit application source code, configuration files, test suites, or database migrations. Before overwriting any existing documentation file, back it up under `$UCD_RUN_DIR/backups/<rel_flat>.<timestamp>.bak` and obtain user confirmation.
+Secret-Exposure Boundary. When inspecting `.env` to verify `DB_CONNECTION` or active drivers, read only non-secret driver/engine keys (`DB_CONNECTION`, `CACHE_DRIVER`, `QUEUE_CONNECTION`). Never copy passwords, tokens, API keys, private hostnames, or raw `.env` lines into `AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`, or `$UCD_RUN_DIR/`.
 </HARD-GATE>
 
 ## Modes
@@ -49,44 +50,44 @@ mkdir -p "$UCD_RUN_DIR/backups"
 
 ### Step 1. Workspace topology and stack profiling
 
-Run `bash "$UCD_SCAN_SCRIPT" . > "$UCD_RUN_DIR/topology.json"`, classify the project (`single-root`, `multi-tier-decoupled`, `desktop-hybrid`, or `monorepo-workspace`) via `references/topology-detection.md`, and inspect manifests and `.env` via `references/stack-profilers.md`.
+Run `bash "$UCD_SCAN_SCRIPT" . > "$UCD_RUN_DIR/topology.json"`, classify the project (`single-root`, `multi-tier-decoupled`, `desktop-hybrid`, or `monorepo-workspace`) via `references/topology-detection.md`, and inspect manifests plus non-secret driver keys via `references/stack-profilers.md`.
 
-Completion criterion. `$UCD_RUN_DIR/topology.json` exists as valid JSON recording detected topology, runtime versions, and manifests.
+Completion criterion. `python3 -m json.tool "$UCD_RUN_DIR/topology.json" >/dev/null` exits with status `0` and records `topology`, `manifests`, `runtime_versions`, and clean relative paths in `recommended_targets`.
 
 ### Step 2. Mode selection and contradiction audit
 
 Confirm active mode and persist it to `$UCD_RUN_DIR/mode-plan.json`:
-1. In Mode 2 or Mode 3, check every behavioral claim in existing `AGENTS.md` and `CODEBASE.md` (concurrency, allocation, flags, verification commands) against live symbols in `src/`, `tools/`, and `tests/`. Record `CONFIRMED` or `CONTRADICTED` with `file.ext:line` proof in `$UCD_RUN_DIR/contradiction-audit.md` per `references/drift-heuristics.md`.
+1. In Mode 2 or Mode 3, check every behavioral claim in existing target docs (concurrency, allocation, flags, verification commands) against live code in actual source and test directories (`src/`, `app/`, `skills/`, `scripts/`, `tests/`, or sub-app roots). Record `CONFIRMED` or `CONTRADICTED` with `file.ext:line` proof in `$UCD_RUN_DIR/contradiction-audit.md` per `references/drift-heuristics.md`.
 2. Inspect migrations, routes, dependencies, and verification staleness (> 4 weeks); in Mode 3 emit `$UCD_RUN_DIR/drift-report.md` and skip to Step 6.
 
-Completion criterion. `$UCD_RUN_DIR/mode-plan.json` exists on disk, and in Mode 2 or Mode 3 `$UCD_RUN_DIR/contradiction-audit.md` records `CONFIRMED` or `CONTRADICTED` evidence for every inherited claim.
+Completion criterion. `python3 -m json.tool "$UCD_RUN_DIR/mode-plan.json" >/dev/null` exits with status `0`, and in Mode 2 or Mode 3 `$UCD_RUN_DIR/contradiction-audit.md` records `CONFIRMED` or `CONTRADICTED` evidence for every inherited claim.
 
 ### Step 3. User alignment and backup gate (`Mode 1` and `Mode 2` only)
 
-Copy every existing target file (`AGENTS.md`, `CODEBASE.md`, `GLOSSARY.md`) to `$UCD_RUN_DIR/backups/<file>.<timestamp>.bak`, present detected stack, contradiction audit mismatches, and proposed updates, and wait for explicit user approval.
+Copy every existing target file (including `CLAUDE.md`, `.agents/references/*.md`, and subdirectory `AGENTS.md`/`CODEBASE.md`) to `$UCD_RUN_DIR/backups/<rel_flat>.<timestamp>.bak` (replacing `/` with `__`), present detected stack, contradiction audit mismatches, and proposed updates, and wait for explicit user approval.
 
-Completion criterion. User approves the discovery brief and `$UCD_RUN_DIR/backups/` contains snapshots of all pre-existing targets.
+Completion criterion. User approves the discovery brief and `$UCD_RUN_DIR/backups/` contains collision-free snapshots of all pre-existing targets.
 
 ### Step 4. Drafting `AGENTS.md` (`Mode 1` and `Mode 2` only)
 
-Author or update `AGENTS.md` strictly within 150 lines per `references/agents-standard.md`, preserving custom developer rules in Mode 2 and extracting overflow sections (> 150 lines) into `.agents/references/`.
+Author or update each target `AGENTS.md` strictly within 150 lines per `references/agents-standard.md`, preserving custom developer rules in Mode 2 and extracting overflow sections (> 150 lines) into `.agents/references/`.
 
-Completion criterion. `AGENTS.md` exists on disk with verified commands, positive rule framing, and `wc -l AGENTS.md <= 150`.
+Completion criterion. Every target `AGENTS.md` exists on disk with verified commands, positive rule framing, and `awk 'END{exit (NR>150)}' "$target_agents"` exits with status `0`.
 
 ### Step 5. Drafting `CODEBASE.md` and `GLOSSARY.md` (`Mode 1` and `Mode 2` only)
 
-Author or update `CODEBASE.md` within 250 lines per `references/codebase-standard.md`, refreshing content inside `<!-- BEGIN AUTO GENERATED: <SECTION> -->` and `<!-- END AUTO GENERATED: <SECTION> -->` delimiters, moving subsystems (> 30 lines) to `.agents/references/<domain>.md`, and updating `GLOSSARY.md`.
+Author or update each target `CODEBASE.md` within 250 lines per `references/codebase-standard.md`, refreshing content inside `<!-- BEGIN AUTO GENERATED: <SECTION> -->` and `<!-- END AUTO GENERATED: <SECTION> -->` delimiters, correcting any `CONTRADICTED` claim logged in Step 2, moving subsystems (> 30 lines) to `.agents/references/<domain>.md`, and updating `GLOSSARY.md`.
 
-Completion criterion. `CODEBASE.md` exists on disk with refreshed staleness date, bounded auto blocks, and `wc -l CODEBASE.md <= 250`.
+Completion criterion. Every target `CODEBASE.md` exists on disk with refreshed staleness date, bounded auto blocks, and `awk 'END{exit (NR>250)}' "$target_codebase"` exits with status `0`.
 
 ### Step 6. Verification, diff audit, and gate testing
 
 Validate line budgets, backup diffs, and documented shell gates:
-1. Run `wc -l AGENTS.md CODEBASE.md > "$UCD_RUN_DIR/verification.txt"` (in Mode 3 record existing counts plus `$UCD_RUN_DIR/drift-report.md` status) confirming `<= 150` and `<= 250`.
+1. Check every existing target `AGENTS.md` with `awk 'END{exit (NR>150)}'` and every existing target `CODEBASE.md` with `awk 'END{exit (NR>250)}'`, logging line counts into `$UCD_RUN_DIR/verification.txt` (in Mode 3 include `$UCD_RUN_DIR/drift-report.md` status).
 2. In Mode 2, capture `diff -u` against each Step 3 backup into `$UCD_RUN_DIR/` (exit `0` or `1`, fail on `> 1`) so line-budget trimming drops zero invariants, caveats, or relocations.
-3. Verify all documented paths exist (`test -f`), confirm removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield zero hits in docs (`grep -Fn` exits `1`), and run every newly added or modified multi-branch gate script against both passing inputs and synthetic failing inputs (without masking main failures) across every conditional branch.
+3. Verify every documented path exists (`test -e`, using `test -d` for trailing `/` directories and `test -f` for files), confirm removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield zero hits (`grep -Fn -- "$sym" "$doc"` exits strictly `1`, failing on `0` or `2`), and run every documented read-only verification gate script against both passing inputs and synthetic failing inputs across conditional branches.
 
-Completion criterion. Line budgets exit `0`, `$UCD_RUN_DIR/verification.txt` exists on disk, Mode 2 `diff -u` confirms zero dropped rules, removed-symbol grep exits `1`, and every documented gate script passes both passing and synthetic fail/branch checks.
+Completion criterion. Line-budget `awk` checks exit `0`, `$UCD_RUN_DIR/verification.txt` exists on disk, Mode 2 `diff -u` confirms zero dropped rules, removed-symbol `grep -Fn --` exits `1`, and documented gate scripts pass both passing and synthetic fail/branch checks.
 
 ## Anti-patterns
 
@@ -103,15 +104,16 @@ Completion criterion. Line budgets exit `0`, `$UCD_RUN_DIR/verification.txt` exi
 
 ## Boundary isolation
 
-Confine writes strictly to `AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, and `$UCD_RUN_DIR/`. Leave application source code, configs, tests, and database migrations untouched.
+Confine writes strictly to topology-approved documentation targets (`AGENTS.md`, `CLAUDE.md`, `CODEBASE.md`, `GLOSSARY.md`, `.agents/references/*.md`, scoped subdirectory `AGENTS.md`/`CODEBASE.md` from `topology.json`) and `$UCD_RUN_DIR/`. Leave application source code, configs, tests, and database migrations untouched, and never copy secret values from `.env`.
 
 ## Quick audit checklist
 
 | Check | Passing condition |
 | --- | --- |
 | Contradiction audit | Every inherited behavioral claim verified in `$UCD_RUN_DIR/contradiction-audit.md` |
-| Backups and diff guard | Step 3 `.bak` snapshots exist and Step 6 `diff -u` confirms zero dropped rules |
+| Backups and diff guard | Step 3 `<rel_flat>.<ts>.bak` snapshots exist and Step 6 `diff -u` confirms zero dropped rules |
+| Secret hygiene | Zero credentials, tokens, or raw `.env` values written to docs or `$UCD_RUN_DIR/` |
 | Gate fail/branch tests | Documented verification scripts reject synthetic failures with zero masked exits |
-| Line budgets and links | `AGENTS.md <= 150`, `CODEBASE.md <= 250`, and `test -f` exits `0` on all paths |
-| Zero symbol ghosts | Removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield zero hits (`grep -Fn` exits `1`) |
+| Line budgets and links | `awk` exits `0` (`AGENTS.md <= 150`, `CODEBASE.md <= 250`) and `test -e` exits `0` on all paths |
+| Zero symbol ghosts | Removed symbols from `$UCD_RUN_DIR/contradiction-audit.md` yield `grep -Fn --` exit `1` |
 | Style and punctuation | Zero dashes, zero mid-sentence colons, sentence case headings |

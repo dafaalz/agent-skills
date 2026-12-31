@@ -4,26 +4,20 @@ Techniques and signals for auditing codebase documentation drift and applying sa
 
 ## Drift signals
 
-Documentation drifts when code implementation mutates while documentation remains static. Monitor these six signals to determine whether `CODEBASE.md` or `AGENTS.md` require updates:
+Documentation drifts when code implementation mutates while documentation remains static. Monitor these seven signals to determine whether `CODEBASE.md` or `AGENTS.md` require updates:
 
 ### 1. Asymmetric git diff
-Examine recent git commits or working tree status:
+Examine recent git commits (falling back safely on shallow clones or short history) plus live working tree status:
 ```bash
-git diff --name-only HEAD~5..HEAD
+git status --short && git log -n 5 --name-only --pretty=format:
 ```
-If commits modify core business files (`app/Http/Controllers/`, `src/features/`, `app/Models/`, `routes/`) without any corresponding commit touching `CODEBASE.md`, documentation drift is present.
+If commits modify core application files without any corresponding commit touching `CODEBASE.md`, documentation drift is present.
 
 ### 2. Migration and schema drift
-Inspect the database migration directory:
-- For Laravel, check files in `database/migrations/`.
-- For Django, check `migrations/` directories.
-- For Prisma, check `prisma/schema.prisma` or `prisma/migrations/`.
-- For Go and Rust, check `migrations/` or schema definition files.
+Inspect the database migration directory (`database/migrations/`, `migrations/`, or `prisma/schema.prisma`). If any migration file has a timestamp newer than the `Last verified on YYYY-MM-DD` date in `CODEBASE.md`, refresh the schema source-of-truth pointers and CLI introspection commands inside `<!-- BEGIN AUTO GENERATED: DATABASE_SCHEMA -->`.
 
-If any migration file has a timestamp newer than the `Last verified on YYYY-MM-DD` date in `CODEBASE.md`, the entity schema in `CODEBASE.md` must be refreshed.
-
-### 3. Route matrix divergence
-Inspect route declaration files (`routes/api.php`, `src/route.tsx`, `config/routes.rb`). If new endpoints or page routes exist that are absent from the Compact Routing Matrix in `CODEBASE.md`, the routing table requires synchronization.
+### 3. Route entrypoint divergence
+Inspect route declaration files (`routes/api.php`, `src/route.tsx`, `config/routes.rb`). If new route entrypoints or router roots are absent from `<!-- BEGIN AUTO GENERATED: ROUTING_MATRIX -->` in `CODEBASE.md`, update the entrypoint pointers and discovery commands (never paste full static route tables).
 
 ### 4. Manifest and dependency drift
 Compare package manifests (`composer.json`, `package.json`, `Cargo.toml`) against the Technology Stack table in `CODEBASE.md`. New major libraries, upgraded framework versions, or added linters must be reflected in both `AGENTS.md` (commands) and `CODEBASE.md` (stack table).
@@ -36,14 +30,14 @@ Last verified on YYYY-MM-DD
 If the elapsed time between the verified date and the current system date exceeds 28 days (4 weeks), trigger an automatic verification pass across database migrations, routes, and operational commands.
 
 ### 6. Environment and database configuration drift
-Compare the active environment file (`.env`) and live runtime database status against the Technology Stack table in `CODEBASE.md`. If `DB_CONNECTION` in `.env` or runtime CLI output (such as `php artisan db:show`) differs from the documented database engine in `CODEBASE.md`, trigger an immediate database stack update. Never assume `.env.example` or existing documentation reflects the live connection when `.env` exists on disk.
+Compare non-secret driver keys in `.env` (`DB_CONNECTION` only, never reading or copying passwords, tokens, or credentials) and live runtime database status (`php artisan db:show` or equivalent) against the Technology Stack table in `CODEBASE.md`. Never assume `.env.example` or existing documentation reflects the active driver when `.env` exists on disk, and never write raw `.env` values into docs or `$UCD_RUN_DIR/`.
 
 ### 7. Behavioral claim contradiction
 Audit inherited behavioral claims in `AGENTS.md` and `CODEBASE.md` against actual code symbols before keeping or paraphrasing them:
-- Threading and concurrency claims (check `std::thread`, `pthread`, worker pools, and lock/queue primitives in `src/`).
-- Memory allocation and rendering pipeline claims (check ring buffers vs per-draw allocations, heap bounds, and register state in runtime headers).
-- Headless vs GUI flags and side effects (check `src/main.cpp` or CLI entrypoints for synthetic input injection or disabled subsystems).
-- Verification gate fidelity (confirm documented scripts propagate non-zero failures without `|| true` swallowing main exits and cover all documented guard tags).
+- Concurrency and locking claims (check threads, worker pools, locks, or queues in live source files).
+- Allocation, caching, and runtime lifecycle claims (check buffer bounds, state lifecycles, and hot paths in source code).
+- CLI flag and mode side-effect claims (check entrypoints for dry-run, headless, or default behaviors).
+- Verification gate fidelity (confirm documented scripts propagate non-zero failures without `|| true` swallowing main exits and cover all documented branches).
 
 Record each claim as `CONFIRMED` or `CONTRADICTED` with exact `file.ext:line` evidence in `$UCD_RUN_DIR/contradiction-audit.md` (under `.agents/state/upsert-codebase-docs/$UCD_RUN_ID/`).
 
@@ -58,7 +52,7 @@ In `CODEBASE.md`, identify bounded comment markers:
 - `<!-- BEGIN AUTO GENERATED: ROUTING_MATRIX -->`
 
 ### 2. Isolate developer customizations
-Content outside these comment boundaries represents custom architectural notes, subsystem explanations, and design rationale written manually by engineers. Never overwrite or rephrase text outside the delimiters during automated updates.
+Content outside these comment boundaries represents custom architectural notes, subsystem explanations, and design rationale written manually by engineers. Preserve valid custom notes outside the delimiters, modifying prose outside delimiters only to fix `CONTRADICTED` claims from Signal 7 or strip deleted symbol ghosts (`UCD-8`).
 
 ### 3. Replace delimited contents
 Extract the latest state from the codebase (e.g. running `php artisan route:list`, reading new migrations, or inspecting `package.json`). Replace only the lines sitting between the matching `BEGIN` and `END` comments.

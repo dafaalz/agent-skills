@@ -20,7 +20,7 @@ php artisan db:show                        # Inspect active database engine, con
 ```
 
 ### Database and schema discovery
-- Read `.env` first to inspect `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, and `DB_DATABASE`. Use `.env.example` solely as a fallback template when `.env` is absent.
+- Inspect only non-secret driver keys (such as `DB_CONNECTION`) when `.env` is present, using `.env.example` as fallback; never copy `DB_PASSWORD`, tokens, host credentials, or raw `.env` lines into documentation or run artifacts.
 - Run `php artisan db:show` to verify the active runtime database engine and table counts directly.
 - Inspect test configuration files (`phpunit.xml`) to identify in-memory test databases (such as SQLite `:memory:`) and avoid misidentifying test fixtures as the application database.
 - Inspect migrations inside `database/migrations/`.
@@ -36,7 +36,7 @@ php artisan db:show                        # Inspect active database engine, con
 
 ### Manifest and versions
 - Read `package.json` at project root or `frontend/`.
-- Identify package manager via lockfiles such as `bun.lockb`, `pnpm-lock.yaml`, `yarn.lock`, or `package-lock.json`.
+- Identify package manager via lockfiles such as `bun.lock`, `bun.lockb`, `pnpm-lock.yaml`, `yarn.lock`, or `package-lock.json`.
 - Check framework versions in `"dependencies"` such as `react`, `vue`, `svelte`, `next`, or `vite`.
 - Check UI libraries such as `@shadcn/ui`, `tailwindcss`, or `@radix-ui/*`.
 

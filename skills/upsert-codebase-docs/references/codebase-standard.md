@@ -107,7 +107,7 @@ When a repository contains rich features requiring deep explanation:
 3. Add a dedicated pointer row or subsection in `CODEBASE.md`. Include permanent ADR files found in `docs/` or `docs/adr/`:
 ```markdown
 ## Subsystems and deep references
-- [auth-flow.md](file://.agents/references/auth-flow.md) covers authentication and session lifecycle.
-- [audio-engine.md](file://.agents/references/audio-engine.md) covers audio DSP and synthesis engine.
-- [Architecture Decision Records (ADRs)](file://docs/) permanent records of architectural decisions and rejected alternatives.
+- [auth-flow.md](.agents/references/auth-flow.md) covers authentication and session lifecycle.
+- [audio-engine.md](.agents/references/audio-engine.md) covers audio DSP and synthesis engine.
+- [Architecture decision records (ADRs)](docs/) permanent records of architectural decisions and rejected alternatives.
 ```

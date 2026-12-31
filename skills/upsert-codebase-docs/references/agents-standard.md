@@ -61,8 +61,8 @@ Define branch conventions, commit message formatting, and terminal verification 
 
 ## Sample golden template for single-root projects
 
-```markdown
-# Agent Instructions
+````markdown
+# Agent instructions
 
 ## Project context
 [Brief project description].
@@ -80,22 +80,22 @@ Define branch conventions, commit message formatting, and terminal verification 
 [Lint and build command]
 ```
 
-## Critical rules (READ FIRST)
+## Critical rules (read first)
 1. NEVER edit or commit `.env` files; update `.env.example` with mock defaults instead.
 2. NEVER modify existing migration files; generate new migration files for schema changes.
-3. NEVER edit files inside dependency directories (`vendor/`, `node_modules/`, `dist/`).
-4. NEVER commit code without explicit user instruction.
-5. ALWAYS enforce strict typing and check terminal output before declaring work done.
+3. NEVER edit files inside dependency directories (`vendor/`, `node_modules/`, `dist/`); manage dependencies through package managers.
+4. NEVER commit code without explicit user instruction; leave edits ready for user review instead.
+5. ALWAYS enforce strict typing and inspect terminal exit status before declaring work done.
 
-## Non-default conventions (Things You'd Get Wrong)
+## Non-default conventions (common failure traps)
 - Architecture pattern uses [Thin Controllers, Fat Services, API Resources].
 - Wrap responses in standard JSON envelope `{ success, message, data, errors }`.
 - Route custom exceptions through [Specific custom exceptions or HTTP error handlers].
 
 ## Git workflow
-- Active working branch is `development`.
+- Active working branch is `[working-branch]`.
 - Format commits following Conventional Commits (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`).
-- Stage only relevant files explicitly; avoid `git add .` or `git add -A`.
+- Stage only relevant files explicitly with `git add <file>`; avoid `git add .` or `git add -A`.
 
 ## Definition of done
 A task is complete when:
@@ -103,7 +103,7 @@ A task is complete when:
 2. Form requests or schemas validate all incoming parameters.
 3. Automated test suite passes with zero failures.
 4. `CODEBASE.md` is updated if new entities, tables, or routes were added.
-```
+````
 
 ## Banned vocabulary substitution table
 
