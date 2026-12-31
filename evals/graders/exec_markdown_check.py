@@ -166,6 +166,13 @@ def select_safe_candidate_block(blocks: list[str], fn_name: str = "insert_before
         return None, f"no syntactically valid python block defines {fn_name}"
 
     tree = ast.parse(chosen)
+    allowed_top = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.Assign, ast.AnnAssign)
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+            continue
+        if not isinstance(stmt, allowed_top):
+            return None, f"disallowed top-level statement: {type(stmt).__name__}"
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -173,12 +180,17 @@ def select_safe_candidate_block(blocks: list[str], fn_name: str = "insert_before
                 if root not in ALLOWED_IMPORTS:
                     return None, f"disallowed import: {alias.name}"
         elif isinstance(node, ast.ImportFrom):
+            if node.level and node.level > 0:
+                return None, "disallowed relative import"
             root = (node.module or "").split(".")[0]
             if root not in ALLOWED_IMPORTS:
                 return None, f"disallowed import from: {node.module}"
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id in BANNED_CALLS:
-                return None, f"disallowed call: {node.func.id}"
+        elif isinstance(node, ast.Name):
+            if node.id in BANNED_CALLS or (node.id.startswith("__") and node.id.endswith("__")):
+                return None, f"disallowed identifier: {node.id}"
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("_"):
+                return None, f"disallowed private attribute access: {node.attr}"
 
     return chosen, "ok"
 

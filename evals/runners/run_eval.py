@@ -472,9 +472,15 @@ def _invoke_agent_once(
                 os.chmod(iso_home, 0o700)
             elif backend == "agy":
                 iso_home = Path(tempfile.mkdtemp(prefix="eval_agy_home_"))
-                run_env = _prepare_agy_isolated_home(iso_home)
+                run_env = dict(_prepare_agy_isolated_home(iso_home))
+                if extra_env:
+                    run_env.update(extra_env)
             else:
-                run_env = None
+                if extra_env:
+                    run_env = os.environ.copy()
+                    run_env.update(extra_env)
+                else:
+                    run_env = None
             stdout_path = std_dir / "stdout.log"
             stderr_path = std_dir / "stderr.log"
             rc, timed_out = run_streaming_subprocess(
