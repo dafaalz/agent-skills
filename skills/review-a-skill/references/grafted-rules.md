@@ -1,6 +1,6 @@
 # Grafted rules for skill auditing
 
-Load this catalog in Benchmark mode or when drafting drop-in rule patches. Rule IDs stay frozen for historical citation stability (`R10`, `R11`, and `R12` were pruned as non-audit domain rules).
+Load this catalog in Step 2, Benchmark mode, or when drafting drop-in rule patches. Rule IDs stay frozen for historical citation stability (`R10`, `R11`, `R12`, and `R18` were pruned or superseded as non-audit rules).
 
 | ID | Rule | Mechanical requirement | Source |
 |---|---|---|---|
