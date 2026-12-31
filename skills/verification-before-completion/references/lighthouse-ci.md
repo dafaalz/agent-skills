@@ -11,7 +11,8 @@ module.exports = {
   ci: {
     collect: {
       numberOfRuns: 3,
-      startServerCommand: 'npm run preview',
+      startServerCommand: 'npm run build && npm run preview',
+      startServerReadyPattern: 'Local:|listening|ready',
       url: ['http://localhost:4173/'],
       settings: {
         preset: 'desktop',
@@ -28,7 +29,8 @@ module.exports = {
       },
     },
     upload: {
-      target: 'temporary-public-storage',
+      target: 'filesystem',
+      outputDir: '.agents/state/verification-before-completion/lhci',
     },
   },
 };
@@ -44,10 +46,10 @@ Variable container CPU speeds create noisy test failures. Enforce these invarian
 
 ## 3. Local and CI execution commands
 
-Run Lighthouse CI via the standalone runner.
+Run Lighthouse CI using the version pinned in `devDependencies` and lockfile:
 
 ```bash
-npx @lhci/cli@0.14.x autorun
+npx --no-install lhci autorun
 ```
 
 A non-zero exit code blocks the pull request gate if any metric breaches defined thresholds.

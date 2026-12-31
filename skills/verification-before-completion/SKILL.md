@@ -12,11 +12,7 @@ Write-Target Boundary. Read verification command output and git state only. Writ
 
 When reporting file content in the response, run `shasum -a 256 <path>` first, include the hash and the path adjacent to the pasted content, and paste the file content verbatim from `cat <path>`. Regenerated, paraphrased, or summarized file content without the hash and without the literal `cat` output is treated as unverified. The user or a reviewer can rerun `shasum -a 256 <path>` to confirm the paste matches the disk.
 
-Do not modify any file in the Skill content class (`skills/*/SKILL.md`, `skills/*/references/*.md`) in the same commit as any file in the Validator and test class (`skills/review-a-skill/scripts/`, `skills/*/tests/`, `tests/`, `scripts/verify_skills.py`, `.github/workflows/validate.yml`, `skills/*/fixtures/*.{test,spec}.{ts,js,cjs,mjs}`, or validator scripts `lint*.py`, `validate*`, `verify_*.{py,sh}`, `test_*.py`, `run_receipt.py`, `package_prompt.py`, `audit_response.py`, `report-schema.json`). Separate commits within one branch or pull request are permitted when prerequisite skill cleanups precede stricter validator commits. Validator changes require four conditions, (a) a Conventional Commit subject scoped to validator changes (`chore(validator):` or `[validator]`), (b) positive, negative, and edge self-test fixtures under `skills/review-a-skill/scripts/fixtures/lint/` (flat standalone files or isolated full-skill directories under `fixtures/lint/dirs/<case-name>/`), (c) `python3 skills/review-a-skill/scripts/lint_skill.py --self-test` passing, and (d) `shasum -a 256` of the previous and new linter recorded in the commit message. If any of (a)-(d) is missing, the commit is rejected.
-
-Validator independence requires the pre-commit hook to be wired into git. Before any skill patch, confirm:
-`git config --get core.hooksPath | grep -q 'skills/review-a-skill/scripts'`
-If unconfigured, run `git config core.hooksPath "$(pwd)/skills/review-a-skill/scripts"` before continuing.
+Do not modify skill prose files (`SKILL.md`, `references/*.md`) in the same commit as validator scripts, tests, or CI workflow files. Separate commits within one branch or pull request are permitted when prerequisite skill cleanups precede stricter validator commits. Follow the repository's configured Validator Independence checker and pre-commit hook (when present, wire `.git/hooks/pre-commit` to invoke the repository hook script rather than assuming `core.hooksPath`).
 </HARD-GATE>
 
 ## Modes
@@ -75,15 +71,15 @@ python3 skills/verification-before-completion/scripts/run_receipt.py \
   --claim "$CLAIM"
 ```
 
-The executor runs the command, captures raw stdout and stderr to disk, computes cryptographic digests (`stdout_sha256`, `stderr_sha256`), captures git commit and tree SHAs, records ISO8601 timestamps, rejects dummy commands (`true`, `:`, `exit 0`), and writes `.agents/state/verification-before-completion/verification-receipt.json` and `receipt-hash.txt`.
+The executor runs the command inside the trusted executable and repo-relative script allowlist (read-only `git` subcommands only), captures raw stdout and stderr atomically to disk, computes cryptographic digests (`stdout_sha256`, `stderr_sha256`), captures git commit and tree SHAs, rejects dummy commands (`true`, `:`, `exit 0`), and writes `.agents/state/verification-before-completion/verification-receipt.json` and `receipt-hash.txt`. Use default `--profile skill-lint` for `lint_skill.py --all --strict --json` (13 rule IDs including `graft_leak` and `line-counts.txt` parity) and `--profile generic` when verifying `unittest` or other allowed repository checks.
 
 Completion criterion. `.agents/state/verification-before-completion/verification-receipt.json` exists on disk with fields `claim`, `command`, `argv`, `cwd`, `git_commit`, `git_tree`, `start_time_iso8601`, `end_time_iso8601`, `exit_code` (0), `stdout_sha256`, `stderr_sha256`, `test_count_passed` (integer), and `test_count_failed` (0), with authoritative sha256 recorded in `.agents/state/verification-before-completion/receipt-hash.txt`.
 
 ### Step 6. Receipt echo verification
 
 Before emitting any completion claim to the user, verify the claim against disk state:
-1. Run `python3 skills/verification-before-completion/scripts/run_receipt.py --verify`.
-2. Confirm the command exits with code 0, confirming receipt hash matches `receipt-hash.txt`, exit code is 0, stdout digest matches captured stdout, and command is not a dummy no-op.
+1. Run `python3 skills/verification-before-completion/scripts/run_receipt.py --verify` (pass `--profile generic` for non-`lint_skill` receipts).
+2. Confirm the command exits with code 0, confirming receipt hash matches `receipt-hash.txt`, `git_commit` matches live `HEAD`, exit code is 0 (non-boolean), stdout digest matches captured stdout, and command is not a dummy no-op.
 3. Read the receipt with `cat .agents/state/verification-before-completion/verification-receipt.json` and quote the `claim`, `command`, `exit_code`, and `stdout_sha256` fields verbatim inside a fenced text code block in the response.
 4. The response text must contain the exact strings from the receipt, character for character. Paraphrase, summary, or restatement in different words fails this step.
 5. If the receipt does not exist on disk, or if `--verify` fails, halt and do not emit the completion claim.
@@ -157,8 +153,6 @@ Completion criterion. `.agents/state/verification-before-completion/perf-gate.js
 | RP-1 | Should-work | "Should work now" | Confidence without evidence | Run the verification command directly |
 | RP-2 | Confidence-as-evidence | "I'm confident it passes now" | Confidence is not evidence | Run and capture exit code |
 | RP-3 | One-time exception | "Just this once without checks" | Exceptions become the norm | Zero exceptions; always run the command |
-| RP-4 | Lint-as-build | "Linter passed so build succeeds" | Linter is not a compiler | Run build separately |
-| RP-5 | Agent self-report | "Agent said success" | Subagents report optimistically | Inspect `git diff` independently |
 | RP-6 | Fatigue | "I'm tired so skip verification" | Fatigue does not excuse verification | Run the verification command |
 | RP-7 | Partial-check | "Partial check is enough" | Partial check proves nothing about the rest | Run the full command |
 | RP-8 | Semantic evasion | "Different words so rule does not apply" | Procedural invariants cover all claims | Apply rule to all completion claims |

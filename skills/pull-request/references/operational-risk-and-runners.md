@@ -31,6 +31,10 @@ Map repository lockfiles to verification test commands:
 | `poetry.lock` | `poetry run pytest` |
 | `uv.lock` | `uv run pytest` |
 | `Pipfile.lock` | `pipenv run pytest` |
-| `composer.lock` | `vendor/bin/phpunit` |
+| `composer.lock` | `vendor/bin/phpunit` (or `vendor/bin/pest` / `php artisan test` in Laravel/Pest projects) |
 | `go.mod` | `go test ./...` |
 | `Cargo.lock` | `cargo test` |
+| `pyproject.toml` (no lockfile) | `pytest` or `python3 -m unittest` |
+| `Makefile` | Inspect `test` target explicitly before running |
+
+In multi-tier repositories (`backend/` and `frontend/`), inspect subdirectory lockfiles separately and record each executed command.
