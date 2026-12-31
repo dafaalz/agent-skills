@@ -8,14 +8,16 @@ Uses macOS Keychain (service: t3-approval-key) as the EXCLUSIVE secret store.
 Atomic Compare-and-Swap (CAS) consumption prevents concurrent replay races.
 Tokens are strictly bound to the SHA-256 digest of the exact normalized command line.
 """
-import sys
-import os
-import time
-import hmac
 import hashlib
+import hmac
 import json
+import os
+import re
 import shlex
 import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 TOKEN_DIR = Path.home() / "Library/Application Support/t3/tokens"
@@ -23,13 +25,28 @@ TOKEN_DIR.mkdir(parents=True, exist_ok=True)
 TTL_SECONDS = 300
 KEYCHAIN_SERVICE = "t3-approval-key"
 
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _safe_token_path(session_id: str, prefix: str, suffix: str) -> Path:
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id) or ".." in session_id:
+        raise ValueError(f"Invalid session_id: {session_id!r}")
+    base = TOKEN_DIR.resolve()
+    candidate = (base / f"{prefix}{session_id}{suffix}").resolve()
+    if not candidate.is_relative_to(base):
+        raise ValueError(f"Token path escapes token directory: {candidate}")
+    return candidate
+
+
 def compute_cmd_digest(action: str) -> str:
-    try:
-        tokens = shlex.split(action.strip())
-        norm_cmd = " ".join(tokens)
-    except Exception:
-        norm_cmd = action.strip()
-    return hashlib.sha256(norm_cmd.encode("utf-8")).hexdigest()
+    if not isinstance(action, str) or not action.strip():
+        raise ValueError("Action must be a non-empty string")
+    tokens = shlex.split(action.strip(), posix=True)
+    if not tokens:
+        raise ValueError("Action contains no executable tokens")
+    canonical = json.dumps(tokens, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
 
 def get_secret_key() -> bytes:
     user = os.environ.get("USER", "groundfox")
@@ -44,23 +61,29 @@ def get_secret_key() -> bytes:
     except Exception as e:
         sys.stderr.write(f"[KEYCHAIN ERROR] Failed reading Keychain item: {e}\n")
 
-    # 2. If missing, provision into macOS Keychain
+    # 2. If missing, provision into macOS Keychain via stdin so secret stays out of argv
     new_key = os.urandom(32).hex()
     try:
-        subprocess.run(
-            ["security", "add-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w", new_key, "-U"],
-            capture_output=True, check=True
+        cmd_line = f"add-generic-password -a {shlex.quote(user)} -s {shlex.quote(KEYCHAIN_SERVICE)} -w {shlex.quote(new_key)} -U\n"
+        subprocess.run(["security", "-i"], input=cmd_line, capture_output=True, text=True, check=True)
+        verify = subprocess.run(
+            ["security", "find-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w"],
+            capture_output=True, text=True, check=True
         )
+        if verify.stdout.strip() != new_key:
+            raise RuntimeError("Keychain write verification mismatch")
         return new_key.encode("utf-8")
     except Exception as e:
         sys.stderr.write(f"[KEYCHAIN FATAL] Cannot provision or access macOS Keychain: {e}\n")
         sys.exit(75)
 
+
 def mint_token(session_id: str, action: str) -> str:
+    cmd_digest = compute_cmd_digest(action)
+    token_file = _safe_token_path(session_id, "approval-", f"-{cmd_digest[:16]}.json")
     key = get_secret_key()
     ts = int(time.time())
     nonce = os.urandom(16).hex()
-    cmd_digest = compute_cmd_digest(action)
     payload = f"{session_id}:{cmd_digest}:{ts}:{nonce}".encode("utf-8")
     sig = hmac.new(key, payload, hashlib.sha256).hexdigest()
     token_data = {
@@ -71,16 +94,32 @@ def mint_token(session_id: str, action: str) -> str:
         "nonce": nonce,
         "signature": sig
     }
-    token_file = TOKEN_DIR / f"approval-{session_id}-{cmd_digest[:16]}.json"
-    with open(token_file, "w", encoding="utf-8") as f:
-        json.dump(token_data, f)
+    fd, tmp_name = tempfile.mkstemp(prefix=".approval.", suffix=".tmp", dir=TOKEN_DIR)
+    try:
+        os.chmod(tmp_name, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(token_data, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, token_file)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     print(f"[TOKEN MINTED] Action '{action}' (hash={cmd_digest[:12]}) approved for session '{session_id}'. Nonce={nonce[:8]}... TTL={TTL_SECONDS}s.")
     return str(token_file)
 
+
 def verify_token(session_id: str, action: str) -> bool:
-    cmd_digest = compute_cmd_digest(action)
-    token_file = TOKEN_DIR / f"approval-{session_id}-{cmd_digest[:16]}.json"
-    consuming_file = TOKEN_DIR / f"consuming-{session_id}-{cmd_digest[:16]}-{os.getpid()}-{time.time_ns()}.json"
+    try:
+        cmd_digest = compute_cmd_digest(action)
+        token_file = _safe_token_path(session_id, "approval-", f"-{cmd_digest[:16]}.json")
+        consuming_file = _safe_token_path(session_id, "consuming-", f"-{cmd_digest[:16]}-{os.getpid()}-{time.time_ns()}.json")
+    except ValueError as exc:
+        sys.stderr.write(f"[APPROVAL DENIED 75] Invalid approval parameters: {exc}\n")
+        return False
 
     # Atomic Compare-and-Swap (CAS): atomic rename prevents replay races
     try:

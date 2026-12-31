@@ -391,7 +391,7 @@ def is_control_path(p: str) -> bool:
         "package.json", ".gitattributes", ".gitignore",
         "verification-receipt.json", "receipt-hash.txt", "iteration_counter.json"
     }
-    if basename in exact_control_files:
+    if basename in exact_control_files or (basename.startswith("pinned-") and basename.endswith(".sha256")):
         return True
 
     if basename.startswith("test_") and "tests" in parts:
@@ -409,9 +409,16 @@ def check_iteration_budget(session_id: str, max_iterations: int = MAX_SESSION_IT
     """
     if not session_id or session_id == "default":
         return
-    budget_file = T3_ROOT / f"sessions/{session_id}/iteration_counter.json"
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", session_id) or ".." in session_id:
+        sys.stderr.write(f"[DISPATCH DENIED 89] Invalid session_id for budget tracking: {session_id!r}\n")
+        sys.exit(EC_LOOP_BUDGET_EXCEEDED)
+    sessions_root = (T3_ROOT / "sessions").resolve()
+    budget_file = (sessions_root / session_id / "iteration_counter.json").resolve()
+    if not budget_file.is_relative_to(sessions_root):
+        sys.stderr.write("[DISPATCH DENIED 89] Session budget path escapes sessions root.\n")
+        sys.exit(EC_LOOP_BUDGET_EXCEEDED)
     budget_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(budget_file, "a+") as f:
+    with open(budget_file, "a+", encoding="utf-8") as f:
         fcntl.flock(f.fileno(), fcntl.LOCK_EX)
         try:
             f.seek(0)
@@ -419,9 +426,16 @@ def check_iteration_budget(session_id: str, max_iterations: int = MAX_SESSION_IT
             count = 0
             if content:
                 try:
-                    count = json.loads(content).get("iteration_count", 0)
-                except Exception:
-                    count = 0
+                    parsed = json.loads(content)
+                    if not isinstance(parsed, dict):
+                        raise ValueError("budget root is not a JSON object")
+                    raw_count = parsed.get("iteration_count")
+                    if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 0:
+                        raise ValueError("iteration_count must be a non-negative integer")
+                    count = raw_count
+                except Exception as exc:
+                    sys.stderr.write(f"[DISPATCH DENIED 89] Corrupt iteration budget state ({budget_file}): {exc}\n")
+                    sys.exit(EC_LOOP_BUDGET_EXCEEDED)
             count += 1
             if count > max_iterations:
                 sys.stderr.write(f"[DISPATCH DENIED 89] Hard execution-loop budget exceeded: {count} > {max_iterations}\n")
@@ -643,11 +657,24 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
         if len(argv) < 2 or os.path.basename(argv[1]) != "oxlint":
             sys.stderr.write("[DISPATCH DENIED 72] Raw node interpreter or unapproved script prohibited.\n")
             sys.exit(EC_DENIED_BINARY)
-        repo_root = Path.cwd().resolve()
-        candidate = (repo_root / argv[1]).resolve() if not os.path.isabs(argv[1]) else Path(argv[1]).resolve()
-        allowed_root = (repo_root / "node_modules").resolve()
-        if not candidate.is_file() or not candidate.is_relative_to(allowed_root):
-            sys.stderr.write("[DISPATCH DENIED 72] oxlint binary must resolve inside local node_modules.\n")
+        cwd_resolved = Path.cwd().resolve()
+        ws_root = cwd_resolved
+        for parent in (cwd_resolved, *cwd_resolved.parents):
+            if (parent / ".git").exists():
+                ws_root = parent
+                break
+        candidate = (cwd_resolved / argv[1]).resolve() if not os.path.isabs(argv[1]) else Path(argv[1]).resolve()
+        allowed_roots = []
+        curr = cwd_resolved
+        while True:
+            nm = (curr / "node_modules").resolve()
+            if nm.is_dir():
+                allowed_roots.append(nm)
+            if curr == ws_root or curr == curr.parent:
+                break
+            curr = curr.parent
+        if not candidate.is_file() or not any(candidate.is_relative_to(root) for root in allowed_roots):
+            sys.stderr.write("[DISPATCH DENIED 72] oxlint binary must resolve inside workspace node_modules.\n")
             sys.exit(EC_DENIED_BINARY)
     elif bin_name == "npm":
         banned_npm_flags = ("--prefix", "-C", "--cwd", "--userconfig", "--globalconfig", "--script-shell")
@@ -714,6 +741,9 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
             sys.stderr.write(f"[DISPATCH DENIED 76] Secret path access prohibited in argument: {arg}\n")
             sys.exit(EC_SECRET_PATH_ACCESS)
         if is_control_path(arg):
+            if idx == 1 and bin_name == "node" and os.path.basename(arg) == "oxlint":
+                # Already validated above to resolve inside workspace node_modules.
+                continue
             sys.stderr.write(f"[DISPATCH DENIED 80] Tampering with control path in command prohibited: {arg}\n")
             sys.exit(EC_CONTROL_ARTIFACT_TAMPER)
 

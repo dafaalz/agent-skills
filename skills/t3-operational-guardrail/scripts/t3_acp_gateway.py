@@ -10,19 +10,22 @@ Handles:
 Tracks hash-chained ledgers with out-of-band pinned_last_hash.
 Verifies runtime attestation of control binaries against trusted root.
 """
-import sys
-import os
-import json
-import time
+import fcntl
 import hashlib
+import json
+import os
+import re
+import shlex
 import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 T3_ROOT = Path.home() / "Library/Application Support/t3"
 DISPATCH_BIN = T3_ROOT / "bin/t3_dispatch.py"
 LEDGER_DIR = T3_ROOT / "ledgers"
 LEDGER_DIR.mkdir(parents=True, exist_ok=True)
-PINNED_HASH_FILE = LEDGER_DIR / ".pinned_last_hash"
 
 FALLBACK_TURN_CAP = 8
 
@@ -52,35 +55,72 @@ def verify_runtime_attestation():
         return False
     return True
 
-def get_last_line_hash(ledger_file: Path) -> str:
-    if PINNED_HASH_FILE.exists():
-        try:
-            return PINNED_HASH_FILE.read_text().strip()
-        except Exception:
-            pass
-    if not ledger_file.exists() or ledger_file.stat().st_size == 0:
-        return "0" * 64
-    try:
-        with open(ledger_file, "r", encoding="utf-8") as f:
-            lines = [l.strip() for l in f if l.strip()]
-            if not lines:
-                return "0" * 64
-            last_line = lines[-1]
-            return hashlib.sha256(last_line.encode("utf-8")).hexdigest()
-    except Exception:
-        return "0" * 64
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
-def append_ledger(session_id: str, entry: dict):
-    ledger_file = LEDGER_DIR / f"enforcement-{session_id}.jsonl"
-    entry["ts"] = time.time()
-    prev = get_last_line_hash(ledger_file)
-    entry["prev_hash"] = prev
-    line = json.dumps(entry, sort_keys=True)
-    curr_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
-    with open(ledger_file, "a", encoding="utf-8") as f:
-        f.write(line + "\n")
-    # Pin last hash out-of-band
-    PINNED_HASH_FILE.write_text(curr_hash)
+
+def _safe_session_path(prefix: str, session_id: str, suffix: str) -> Path:
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id) or ".." in session_id:
+        raise ValueError(f"Invalid session_id: {session_id!r}")
+    base = LEDGER_DIR.resolve()
+    candidate = (base / f"{prefix}{session_id}{suffix}").resolve()
+    if not candidate.is_relative_to(base):
+        raise ValueError(f"Session path escapes ledger root: {candidate}")
+    return candidate
+
+
+def get_last_line_hash(ledger_file: Path, pinned_file: Path | None = None) -> str:
+    if not ledger_file.exists() or ledger_file.stat().st_size == 0:
+        ledger_tail = "0" * 64
+    else:
+        with open(ledger_file, "r", encoding="utf-8") as f:
+            lines = [ln.strip() for ln in f if ln.strip()]
+        ledger_tail = hashlib.sha256(lines[-1].encode("utf-8")).hexdigest() if lines else ("0" * 64)
+
+    if pinned_file is not None:
+        if pinned_file.exists():
+            pinned_hash = pinned_file.read_text(encoding="utf-8").strip()
+            if not _HEX64_RE.fullmatch(pinned_hash):
+                raise RuntimeError(f"Corrupt pinned hash file: {pinned_file}")
+            if pinned_hash != ledger_tail:
+                raise RuntimeError(f"Ledger hash mismatch: pinned={pinned_hash} tail={ledger_tail}")
+            return pinned_hash
+        if ledger_tail != ("0" * 64):
+            raise RuntimeError(f"Missing pinned hash for non-empty ledger: {ledger_file}")
+    return ledger_tail
+
+
+def append_ledger(session_id: str, entry: dict) -> None:
+    ledger_file = _safe_session_path("enforcement-", session_id, ".jsonl")
+    pinned_file = _safe_session_path("pinned-", session_id, ".sha256")
+    lock_file = _safe_session_path("enforcement-", session_id, ".lock")
+    with open(lock_file, "a+", encoding="utf-8") as mutex:
+        fcntl.flock(mutex.fileno(), fcntl.LOCK_EX)
+        try:
+            entry["ts"] = time.time()
+            entry["prev_hash"] = get_last_line_hash(ledger_file, pinned_file)
+            line = json.dumps(entry, sort_keys=True)
+            curr_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
+            with open(ledger_file, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            fd, tmp_name = tempfile.mkstemp(prefix=".pinned.", suffix=".tmp", dir=LEDGER_DIR)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as pf:
+                    pf.write(curr_hash + "\n")
+                    pf.flush()
+                    os.fsync(pf.fileno())
+                os.replace(tmp_name, pinned_file)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+        finally:
+            fcntl.flock(mutex.fileno(), fcntl.LOCK_UN)
+
 
 def inject_pinned(manifest_path: Path, ctx: list) -> str:
     if not manifest_path.exists():
@@ -91,45 +131,41 @@ def inject_pinned(manifest_path: Path, ctx: list) -> str:
     ctx.insert(0, pinned_block)
     return digest
 
+
 def handle_tool_call(session_id: str, tool_name: str, args: dict, manifest_path: Path = None, expected_hash: str = None, turn_count: int = 1, is_fallback: bool = False) -> dict:
     if not verify_runtime_attestation():
         return {"status": "denied", "exit_code": 80, "error": "Control binary runtime attestation mismatch"}
-
+    if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id) or ".." in session_id:
+        return {"status": "denied", "exit_code": 80, "error": "Invalid session_id"}
     if is_fallback and turn_count > FALLBACK_TURN_CAP:
         sys.stderr.write(f"[GATEWAY DENIED 78] Fallback mode turn cap exceeded ({turn_count} > {FALLBACK_TURN_CAP}).\n")
         return {"status": "denied", "exit_code": 78, "error": "Fallback turn cap exceeded"}
 
-    # Extract payload based on tool or ACP wire method
     if tool_name in {"run_command", "terminal/create"}:
-        cmd = args.get("command", "")
+        cmd = str(args.get("command", ""))
         extra_args = args.get("args", [])
-        if extra_args:
-            payload = f"{cmd} {' '.join(extra_args)}"
-        else:
-            payload = cmd
+        payload = f"{cmd} {' '.join(shlex.quote(str(a)) for a in extra_args)}" if extra_args else cmd
     elif tool_name in {"edit_file", "create_file", "view_file", "fs/read_text_file", "fs/write_text_file"}:
-        payload = args.get("path", "")
+        payload = str(args.get("path", ""))
     elif tool_name in {"read_url_content", "search_web"}:
-        payload = args.get("url", "") or args.get("query", "")
+        payload = str(args.get("url", "") or args.get("query", ""))
     else:
         payload = ""
 
     targets_str = ""
-    if manifest_path and manifest_path.exists():
+    if manifest_path is not None:
         try:
-            with open(manifest_path, "r") as mf:
+            with open(manifest_path, "r", encoding="utf-8") as mf:
                 mdata = json.load(mf)
-                targets_str = ",".join(mdata.get("targets", []))
-        except Exception:
-            pass
+            targets = mdata.get("targets", []) if isinstance(mdata, dict) else None
+            if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
+                raise ValueError("manifest targets must be a list of strings")
+            targets_str = ",".join(targets)
+        except Exception as exc:
+            sys.stderr.write(f"[GATEWAY DENIED 80] Manifest parse failure ({manifest_path}): {exc}\n")
+            return {"status": "denied", "exit_code": 80, "error": f"Manifest parse failure: {exc}"}
 
-    cmd = [
-        sys.executable, str(DISPATCH_BIN),
-        "--tool", tool_name,
-        "--payload", payload,
-        "--targets", targets_str,
-        "--session", session_id
-    ]
+    cmd = [sys.executable, str(DISPATCH_BIN), "--tool", tool_name, "--payload", payload, "--targets", targets_str, "--session", session_id]
     if expected_hash:
         cmd.extend(["--hash", expected_hash])
 
