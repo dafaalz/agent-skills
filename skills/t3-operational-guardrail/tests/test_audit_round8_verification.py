@@ -108,7 +108,12 @@ def test_audit_invariants():
     target_cmd = "git push origin feat-auth"
 
     # Verify unapproved push exits 75
-    res_unauth = run_cmd("run_command", {"command": target_cmd})
+    res_unauth = subprocess.run([
+        sys.executable, str(DISPATCH),
+        "--tool", "run_command",
+        "--payload", target_cmd,
+        "--session", sess,
+    ], capture_output=True, text=True)
     assert res_unauth.returncode == 75, f"Unapproved push expected 75, got {res_unauth.returncode}"
     print(f"  [PASS] Case {total:02d}: Unapproved git push -> Exited 75 as expected.")
     passed += 1

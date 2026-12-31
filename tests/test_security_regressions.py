@@ -383,6 +383,74 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
         res = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_wave4_dispatch_router_and_brief_lint(self) -> None:
+        td = _load_module("reg_t3_td_w4", "skills/t3-operational-guardrail/scripts/t3_dispatch.py")
+        self.assertTrue(td.is_secret_path(".env:backup"))
+        self.assertTrue(td.is_secret_path("HEAD:.env"))
+        self.assertTrue(td.is_secret_path("id_rsa:copy"))
+        with patch.object(td, "verify_runtime_attestation", return_value=True):
+            for bad_url in ("https://allowed.com@evil.com/x", "https://evil.com#https://allowed.com", "https://evil.com"):
+                with self.assertRaises(SystemExit) as ctx:
+                    td.validate_network_tool("read_url_content", bad_url, allowed_hosts=["allowed.com"])
+                self.assertEqual(ctx.exception.code, 76)
+            td.validate_network_tool("read_url_content", "https://allowed.com?x=1", allowed_hosts=["allowed.com"])
+
+        tr = _load_module("reg_t3_tr_w4", "skills/t3-operational-guardrail/scripts/t3_router.py")
+        with tempfile.TemporaryDirectory() as d:
+            tr.STATE_FILE = Path(d) / "state.json"
+            tr.STATE_FILE.write_text("{corrupt", encoding="utf-8")
+            self.assertEqual(tr.load_state()["circuits"][tr.PRIMARY_MODEL]["state"], "OPEN")
+
+        tbl = _load_module("reg_t3_bl_w4", "skills/t3-operational-guardrail/scripts/t3-brief-lint.py")
+        with tempfile.TemporaryDirectory() as d:
+            bp = Path(d) / "b.json"
+            bp.write_text(json.dumps({"mode": "implement", "targets": [123], "allowed_tools": ["view_file"]}), encoding="utf-8")
+            self.assertEqual(tbl.lint_brief(bp), 85)
+            bp.write_text(json.dumps({"mode": "implement", "targets": ["a/../b.txt"], "allowed_tools": ["view_file"]}), encoding="utf-8")
+            self.assertEqual(tbl.lint_brief(bp), 85)
+
+    def test_wave4_evals_lint_audit_and_motion(self) -> None:
+        cab = _load_module("reg_cab_w4", "evals/runners/compare_ab.py")
+        self.assertEqual(cab.compare_matrices({"a": [True, True, True]}, {"b": [True, True, True]}, min_k=3)["verdict"], "UNBALANCED_OR_INCOMPLETE_RUNS")
+        self.assertEqual(cab.main(["compare_ab.py", "a.json"]), 2)
+
+        jg = _load_module("reg_jg_w4", "evals/graders/judge.py")
+        crit = jg.Criterion(id="c1", question="q", require_quote_when_true=True)
+        ok, rows = jg.verify_judge_output(json.dumps({"results": [{"id": "c1", "pass": True, "quote": None, "reason": "r"}]}), "The value is none.", [crit])
+        self.assertFalse(ok)
+        self.assertFalse(rows[0]["grounded"])
+
+        ar = _load_module("reg_ar_w4", "skills/web-advisor-prompt/scripts/audit_response.py")
+        self.assertFalse(any(p.search('sed "s/a/b/" f && rm -r d') for p, _ in ar.GNU_PATTERNS))
+        self.assertTrue(any(p.search("grep -r -P foo file.txt") for p, _ in ar.GNU_PATTERNS))
+
+        ls = _load_module("reg_ls_w4", "skills/review-a-skill/scripts/lint_skill.py")
+        with tempfile.TemporaryDirectory() as d:
+            sd = Path(d) / "myskill"
+            (sd / "references").mkdir(parents=True)
+            fnd = ls.check_references(sd, "See references/../../outside.md for info.")
+            self.assertTrue(any("escapes references directory" in x.message for x in fnd), fnd)
+
+        vm = _load_module("reg_vm_w4", "skills/ui-motion/scripts/verify_motion.py")
+        with tempfile.TemporaryDirectory() as d:
+            rd = Path(d)
+            (rd / "gate.json").write_text("[]", encoding="utf-8")
+            self.assertTrue(any("JSON object" in e for e in vm.check_author(rd, [])))
+        self.assertIsNotNone(vm.ANCHOR_SCALE_RE.search('<button active:scale-95 role="combobox" />'))
+
+        with tempfile.TemporaryDirectory() as d:
+            sub = Path(d) / 'dir"quote'
+            (sub / "backend").mkdir(parents=True)
+            (sub / "backend" / "package.json").write_text("{}", encoding="utf-8")
+            out = subprocess.check_output(
+                ["bash", str(REPO_ROOT / "skills/upsert-codebase-docs/scripts/scan-topology.sh")],
+                cwd=sub,
+                text=True,
+            )
+            parsed = json.loads(out)
+            self.assertTrue(parsed["directory"].endswith('dir"quote'))
+            self.assertIn("backend/package.json", parsed["manifests"])
+
 
 if __name__ == "__main__":
     unittest.main()

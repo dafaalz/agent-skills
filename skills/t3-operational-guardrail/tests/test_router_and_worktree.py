@@ -11,23 +11,25 @@ def test_router():
     print("Testing t3_router.py circuit breaker...")
     # 1. Reset state
     subprocess.run([sys.executable, str(ROUTER), "success"], check=True)
-    
-    # 2. Query normal routing
-    res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True, check=True)
-    assert "gemini-3.8-flash-high" in res.stdout, "Default route must be primary"
+    try:
+        # 2. Query normal routing
+        res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True, check=True)
+        assert "gemini-3.8-flash-high" in res.stdout, "Default route must be primary"
 
-    # 3. Simulate 3 consecutive 503 errors to trip circuit
-    for _ in range(3):
-        subprocess.run([sys.executable, str(ROUTER), "error", "gemini-3.8-flash-high", "503"], check=True)
+        # 3. Simulate 3 consecutive 503 errors to trip circuit
+        for _ in range(3):
+            subprocess.run([sys.executable, str(ROUTER), "error", "gemini-3.8-flash-high", "503"], check=True)
 
-    # 4. Check fallback for read-only
-    res = subprocess.run([sys.executable, str(ROUTER), "read_only"], capture_output=True, text=True, check=True)
-    assert "deepseek-v4.1-flash-free" in res.stdout, "Read-only must fallback to deepseek when circuit open"
+        # 4. Check fallback for read-only
+        res = subprocess.run([sys.executable, str(ROUTER), "read_only"], capture_output=True, text=True, check=True)
+        assert "deepseek-v4.1-flash-free" in res.stdout, "Read-only must fallback to deepseek when circuit open"
 
-    # 5. Check fail-closed for mutation when primary open
-    res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True)
-    assert res.returncode == 78, f"Expected 78 fail-closed on mutation during open circuit, got {res.returncode}"
-    print("  [PASS] Router Circuit Breaker tripped and failed closed as expected.")
+        # 5. Check fail-closed for mutation when primary open
+        res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True)
+        assert res.returncode == 78, f"Expected 78 fail-closed on mutation during open circuit, got {res.returncode}"
+        print("  [PASS] Router Circuit Breaker tripped and failed closed as expected.")
+    finally:
+        subprocess.run([sys.executable, str(ROUTER), "success"], check=False)
 
 def test_worktree_queue():
     print("Testing t3_worktree_queue.py lock and conflict policy...")

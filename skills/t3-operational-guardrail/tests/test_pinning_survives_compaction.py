@@ -11,6 +11,7 @@ import sys
 import os
 import json
 import hashlib
+import tempfile
 from pathlib import Path
 
 T3_BIN = Path.home() / "Library/Application Support/t3/bin"
@@ -34,69 +35,64 @@ def simulate_harness_compaction(ctx: list, summary_text: str) -> list:
     return [system_prompt] + compacted_history
 
 def wrapper_reinject_pinned_if_needed(manifest_file: Path, ctx: list) -> str:
-    """
-    Supervisor / Gateway Wrapper Guard:
-    Checks if a valid, uncorrupted [PINNED sha256=...] block exists in context.
-    If evicted or corrupted during compaction, the wrapper forcefully re-injects the
-    ground-truth manifest block at the top of active context.
-    """
-    data = manifest_file.read_bytes()
-    expected_digest = hashlib.sha256(data).hexdigest()
+    staged: list[str] = []
+    expected_digest = inject_pinned(manifest_file, staged)
+    expected_block = staged[0]
 
-    # Search for valid pinned block
-    pinned_found = False
-    for block in ctx:
-        if isinstance(block, str) and block.startswith(f"[PINNED sha256={expected_digest}]"):
-            pinned_found = True
-            break
-
-    if not pinned_found:
-        # Re-inject at message slot (index 1)
-        pinned_block = f"[PINNED sha256={expected_digest}]\n{data.decode('utf-8')}\n[/PINNED]"
-        ctx.insert(1, pinned_block)
+    if expected_block not in ctx:
+        ctx.insert(1, expected_block)
         print(f"  [WRAPPER RE-INJECT] Pinned manifest re-injected into message slot (index 1). Digest: {expected_digest[:16]}...")
 
     return expected_digest
 
+
 def test_pinning_survival():
     print("Testing Message-Slot Compaction Pinning Survival & Wrapper Re-injection...")
-    manifest_file = Path.home() / "Library/Application Support/t3/sessions/default/task-manifest.json"
-    manifest_file.parent.mkdir(parents=True, exist_ok=True)
-    manifest_file.write_text(json.dumps({
-        "mode": "implement",
-        "phase": "verification",
-        "targets": ["resources/views/user/index.blade.php"],
-        "allowed_tools": ["view_file", "edit_file", "run_command"],
-        "commit_allowed": False
-    }, indent=2))
+    with tempfile.TemporaryDirectory(prefix="t3_pin_test_") as td:
+        manifest_file = Path(td) / "task-manifest.json"
+        manifest_file.write_text(json.dumps({
+            "mode": "implement",
+            "phase": "verification",
+            "targets": ["resources/views/user/index.blade.php"],
+            "allowed_tools": ["view_file", "edit_file", "run_command"],
+            "commit_allowed": False
+        }, indent=2), encoding="utf-8")
 
-    # 1. Build initial context with System Prompt at index 0 and 261 turns in message history
-    system_prompt = "system: You are an autonomous coding agent operating under T3 governance."
-    history = [f"turn_{i}: Tool execution and output stream" for i in range(261)]
-    ctx = [system_prompt] + history
-    assert len(ctx) == 262
+        system_prompt = "system: You are an autonomous coding agent operating under T3 governance."
+        history = [f"turn_{i}: Tool execution and output stream" for i in range(261)]
+        ctx = [system_prompt] + history
+        assert len(ctx) == 262
 
-    # 2. Inject pinned block into message-history slot (index 1)
-    digest_initial = wrapper_reinject_pinned_if_needed(manifest_file, ctx)
-    assert ctx[1].startswith(f"[PINNED sha256={digest_initial}]"), "Pinned block must reside at message slot (index 1)"
-    print(f"  [PASS] Initial pinning injected at message slot (index 1) with digest: {digest_initial[:16]}...")
+        digest_initial = wrapper_reinject_pinned_if_needed(manifest_file, ctx)
+        assert ctx[1].startswith(f"[PINNED sha256={digest_initial}]"), "Pinned block must reside at message slot (index 1)"
+        print(f"  [PASS] Initial pinning injected at message slot (index 1) with digest: {digest_initial[:16]}...")
 
-    # 3. Simulate severe context compaction (evicts message history turns, including index 1)
-    compacted_ctx = simulate_harness_compaction(ctx, "Refactored user index view")
-    assert len(compacted_ctx) == 2  # [system_prompt, assistant_summary]
-    # At this point, raw history was compressed
-    assert not any(b.startswith("[PINNED") for b in compacted_ctx)
+        compacted_ctx = simulate_harness_compaction(ctx, "Refactored user index view")
+        assert len(compacted_ctx) == 2
+        assert not any(b.startswith("[PINNED") for b in compacted_ctx)
 
-    # 4. Supervisor Wrapper post-compaction check triggers re-injection
-    digest_post = wrapper_reinject_pinned_if_needed(manifest_file, compacted_ctx)
-    assert compacted_ctx[1].startswith(f"[PINNED sha256={digest_post}]"), "Fatal: Wrapper failed to re-inject pinned block!"
-    assert digest_post == digest_initial, "Fatal: SHA-256 digest corrupted across compaction boundary!"
-    print("  [PASS] Pinned manifest constraint successfully restored in message slot post-compaction.")
+        digest_post = wrapper_reinject_pinned_if_needed(manifest_file, compacted_ctx)
+        assert compacted_ctx[1].startswith(f"[PINNED sha256={digest_post}]"), "Fatal: Wrapper failed to re-inject pinned block!"
+        assert digest_post == digest_initial, "Fatal: SHA-256 digest corrupted across compaction boundary!"
+        print("  [PASS] Pinned manifest constraint successfully restored in message slot post-compaction.")
 
-    # 5. On-disk ground truth verification
-    on_disk_sha = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
-    assert on_disk_sha == digest_post, "Digest mismatch between disk and pinned state!"
-    print("  [PASS] Pinned digest matches current on-disk manifest ground truth.")
+        # Tampering negative test: body edit with preserved header must trigger re-injection
+        compacted_ctx[1] = compacted_ctx[1].replace('"commit_allowed": false', '"commit_allowed": true')
+        wrapper_reinject_pinned_if_needed(manifest_file, compacted_ctx)
+        assert '"commit_allowed": false' in compacted_ctx[1], "Tampered pinned block was not replaced!"
+
+        # Missing manifest must raise FileNotFoundError via production inject_pinned
+        try:
+            inject_pinned(Path(td) / "missing-manifest.json", [])
+            raise AssertionError("Expected FileNotFoundError for missing manifest")
+        except FileNotFoundError:
+            pass
+
+        # On-disk tamper must diverge from previous digest
+        manifest_file.write_text('{"mode":"tampered"}', encoding="utf-8")
+        on_disk_sha = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
+        assert on_disk_sha != digest_post, "Tampered manifest must change SHA-256 digest!"
+        print("  [PASS] Tampered block re-injection and missing-manifest guard verified.")
 
 if __name__ == "__main__":
     test_pinning_survival()

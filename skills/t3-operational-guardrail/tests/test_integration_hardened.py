@@ -69,14 +69,17 @@ def test_router_mutation_fail_closed():
     print("Testing router mutation fail-closed when circuit is open (EC 78)...")
     # Reset
     subprocess.run([sys.executable, str(ROUTER), "success"], check=True)
-    # Trip circuit with 3 failures
-    for _ in range(3):
-        subprocess.run([sys.executable, str(ROUTER), "error", "gemini-3.8-flash-high", "503"], check=True)
+    try:
+        # Trip circuit with 3 failures
+        for _ in range(3):
+            subprocess.run([sys.executable, str(ROUTER), "error", "gemini-3.8-flash-high", "503"], check=True)
 
-    # Request mutation -> Must fail with 78
-    res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True)
-    assert res.returncode == 78, f"Expected EC 78 on open circuit mutation, got {res.returncode}"
-    print("  [PASS] Router fail-closed on mutation with EC 78 as expected.")
+        # Request mutation -> Must fail with 78
+        res = subprocess.run([sys.executable, str(ROUTER), "mutation"], capture_output=True, text=True)
+        assert res.returncode == 78, f"Expected EC 78 on open circuit mutation, got {res.returncode}"
+        print("  [PASS] Router fail-closed on mutation with EC 78 as expected.")
+    finally:
+        subprocess.run([sys.executable, str(ROUTER), "success"], check=False)
 
 if __name__ == "__main__":
     test_manifest_hash_check()
