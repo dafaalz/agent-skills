@@ -53,7 +53,7 @@ echo "Found $TOTAL test files"
 echo ""
 
 COUNT=0
-RUNNER_LOG="$(mktemp -t find_polluter_log)"
+RUNNER_LOG="$(mktemp "${TMPDIR:-/tmp}/find_polluter_log.XXXXXX")"
 trap 'rm -f "$RUNNER_LOG"' EXIT
 for TEST_FILE in "${TEST_FILES[@]}"; do
   COUNT=$((COUNT + 1))
