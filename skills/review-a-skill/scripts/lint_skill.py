@@ -733,10 +733,13 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
     findings: list[Finding] = []
     ref_matches = set(REF_LINK_RE.findall(prose_text))
     ref_dir = skill_dir / "references"
+    ref_root_resolved = ref_dir.resolve()
 
     for ref_rel in sorted(ref_matches):
-        target_ref = ref_dir / ref_rel
-        if not target_ref.is_file():
+        target_ref = (ref_dir / ref_rel).resolve()
+        if not target_ref.is_relative_to(ref_root_resolved):
+            findings.append(Finding("reference", f"Reference link escapes references directory: references/{ref_rel}"))
+        elif not target_ref.is_file():
             findings.append(Finding("reference", f"Referenced file missing on disk: references/{ref_rel}"))
 
     skill_root_resolved = skill_dir.resolve()
@@ -789,7 +792,8 @@ def check_references(skill_dir: Path, prose_text: str) -> list[Finding]:
             nested_refs = [
                 nested
                 for nested in REF_LINK_RE.findall(ref_content)
-                if (ref_dir / nested).exists()
+                if (ref_dir / nested).resolve().is_relative_to(ref_root_resolved)
+                and (ref_dir / nested).resolve().exists()
             ]
             if nested_refs:
                 findings.append(

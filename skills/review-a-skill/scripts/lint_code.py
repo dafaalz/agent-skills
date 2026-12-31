@@ -135,16 +135,18 @@ def run_self_test() -> bool:
     bad_html = "<style>:root { --agentfx-line-height: 1.55; }</style>"
     good_html = "<style>:root { --agentfx-line-height: 1.5rem; --line-height-body: 1.55; } body { line-height: 1.55; }</style>"
     bad_backdrop = '<div className="backdrop-blur-md"><motion.div /></div>'
-    good_backdrop = '<motion.div /><div className="backdrop-blur-md">static</div>'
+    good_backdrop = '<div className="backdrop-blur-md">static</div><motion.div />'
+    bad_backdrop_spring = '<motion.div className="backdrop-blur-md" transition={{ type: "spring" }} />'
     bad_findings = scan_text(bad_code, "fixture_bad.tsx")
     good_findings = scan_text(good_code, "fixture_good.tsx")
     bad_html_findings = scan_text(bad_html, "fixture_bad.html")
     good_html_findings = scan_text(good_html, "fixture_good.html")
     bad_backdrop_findings = scan_text(bad_backdrop, "fixture_bad_backdrop.tsx")
     good_backdrop_findings = scan_text(good_backdrop, "fixture_good_backdrop.tsx")
+    bad_backdrop_spring_findings = scan_text(bad_backdrop_spring, "fixture_bad_spring.tsx")
 
-    if len(bad_findings) < 4:
-        print(f"FAIL self-test: expected at least 4 errors in bad fixture, got {len(bad_findings)}: {bad_findings}")
+    if len(bad_findings) != 7:
+        print(f"FAIL self-test: expected 7 errors in bad fixture, got {len(bad_findings)}: {bad_findings}")
         return False
     if len(good_findings) > 0:
         print(f"FAIL self-test: expected 0 errors in good fixture, got {len(good_findings)}: {good_findings}")
@@ -159,7 +161,10 @@ def run_self_test() -> bool:
         print(f"FAIL self-test: expected 1 error in bad backdrop fixture, got {len(bad_backdrop_findings)}: {bad_backdrop_findings}")
         return False
     if len(good_backdrop_findings) > 0:
-        print(f"FAIL self-test: expected 0 errors in good backdrop fixture, got {len(good_backdrop_findings)}: {good_backdrop_findings}")
+        print(f"FAIL self-test: expected 0 errors in closed-sibling backdrop fixture, got {len(good_backdrop_findings)}: {good_backdrop_findings}")
+        return False
+    if len(bad_backdrop_spring_findings) != 1:
+        print(f"FAIL self-test: expected 1 error in backdrop+spring fixture, got {len(bad_backdrop_spring_findings)}: {bad_backdrop_spring_findings}")
         return False
 
     # Check actual code fixtures in owner skill directories (fail-closed if missing)
