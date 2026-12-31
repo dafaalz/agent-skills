@@ -152,14 +152,15 @@ class TestSecurityRegressions(unittest.TestCase):
 
     def test_t3_dispatch_blocks_external_oxlint_and_npm_redirects(self) -> None:
         td = _load_module("reg_t3_dispatch", "skills/t3-operational-guardrail/scripts/t3_dispatch.py")
-        for bad_cmd in (
-            "node /tmp/oxlint",
-            "npm run lint --prefix /tmp/evil",
-            "npm run test --cwd=/tmp/evil",
-        ):
-            with self.assertRaises(SystemExit) as ctx:
-                td.validate_command(bad_cmd)
-            self.assertEqual(ctx.exception.code, td.EC_DENIED_BINARY, bad_cmd)
+        with patch.object(td, "verify_runtime_attestation", return_value=True):
+            for bad_cmd in (
+                "node /tmp/oxlint",
+                "npm run lint --prefix /tmp/evil",
+                "npm run test --cwd=/tmp/evil",
+            ):
+                with self.assertRaises(SystemExit) as ctx:
+                    td.validate_command(bad_cmd)
+                self.assertEqual(ctx.exception.code, td.EC_DENIED_BINARY, bad_cmd)
 
     def test_exec_markdown_check_ast_filter(self) -> None:
         emc = _load_module("reg_exec_md", "evals/graders/exec_markdown_check.py")
@@ -300,13 +301,14 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
 
             old_cwd = Path.cwd()
             try:
-                os.chdir(root)
-                td_mod.validate_command("node node_modules/.bin/oxlint")
-                os.chdir(subdir)
-                td_mod.validate_command("node ../../node_modules/.bin/oxlint")
-                with self.assertRaises(SystemExit) as ctx:
-                    td_mod.validate_command(f"node {evil_target}")
-                self.assertEqual(ctx.exception.code, td_mod.EC_DENIED_BINARY)
+                with patch.object(td_mod, "verify_runtime_attestation", return_value=True):
+                    os.chdir(root)
+                    td_mod.validate_command("node node_modules/.bin/oxlint")
+                    os.chdir(subdir)
+                    td_mod.validate_command("node ../../node_modules/.bin/oxlint")
+                    with self.assertRaises(SystemExit) as ctx:
+                        td_mod.validate_command(f"node {evil_target}")
+                    self.assertEqual(ctx.exception.code, td_mod.EC_DENIED_BINARY)
             finally:
                 os.chdir(old_cwd)
 
