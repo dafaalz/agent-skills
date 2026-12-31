@@ -11,25 +11,16 @@ Verifies:
 7. Edit_file on ~/.gitconfig is blocked as control path (EC 80)
 8. Fail-closed hygiene check on unreadable .git/config (EC 73)
 """
+import os
 import subprocess
 import sys
-import os
-import shutil
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import DISPATCH, dispatch_cmd
 
 def run_dispatch(cmd_str: str, cwd: str, targets: str = ""):
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", "run_command",
-        "--payload", cmd_str,
-        "--targets", targets,
-        "--session", "audit_round9"
-    ]
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_cmd(cmd_str, session="audit_round9", cwd=cwd, targets=targets)
 
 def test_round9_scenarios():
     print("=== Running Audit Round 9 Attack Scenarios ===\n")

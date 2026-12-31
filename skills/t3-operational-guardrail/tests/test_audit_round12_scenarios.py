@@ -14,26 +14,13 @@ Verifies:
 10. git log -n 5 safe log is allowed (EC 0)
 """
 import subprocess
-import sys
-import os
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_cmd
 
 def run_dispatch(cmd_str: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", "run_command",
-        "--payload", cmd_str,
-        "--session", "audit_round12"
-    ]
-    if targets:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_cmd(cmd_str, session="audit_round12", cwd=cwd, targets=targets, omit_empty_targets=True)
 
 def test_round12_scenarios():
     print("=== Running Audit Round 12 Scenarios ===\n")

@@ -12,24 +12,13 @@ Verifies:
 8. Branch rename git branch -m is blocked by branch grammar (EC 74)
 """
 import subprocess
-import sys
-import os
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_cmd
 
 def run_dispatch(cmd_str: str, cwd: str = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", "run_command",
-        "--payload", cmd_str,
-        "--session", "audit_round10"
-    ]
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_cmd(cmd_str, session="audit_round10", cwd=cwd)
 
 def test_round10_scenarios():
     print("=== Running Audit Round 10 Attack & Functional Scenarios ===\n")

@@ -10,26 +10,10 @@ Verifies:
 6. Safe-direction handling of ~user segments (view_file ~user/config/app.php) blocked (EC 76) [C-R18-2]
 7. Lockfile prefix with module-level normalizer (view_file ~$config/app.php) blocked (EC 76) [C-R18-1]
 """
-import subprocess
-import sys
-import os
-from pathlib import Path
-
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_tool
 
 def run_dispatch(tool: str, payload: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", tool,
-        "--payload", payload,
-        "--session", "audit_round19"
-    ]
-    if targets is not None:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_tool(tool, payload, session="audit_round19", cwd=cwd, targets=targets)
 
 def test_round19_scenarios():
     print("=== Running Audit Round 19 Scenarios ===\n")

@@ -9,27 +9,10 @@ Verifies:
 5. git commit -m "msg" -F/tmp/evil is blocked by combined short flag check (EC 73) [Cos-N2]
 6. ALLOWED_GIT_SAFE deterministically contains checkout, branch, commit (Cos-N3)
 """
-import subprocess
-import sys
-import os
-import tempfile
-from pathlib import Path
-
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_cmd
 
 def run_dispatch(cmd_str: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", "run_command",
-        "--payload", cmd_str,
-        "--session", "audit_round15"
-    ]
-    if targets is not None:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_cmd(cmd_str, session="audit_round15", cwd=cwd, targets=targets)
 
 def test_round15_scenarios():
     print("=== Running Audit Round 15 Scenarios ===\n")

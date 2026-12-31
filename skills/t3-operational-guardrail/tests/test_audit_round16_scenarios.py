@@ -12,26 +12,10 @@ Verifies:
 8. view_file .env.swp is blocked as secret path (EC 76) [Cosmetic-Backup Variant]
 9. git log -p config/app.php.orig is blocked as secret path (EC 76) [Cosmetic-Backup Variant]
 """
-import subprocess
-import sys
-import os
-from pathlib import Path
-
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_tool
 
 def run_dispatch(tool: str, payload: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", tool,
-        "--payload", payload,
-        "--session", "audit_round16"
-    ]
-    if targets is not None:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_tool(tool, payload, session="audit_round16", cwd=cwd, targets=targets)
 
 def test_round16_scenarios():
     print("=== Running Audit Round 16 Scenarios ===\n")

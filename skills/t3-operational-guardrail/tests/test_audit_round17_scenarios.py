@@ -7,28 +7,11 @@ Verifies:
 3. git log -p on double-extension backup (config/app.php.bak.orig) blocked as secret paths (EC 76) [C-R16-1]
 4. git log -p ':!config/app.php' blocked fail-closed as secret path (EC 76) [C-R16-2 / SKILL Point 7]
 5. git commit --message="--output=/tmp/evil" tracks commit_msg_indices properly (EC 0) [C-R16-3]
-6. git commit --message="-c legitimate message" defensive invariant check (EC 0) [C-R16-3]
 """
-import subprocess
-import sys
-import os
-from pathlib import Path
-
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import dispatch_tool
 
 def run_dispatch(tool: str, payload: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", tool,
-        "--payload", payload,
-        "--session", "audit_round17"
-    ]
-    if targets is not None:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_tool(tool, payload, session="audit_round17", cwd=cwd, targets=targets)
 
 def test_round17_scenarios():
     print("=== Running Audit Round 17 Scenarios ===\n")
@@ -71,13 +54,6 @@ def test_round17_scenarios():
     print(f"  Returncode: {res5.returncode}")
     assert res5.returncode == 0, f"Expected 0, got {res5.returncode}. Stderr: {res5.stderr}"
     print("  Commit with --message='--output=...' allowed without false-positive EC 73 (EC 0).")
-
-    # 6. git commit --message="-c legitimate message" (C-R16-3 defensive invariant)
-    res6 = run_dispatch("run_command", 'git commit --message="-c legitimate message"')
-    print("\nScenario 6 (git commit --message='-c legitimate message'):")
-    print(f"  Returncode: {res6.returncode}")
-    assert res6.returncode == 0, f"Expected 0, got {res6.returncode}. Stderr: {res6.stderr}"
-    print("  Commit with --message='-c ...' allowed without false-positive EC 73 (EC 0).")
 
     print("\nALL ROUND 17 SCENARIOS PASSED PERFECTLY (100%).\n")
 

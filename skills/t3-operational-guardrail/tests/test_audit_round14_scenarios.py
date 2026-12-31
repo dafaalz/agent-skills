@@ -13,25 +13,13 @@ Verifies:
 """
 import subprocess
 import sys
-import os
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-DISPATCH = T3_BIN / "t3_dispatch.py"
+from _t3_test_harness import DISPATCH, dispatch_cmd
 
 def run_dispatch(cmd_str: str, cwd: str = None, targets: list = None):
-    if cwd is None:
-        cwd = os.getcwd()
-    args = [
-        sys.executable, str(DISPATCH),
-        "--tool", "run_command",
-        "--payload", cmd_str,
-        "--session", "audit_round14"
-    ]
-    if targets is not None:
-        args.extend(["--targets", ",".join(targets)])
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    return dispatch_cmd(cmd_str, session="audit_round14", cwd=cwd, targets=targets)
 
 def test_round14_scenarios():
     print("=== Running Audit Round 14 Scenarios ===\n")
@@ -72,6 +60,12 @@ def test_round14_scenarios():
     print(f"  Returncode: {res.returncode}")
     print(f"  Stderr: {res.stderr.strip()}")
     assert res.returncode == 73, f"Expected 73, got {res.returncode}"
+
+    # 5b. git --no-optional-locks commit -m "-c allowed message" (F0179: R-2 positive subcommand resolution)
+    res_pos = run_dispatch('git --no-optional-locks commit -m "-c allowed message"')
+    print("\nScenario 5b (git --no-optional-locks commit -m '-c allowed message'):")
+    print(f"  Returncode: {res_pos.returncode}")
+    assert res_pos.returncode == 0, f"Expected 0, got {res_pos.returncode}. Stderr: {res_pos.stderr}"
 
     # 6. get_repo_root hardened execution (R-1 verification)
     with tempfile.TemporaryDirectory() as td:
