@@ -400,7 +400,7 @@ def redact_lines(lines: list[str], initial_in_pem: bool = False) -> tuple[list[s
             if not is_high_entropy_secret(val):
                 return match.group(0)
             redaction_count += 1
-            return f'{match.group(1)}[REDACTED]"'
+            return f'{match.group(1)}"[REDACTED]"'
 
         line = JSON_SECRET_RE.sub(replace_json_secret, line)
         redacted.append(line)

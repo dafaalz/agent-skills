@@ -192,14 +192,26 @@ def audit_response(response_path: Path, repo_root: Path) -> tuple[dict[str, obje
         shell_bin = next((shutil.which(c) for c in candidates if shutil.which(c)), None)
         if not shell_bin:
             return
-        res = subprocess.run(
-            [shell_bin, "-n"],
-            input="\n".join(shell_buf) + "\n",
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        try:
+            res = subprocess.run(
+                [shell_bin, "-n"],
+                input="\n".join(shell_buf) + "\n",
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            findings.append(
+                {
+                    "type": "cli_compatibility",
+                    "ref": f"response:{shell_start_line}",
+                    "file": str(response_path),
+                    "status": "PLATFORM_INVALID",
+                    "reason": f"Shell syntax check timed out ({Path(shell_bin).name} -n)",
+                }
+            )
+            return
         if res.returncode != 0:
             detail = (res.stderr.strip().splitlines() or ["syntax error"])[0][:120]
             findings.append(
