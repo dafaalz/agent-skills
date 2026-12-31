@@ -6,9 +6,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+MAX_DOTFILE_BYTES = 256 * 1024
 
 ENV_DRIVER_ALLOWLIST = (
     "DB_CONNECTION",
@@ -80,11 +83,51 @@ def _extract_runtime_versions(root: Path) -> dict[str, str]:
     return versions
 
 
+def _safe_read_text(path: Path, root: Path, max_bytes: int = MAX_DOTFILE_BYTES) -> str | None:
+    """Read a regular non-symlink file inside root using a single fd bounded to max_bytes."""
+    if path.is_symlink():
+        return None
+    root_resolved = root.resolve()
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError:
+        return None
+    if not resolved.is_relative_to(root_resolved):
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
+            return None
+        chunks: list[bytes] = []
+        remaining = max_bytes + 1
+        while remaining > 0:
+            chunk = os.read(fd, min(remaining, 65536))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks)
+        if len(data) > max_bytes:
+            return None
+        return data.decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
 def _extract_env_drivers(root: Path) -> tuple[dict[str, str], str | None]:
     env_file: Path | None = None
     env_source: str | None = None
     for candidate in (".env", ".env.example"):
         p = root / candidate
+        if p.is_symlink():
+            return {}, candidate
         if p.is_file():
             env_file = p
             env_source = candidate
@@ -92,12 +135,12 @@ def _extract_env_drivers(root: Path) -> tuple[dict[str, str], str | None]:
     if env_file is None:
         return {}, None
 
+    raw_text = _safe_read_text(env_file, root)
+    if raw_text is None:
+        return {}, env_source
     allow = set(ENV_DRIVER_ALLOWLIST)
     drivers: dict[str, str] = {}
-    try:
-        raw_lines = env_file.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return {}, env_source
+    raw_lines = raw_text.splitlines()
 
     for raw in raw_lines:
         stripped = raw.strip()
@@ -112,10 +155,17 @@ def _extract_env_drivers(root: Path) -> tuple[dict[str, str], str | None]:
         if key not in allow:
             continue
         val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-            val = val[1:-1].strip()
+        if val and val[0] in ('"', "'"):
+            quote = val[0]
+            end_idx = val.find(quote, 1)
+            if end_idx != -1:
+                after = val[end_idx + 1 :].strip()
+                if not after or after.startswith("#"):
+                    val = val[1:end_idx].strip()
         elif " #" in val:
             val = val.split(" #", 1)[0].strip()
+        elif val.startswith("#"):
+            val = ""
         if not val:
             continue
         drivers[key] = val if ENUM_VALUE_RE.fullmatch(val) else "[REDACTED_NON_ENUM]"
@@ -138,10 +188,10 @@ def _sanitize_registry_url(raw_url: str) -> str | None:
 def _extract_runtime_dotfiles(root: Path) -> dict[str, object]:
     dotfiles: dict[str, object] = {}
 
-    tv = root / ".tool-versions"
-    if tv.is_file():
+    tv_text = _safe_read_text(root / ".tool-versions", root)
+    if tv_text is not None:
         tools: dict[str, str] = {}
-        for line in tv.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in tv_text.splitlines():
             stripped = line.split("#", 1)[0].strip()
             if not stripped:
                 continue
@@ -152,20 +202,20 @@ def _extract_runtime_dotfiles(root: Path) -> dict[str, object]:
             dotfiles[".tool-versions"] = tools
 
     for fname in (".nvmrc", ".node-version", ".python-version"):
-        fp = root / fname
-        if fp.is_file():
+        fp_text = _safe_read_text(root / fname, root)
+        if fp_text is not None:
             val = next(
-                (ln.strip() for ln in fp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip() and not ln.strip().startswith("#")),
+                (ln.strip() for ln in fp_text.splitlines() if ln.strip() and not ln.strip().startswith("#")),
                 "",
             )
             if val:
                 dotfiles[fname] = val
 
-    mise = root / "mise.toml"
-    if mise.is_file():
+    mise_text = _safe_read_text(root / "mise.toml", root)
+    if mise_text is not None:
         mise_tools: dict[str, str] = {}
         in_tools = False
-        for raw in mise.read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw in mise_text.splitlines():
             stripped = raw.split("#", 1)[0].strip()
             if not stripped:
                 continue
@@ -185,10 +235,10 @@ def _extract_runtime_dotfiles(root: Path) -> dict[str, object]:
         if mise_tools:
             dotfiles["mise.toml"] = mise_tools
 
-    npmrc = root / ".npmrc"
-    if npmrc.is_file():
+    npmrc_text = _safe_read_text(root / ".npmrc", root)
+    if npmrc_text is not None:
         registries: list[str] = []
-        for raw in npmrc.read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw in npmrc_text.splitlines():
             stripped = raw.strip()
             if not stripped or stripped.startswith(("#", ";")) or "=" not in stripped:
                 continue
