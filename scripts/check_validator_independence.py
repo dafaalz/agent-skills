@@ -117,8 +117,13 @@ def check_github_event(cwd: Path) -> int:
         if not isinstance(pr, dict):
             print("ERROR: Missing pull_request payload in event JSON.", file=sys.stderr)
             return 1
-        base_sha = (pr.get("base") or {}).get("sha", "")
-        head_sha = (pr.get("head") or {}).get("sha", "")
+        base_obj = pr.get("base")
+        head_obj = pr.get("head")
+        if not isinstance(base_obj, dict) or not isinstance(head_obj, dict):
+            print("ERROR: Invalid base/head object in pull_request event.", file=sys.stderr)
+            return 1
+        base_sha = base_obj.get("sha", "")
+        head_sha = head_obj.get("sha", "")
         if not base_sha or not head_sha:
             print("ERROR: Missing base/head SHA in pull_request event.", file=sys.stderr)
             return 1
@@ -132,11 +137,17 @@ def check_github_event(cwd: Path) -> int:
             if anc.returncode == 0:
                 return check_range(before, after, cwd)
         raw_commits = event.get("commits", [])
-        commits = [
-            str(item["id"]).strip()
-            for item in raw_commits
-            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
-        ] if isinstance(raw_commits, list) else []
+        commits: list[str] = []
+        seen_commits: set[str] = set()
+        if isinstance(raw_commits, list):
+            for item in raw_commits:
+                if isinstance(item, dict) and isinstance(item.get("id"), str):
+                    cid = item["id"].strip()
+                    if cid and cid not in seen_commits:
+                        seen_commits.add(cid)
+                        commits.append(cid)
+        if after and not ZERO_SHA_RE.match(after) and after not in seen_commits:
+            commits.append(after)
         return check_commits(commits, cwd)
 
     print(f"ERROR: Unsupported GITHUB_EVENT_NAME: {event_name!r}", file=sys.stderr)
