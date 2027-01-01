@@ -561,6 +561,10 @@ def main() -> int:
         if len(argv) < 2 or argv[1].startswith("-") or argv[1] not in ALLOWED_GIT_READONLY_SUBS:
             print(f"Error: Forbidden git flag or non-readonly subcommand: {argv[1:]}", file=sys.stderr)
             return 1
+        for tok in argv[2:]:
+            if tok.startswith(("--output", "--ext-diff", "--textconv")):
+                print(f"Error: Forbidden git flag '{tok}' (file write or external driver prohibited).", file=sys.stderr)
+                return 1
     elif base_exe in {"python3", "python"}:
         if len(argv) < 2:
             print("Error: python invocation requires a script path.", file=sys.stderr)

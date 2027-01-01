@@ -281,6 +281,7 @@ def main() -> int:
         ("Evasion 20: git -c alias.x=!id x rejected", [sys.executable, str(run_receipt), "--command", "git -c alias.x=!id x"], "forbidden git flag"),
         ("Evasion 21: git reset --hard rejected", [sys.executable, str(run_receipt), "--command", "git reset --hard"], "non-readonly subcommand"),
         ("Evasion 22: --out /tmp/escape.json rejected", [sys.executable, str(run_receipt), "--out", "/tmp/escape.json", "--command", "git status"], "output path escapes"),
+        ("Evasion 25: git diff --output=README.md rejected", [sys.executable, str(run_receipt), "--command", "git diff --output=README.md"], "forbidden git flag"),
     ]
     for label, cmd, expected in exec_evasions:
         tests_run += 1
