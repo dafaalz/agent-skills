@@ -31,7 +31,7 @@ SECRET_LINE_RE = re.compile(
     r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|"
     r"\b[a-z][a-z0-9+.-]*://[^/\s:@\"']{1,64}:[^/\s@\"']{6,}@|"
     r"(?i:Authorization\s*[:=]\s*(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{16,})|"
-    r"(?i:(?:[A-Z0-9_]*_)?(?:api_key|secret_key|password|passwd|access_token|private_key|client_secret|aws_secret_access_key)\s*[:=]\s*['\"]?[A-Za-z0-9/+_=.-]{12,}['\"]?))"
+    r"(?i:(?:[A-Z0-9_]*_)?(?:api_key|secret_key|password|passwd|access_token|private_key|client_secret|aws_secret_access_key)\s*[:=]\s*['\"]?[^\s\"'#;,()\[\]{}]{12,}['\"]?(?=[\s\"'#;,\]}]|$)))"
 )
 RUNNERS = [
     ("pnpm-lock.yaml", ["pnpm", "test"]),
