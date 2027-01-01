@@ -819,7 +819,21 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
         self.assertTrue(pr.SECRET_FILE_RE.search(".npmrc"))
         self.assertIsNone(pr.SECRET_LINE_RE.search("Use Bearer authentication in headers."))
         self.assertTrue(pr.SECRET_LINE_RE.search("DB_PASSWORD=supersecretvalue99"))
+        self.assertTrue(pr.SECRET_LINE_RE.search('DB_PASSWORD="My$uper!Pass99"'))
+        self.assertIsNone(pr.SECRET_LINE_RE.search('password = os.environ.get("DB_PASS")'))
+        self.assertIsNone(pr.SECRET_LINE_RE.search('password = "[REDACTED]"'))
         self.assertTrue(pr.SECRET_LINE_RE.search("-----BEGIN PGP PRIVATE KEY BLOCK-----"))
+
+        for blocked_git in ("git diff --output=README.md", "git log --output README.md", "git diff --ext-diff", "git diff --textconv"):
+            gr = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills/verification-before-completion/scripts/run_receipt.py"), "--command", blocked_git],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(gr.returncode, 1, blocked_git)
+            self.assertIn("forbidden git flag", gr.stderr.lower(), blocked_git)
 
         self.assertIn("graft_leak", rr.EXPECTED_RULE_IDS)
         self.assertEqual(len(rr.EXPECTED_RULE_IDS), 13)
