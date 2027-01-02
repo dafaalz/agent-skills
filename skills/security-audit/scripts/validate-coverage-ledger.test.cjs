@@ -31,7 +31,7 @@ function unit(overrides = {}) {
     surface: "src/router.ts#POST /users/:id",
     boundary: "src/authz.ts#requireOwner",
     subsystem: "packages/api",
-    attack_class: "ATTACK-CLASSES.md#Access control",
+    attack_class: "attack-classes.md#Access control",
   };
   const value = {
     coverage_id: canonicalCoverageId(canonicalRefs),
@@ -41,9 +41,9 @@ function unit(overrides = {}) {
     subsystem: "API",
     attack_class: "Access control",
     starting_paths: ["src/router.ts", "src/authz.ts"],
-    ordinary_attack_class_block: "ATTACK-CLASSES.md#Access control",
+    ordinary_attack_class_block: "attack-classes.md#Access control",
     selected_companion_blocks: [],
-    excluded_blocks: [{ block: "WEB-PROTOCOL-AND-AUTH.md#Cache behavior", reason: "The route is not cached." }],
+    excluded_blocks: [{ block: "web-protocol-and-auth.md#Cache behavior", reason: "The route is not cached." }],
     prior_status: "new",
     attempts: [],
     wave: 1,
@@ -141,7 +141,7 @@ test("text preflight enforces structural cardinality limits", () => {
   assert.doesNotThrow(() => preflightJsonText(`${"[".repeat(depthLimit)}0${"]".repeat(depthLimit)}`));
   assert.throws(
     () => preflightJsonText(`${"[".repeat(depthLimit + 1)}0${"]".repeat(depthLimit + 1)}`),
-    /exceeds nesting depth limit 64/,
+    /exceeds 64 level nesting depth limit/,
   );
 
   const tooManyUnits = `[${"null,".repeat(LIMITS.units)}null]`;
@@ -203,7 +203,9 @@ test("rejects aliases for one semantic tuple", () => {
   const first = unit();
   const refs = { ...first.canonical_refs, surface: "src/alias.ts#updateUser" };
   const alias = unit({ canonical_refs: refs });
-  const ledger = [first, alias].sort((left, right) => left.coverage_id.localeCompare(right.coverage_id));
+  const ledger = [first, alias].sort((left, right) => (
+    left.coverage_id < right.coverage_id ? -1 : left.coverage_id > right.coverage_id ? 1 : 0
+  ));
   assert(errorsFor(ledger).some((error) => error.includes("semantic tuple already uses coverage ID")));
 });
 
@@ -212,7 +214,7 @@ test("requires lexicographic order", () => {
     surface: "zzz",
     boundary: "src/authz.ts#requireOwner",
     subsystem: "packages/api",
-    attack_class: "ATTACK-CLASSES.md#Access control",
+    attack_class: "attack-classes.md#Access control",
   };
   assert(errorsFor([unit({ canonical_refs: secondRefs }), unit()])
     .some((error) => error.includes("sorted lexicographically")));
@@ -220,12 +222,17 @@ test("requires lexicographic order", () => {
 
 test("validates assignment block maps", () => {
   const overlap = unit({
-    selected_companion_blocks: ["AI-AND-LLM.md#Tool calls"],
-    excluded_blocks: [{ block: "AI-AND-LLM.md#Tool calls", reason: "Claimed irrelevant." }],
+    selected_companion_blocks: ["ai-and-llm.md#Tool calls"],
+    excluded_blocks: [{ block: "ai-and-llm.md#Tool calls", reason: "Claimed irrelevant." }],
   });
   assert(errorsFor([overlap]).some((error) => error.includes("also selected")));
 
-  const noReason = unit({ excluded_blocks: [{ block: "AI-AND-LLM.md#Tool calls", reason: "" }] });
+  const ordinaryOverlap = unit({
+    excluded_blocks: [{ block: "attack-classes.md#Access control", reason: "Claimed irrelevant." }],
+  });
+  assert(errorsFor([ordinaryOverlap]).some((error) => error.includes("also selected")));
+
+  const noReason = unit({ excluded_blocks: [{ block: "ai-and-llm.md#Tool calls", reason: "" }] });
   assert(errorsFor([noReason]).some((error) => error.includes("reason")));
 });
 
@@ -507,7 +514,7 @@ test("rejects format, default-ignorable, and invalid-scalar prose", () => {
   for (const invisible of ["\u200b", "\u034f", "\ufe0f", "\ud800"]) {
     assert(errorsFor([unit({ surface: invisible })]).some((error) => error.includes("surface")), JSON.stringify(invisible));
     assert(errorsFor([unit({
-      excluded_blocks: [{ block: "ATTACK-CLASSES.md#Access control", reason: invisible }],
+      excluded_blocks: [{ block: "attack-classes.md#Access control", reason: invisible }],
     })]).some((error) => error.includes("reason")), JSON.stringify(invisible));
   }
 });
@@ -645,7 +652,7 @@ test("rejects deeply nested input without recursion failure", () => {
   const output = cliOutput(result);
   assert.notEqual(result.error && result.error.code, "ETIMEDOUT", output);
   assert.equal(result.status, 1, output);
-  assert.match(output, /exceeds nesting depth limit 64/);
+  assert.match(output, /exceeds 64 level nesting depth limit/);
   assert.doesNotMatch(output, /RangeError|Maximum call stack|stack|at validate-coverage-ledger/i);
 });
 
@@ -663,7 +670,7 @@ test("rejects multi-megabyte nesting under a constrained Node heap", { skip: !HA
     const output = cliOutput(result);
     assert.notEqual(result.error && result.error.code, "ETIMEDOUT", output);
     assert.equal(result.status, 1, output);
-    assert.match(output, /exceeds nesting depth limit 64/);
+    assert.match(output, /exceeds 64 level nesting depth limit/);
     assert.doesNotMatch(output, /heap out of memory|allocation failed|RangeError|Maximum call stack|stack|at validate-coverage-ledger/i);
   }
 });
@@ -687,8 +694,39 @@ test("rejects malformed top-level data and excessive unit counts", () => {
   const errors = errorsFor(tooMany);
   assert.deepEqual(errors, ["$: exceeds 10000 coverage units"]);
 
-  const oversizedCollection = unit({ extra: Array.from({ length: LIMITS.collectionItems + 1 }, () => null) });
+  const oversizedCollection = unit({ reviewed_paths: Array.from({ length: LIMITS.collectionItems + 1 }, () => null) });
   assert(errorsFor([oversizedCollection]).some((error) => error.includes("exceeds 1000 entries")));
+
+  const extraField = unit({ extra: "unexpected" });
+  assert(errorsFor([extraField]).some((error) => error.includes('unexpected field "extra"')));
+});
+
+test("enforces wave limits, planned attempts, prior check owners, and WeakSet DAG protection", () => {
+  const plannedWithAttempts = unit({ attempts: [archivedAttempt()], wave: 2, status: "planned" });
+  assert(errorsFor([plannedWithAttempts]).some((error) => error.includes("planned unit cannot contain archived attempts")));
+
+  const waveWithoutAttempts = unit({ wave: 2 });
+  assert(errorsFor([waveWithoutAttempts]).some((error) => error.includes("must be in wave 1")));
+
+  const waveOverLimit = unit({ wave: 4, attempts: [archivedAttempt()] });
+  assert(errorsFor([waveOverLimit]).some((error) => error.includes("exceeds maximum wave limit 3")));
+
+  const reusedCheckOwner = unit({
+    attempts: [archivedAttempt({ local_checks: [sourceCheck("hunter-1"), sourceCheck("verifier-9")] })],
+    wave: 2,
+    status: "in_progress",
+    agent_id: "verifier-9",
+  });
+  assert(errorsFor([reusedCheckOwner]).some((error) => error.includes("current assignment owner must be fresh")));
+
+  const sharedNode = { a: "x" };
+  assert(errorsFor([sharedNode, sharedNode]).some((error) => error.includes("repeated or cyclic object references")));
+
+  const extraArg = runCli("[]", { extraArgs: ["--unexpected"] });
+  if (HAS_SAFE_INPUT_OPEN) {
+    assert.equal(extraArg.status, 1, cliOutput(extraArg));
+    assert.match(extraArg.stderr, /Usage:/);
+  }
 });
 
 test("accepts a canonical ID derived from near-maximum multibyte references", () => {

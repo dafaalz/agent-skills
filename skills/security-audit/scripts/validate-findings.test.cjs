@@ -536,6 +536,27 @@ test("caps amplified in-limit findings output under a constrained Node heap", { 
   const output = cliOutput(result);
   assert.notEqual(result.error && result.error.code, "ETIMEDOUT", output);
   assert.equal(result.status, 1, output);
+  assert.match(output, /exceeds 500000 total value limit/);
+  assert(output.length < 20000, `unexpected output length ${output.length}`);
+  assert.doesNotMatch(output, /heap out of memory|allocation failed|RangeError|Maximum call stack/i);
+});
+
+test("caps amplified validation errors under a constrained Node heap", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
+  const findings = Array.from({ length: 200 }, () => ({
+    verdict: "confirmed",
+    trace: Array.from({ length: LIMITS.arrayItems }, () => 0),
+    evidence: Array.from({ length: LIMITS.arrayItems }, () => 0),
+  }));
+  const contents = JSON.stringify(findings);
+  assert(contents.length <= LIMITS.inputBytes, `hostile input over limit: ${contents.length}`);
+
+  const result = runCli(contents, {
+    nodeArgs: ["--max-old-space-size=64"],
+    timeout: HOSTILE_CLI_TIMEOUT_MS,
+  });
+  const output = cliOutput(result);
+  assert.notEqual(result.error && result.error.code, "ETIMEDOUT", output);
+  assert.equal(result.status, 1, output);
   assert.match(output, /output capped at 100/);
   assert(output.length < 20000, `unexpected output length ${output.length}`);
   assert.doesNotMatch(output, /heap out of memory|allocation failed|RangeError|Maximum call stack/i);
@@ -558,7 +579,7 @@ test("keeps shared helpers aligned with the coverage-ledger validator", () => {
   const sharedLimitKeys = Object.keys(findingsModule.LIMITS)
     .filter((key) => Object.prototype.hasOwnProperty.call(ledgerModule.LIMITS, key))
     .sort();
-  assert.deepEqual(sharedLimitKeys, ["inputBytes", "nestingDepth", "validationErrors"]);
+  assert.deepEqual(sharedLimitKeys, ["inputBytes", "nestingDepth", "objectFields", "preflightValues", "validationErrors"]);
   for (const key of sharedLimitKeys) {
     assert.equal(findingsModule.LIMITS[key], ledgerModule.LIMITS[key], `LIMITS.${key}`);
   }
@@ -618,5 +639,135 @@ test("keeps shared helpers aligned with the coverage-ledger validator", () => {
       ledgerModule.hasVisibleProse(value),
       `prose verdict diverges for ${JSON.stringify(value)}`,
     );
+  }
+});
+
+test("supports optional cwe_ids, cvss, and coverage_id and rejects duplicate code_changes", () => {
+  const finding = confirmed();
+  finding.coverage_id = "src%2Frouter.ts::src%2Fauthz.ts::api::access";
+  finding.cwe_ids = ["CWE-639"];
+  finding.cvss = { version: "3.1", vector: "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N", base_score: 6.5 };
+  assert.deepEqual(errorsFor([finding]), []);
+
+  const badCwe = confirmed();
+  badCwe.cwe_ids = ["CWE-0"];
+  assert(errorsFor([badCwe]).some((error) => error.includes("cwe_ids")));
+
+  const badCvss = confirmed();
+  badCvss.cvss = { version: "3.1", vector: "CVSS:3.1/AV:N", base_score: 11 };
+  assert(errorsFor([badCvss]).some((error) => error.includes("at most 10")));
+
+  const dupCodeChanges = confirmed();
+  dupCodeChanges.remediation.code_changes = [
+    { file_name: "src/handler.c", fixed_code: "a();" },
+    { file_name: "src/handler.c", fixed_code: "b();" },
+  ];
+  assert(errorsFor([dupCodeChanges]).some((error) => error.includes("duplicate file")));
+});
+
+test("rejects inherited properties in semantic checks and extra Windows path characters", () => {
+  const inheritedFinding = Object.assign(confirmed(), {
+    execution: Object.create({ observed_result: "Inherited result." }),
+  });
+  assert(errorsFor([inheritedFinding]).some((error) => error.includes("observed_result")));
+
+  for (const bad of ["src/a<b.c", "src/a>b.c", 'src/a"b.c', "src/a|b.c", "src/a?b.c", "src/a*b.c", "src/ lead.c"]) {
+    rejectMutation(confirmed, (finding) => { finding.trace[0].file = bad; });
+  }
+});
+
+test("CLI rejects parent symlink, UTF-8 BOM, object-field bomb, and extra args", { skip: process.platform === "win32" || !HAS_SAFE_INPUT_OPEN }, () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-b7-"));
+  try {
+    const realDir = path.join(tmp, "real");
+    fs.mkdirSync(realDir);
+    const realFile = path.join(realDir, "findings.json");
+    fs.writeFileSync(realFile, "[]");
+    const linkDir = path.join(tmp, "linkdir");
+    fs.symlinkSync(realDir, linkDir);
+
+    const r1 = spawnSync(process.execPath, [validatorPath, path.join(linkDir, "findings.json")], {
+      encoding: "utf8",
+      timeout: CLI_TIMEOUT_MS,
+    });
+    assert.equal(r1.status, 1, cliOutput(r1));
+    assert.match(r1.stderr, /parent directory must not be a symlink/);
+
+    const bomResult = runCli(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("[]")]));
+    assert.equal(bomResult.status, 1, cliOutput(bomResult));
+    assert.match(bomResult.stderr, /UTF-8 BOM/);
+
+    const extraFields = Array.from({ length: LIMITS.objectFields + 1 }, (_, i) => `"k${i}":0`).join(",");
+    const bombResult = runCli(`[{${extraFields}}]`);
+    assert.equal(bombResult.status, 1, cliOutput(bombResult));
+    assert.match(bombResult.stderr, /exceeds 1000 field object limit/);
+
+    const bogusArg = runCli("[]", { extraArgs: ["--bogus"] });
+    assert.equal(bogusArg.status, 1, cliOutput(bogusArg));
+    assert.match(bogusArg.stderr, /Usage:/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("CLI --ledger cross-checks fingerprints and coverage_id", { skip: !HAS_SAFE_INPUT_OPEN }, () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-ledger-"));
+  try {
+    const ledgerPath = path.join(tmp, "coverage-ledger.json");
+    const canonicalRefs = {
+      surface: "src/router.ts#POST /users/:id",
+      boundary: "src/authz.ts#requireOwner",
+      subsystem: "packages/api",
+      attack_class: "attack-classes.md#Access control",
+    };
+    const ledgerModule = require("./validate-coverage-ledger.cjs");
+    const coverageId = ledgerModule.canonicalCoverageId(canonicalRefs);
+    const finding = confirmed();
+    finding.coverage_id = coverageId;
+
+    const matchingLedger = [{
+      coverage_id: coverageId,
+      canonical_refs: canonicalRefs,
+      surface: "Update-user route",
+      boundary: "Object ownership",
+      subsystem: "API",
+      attack_class: "Access control",
+      starting_paths: ["src/router.ts"],
+      ordinary_attack_class_block: "attack-classes.md#Access control",
+      selected_companion_blocks: [],
+      excluded_blocks: [],
+      prior_status: "new",
+      attempts: [],
+      wave: 1,
+      status: "candidate",
+      agent_id: "hunter-1",
+      reviewed_paths: ["src/router.ts"],
+      local_checks: [{
+        agent_id: "hunter-1",
+        reviewed_paths: ["src/router.ts"],
+        invariant: "Ownership check",
+        method: "source",
+        result: "Missing ownership check.",
+        artifact: null,
+      }],
+      result_fingerprints: [finding.fingerprint],
+      unresolved: [],
+    }];
+    fs.writeFileSync(ledgerPath, JSON.stringify(matchingLedger));
+
+    const ok = runCli(JSON.stringify([finding]), { extraArgs: ["--ledger", ledgerPath] });
+    assert.equal(ok.status, 0, cliOutput(ok));
+
+    const missingInFindings = runCli("[]", { extraArgs: ["--ledger", ledgerPath] });
+    assert.equal(missingInFindings.status, 1, cliOutput(missingInFindings));
+    assert.match(missingInFindings.stderr, /missing from findings\.json/);
+
+    const orphan = confirmed();
+    orphan.fingerprint = "orphan-fp";
+    const missingInLedger = runCli(JSON.stringify([orphan]), { extraArgs: ["--ledger", ledgerPath] });
+    assert.equal(missingInLedger.status, 1, cliOutput(missingInLedger));
+    assert.match(missingInLedger.stderr, /missing from coverage ledger/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

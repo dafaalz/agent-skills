@@ -24,12 +24,12 @@ const TERMINAL_CONTROL_BYTES = [
 
 function createRunCli(validatorPath, tmpPrefix, fileName) {
   return function runCli(contents, options = {}) {
-    const { nodeArgs = [], timeout = CLI_TIMEOUT_MS } = options;
+    const { nodeArgs = [], extraArgs = [], timeout = CLI_TIMEOUT_MS } = options;
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix));
     const filePath = path.join(directory, fileName);
     try {
       fs.writeFileSync(filePath, contents);
-      return spawnSync(process.execPath, [...nodeArgs, validatorPath, filePath], {
+      return spawnSync(process.execPath, [...nodeArgs, validatorPath, filePath, ...extraArgs], {
         encoding: "utf8",
         timeout,
       });
