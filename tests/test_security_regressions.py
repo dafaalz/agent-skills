@@ -991,20 +991,26 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             r_tool = subprocess.run([sys.executable, gw, "s_audit", "run_command", json.dumps({"command": "git status"}), str(audit_man)], env=env, capture_output=True, text=True)
             self.assertEqual(r_tool.returncode, 87)
 
-            # Full-chain ledger tamper on entry 0 fails closed; crash recovery when pinned == prev_before_tail succeeds
+            # Full-chain ledger tamper on entry 0 AND injected 1-line tail with prev_hash == pinned both fail closed
             sys.path.insert(0, str(root / "bin"))
             import importlib
             import t3_acp_gateway as gw_mod
             importlib.reload(gw_mod)
+            gw_mod.LEDGER_DIR = root / "ledgers"
             led = root / "ledgers/enforcement-chain.jsonl"
             pin = root / "ledgers/pinned-chain.sha256"
             e0 = json.dumps({"prev_hash": "0" * 64, "n": 0}, sort_keys=True)
             h0 = hashlib.sha256(e0.encode()).hexdigest()
             e1 = json.dumps({"prev_hash": h0, "n": 1}, sort_keys=True)
             h1 = hashlib.sha256(e1.encode()).hexdigest()
-            led.write_text(e0 + "\n" + e1 + "\n", encoding="utf-8")
-            pin.write_text(h0 + "\n", encoding="utf-8")
-            self.assertEqual(gw_mod.verify_and_get_tail_hash(led, pin), h1)
+            forged_tail = json.dumps({"prev_hash": h1, "n": "forged"}, sort_keys=True)
+            led.write_text(e0 + "\n" + e1 + "\n" + forged_tail + "\n", encoding="utf-8")
+            pin.write_text(h1 + "\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                gw_mod.verify_and_get_tail_hash(led, pin)
+            with self.assertRaises(RuntimeError):
+                gw_mod.append_ledger("chain", {"event": "after_forge"})
+            self.assertEqual(pin.read_text(encoding="utf-8").strip(), h1)
             bad_e0 = json.dumps({"prev_hash": "0" * 64, "n": 99}, sort_keys=True)
             led.write_text(bad_e0 + "\n" + e1 + "\n", encoding="utf-8")
             pin.write_text(h1 + "\n", encoding="utf-8")
