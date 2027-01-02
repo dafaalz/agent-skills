@@ -10,7 +10,7 @@ Ground cloud infrastructure and deployment audits in these authoritative specifi
 
 | Standard | Publishing body | Reference URL | Focus |
 |---|---|---|---|
-| CIS Kubernetes Benchmark v1.9.0 | Center for Internet Security | https://www.cisecurity.org/benchmark/kubernetes | Control plane and worker node security benchmarks |
+| CIS Kubernetes Benchmark v1.10+ | Center for Internet Security | https://www.cisecurity.org/benchmark/kubernetes | Control plane and worker node security benchmarks |
 | NIST SP 800-190 | NIST | https://csrc.nist.gov/publications/detail/sp/800-190/final | Application container security architecture and lifecycle |
 | CNCF Cloud Native Security Whitepaper v2 | CNCF TAG Security | https://www.cncf.io/reports/cloud-native-security-whitepaper/ | Cloud native architecture lifecycle and zero trust models |
 
@@ -54,7 +54,7 @@ A backend accepts forwarded identity, mTLS subject, or authorization metadata fr
 
 An untrusted URL, destination, or protocol selection reaches instance metadata, container metadata, or control-plane sockets with workload credentials.
 - Audit AWS EC2 instance launch configurations for IMDSv2 enforcement (`HttpTokens: required` and `HttpPutResponseHopLimit: 1`). Permitting IMDSv1 enables SSRF vulnerabilities to harvest temporary IAM credentials.
-- Audit GCP and Azure metadata header requirements (`Metadata-Flavor: Google`) to verify that request forgery cannot access hypervisor endpoints.
+- Audit GCP (`Metadata-Flavor: Google`) and Azure (`Metadata: true`) metadata header requirements to verify that request forgery cannot access hypervisor endpoints.
 
 ## Container and orchestration attack classes
 
@@ -62,10 +62,12 @@ An untrusted URL, destination, or protocol selection reaches instance metadata, 
 
 Evaluate container manifests against NIST SP 800-190 baseline isolation standards:
 - Verify whether containers run as non-root (`runAsNonRoot: true` and non-zero `runAsUser`).
-- Verify whether all default Linux capabilities are dropped (`capabilities: drop: ["ALL"]`).
+- Verify whether all default Linux capabilities are dropped (`capabilities: { drop: ["ALL"] }`).
 - Verify whether the root filesystem is mounted read-only (`readOnlyRootFilesystem: true`).
 - Verify whether a restrictive default seccomp profile is applied (`type: RuntimeDefault`).
 - Review host namespaces, host paths, device mounts, container runtime sockets, or service-account tokens that cross into node or control-plane authority.
+
+Missing a single hardening flag (`readOnlyRootFilesystem`, `RuntimeDefault`) without a reachable untrusted path is a hardening note, not automatically a `confirmed` finding.
 
 ### Admission and policy path inconsistency
 

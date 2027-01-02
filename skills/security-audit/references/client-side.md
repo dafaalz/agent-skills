@@ -45,7 +45,7 @@ Attacker-injected `id` or `name` attributes shadow a global, form property, conf
 
 ### Prototype pollution and gadget chains
 
-An attacker-controlled key reaches a recursive write such as deep merge or path assignment and modifies prototype state. Then a reachable gadget consumes the polluted property to change authorization, execution, navigation, or rendering. `JSON.parse`, a shallow copy, or pollution without an active gadget is not a vulnerability.
+An attacker-controlled key reaches a recursive write such as deep merge or path assignment and modifies prototype state. Then a reachable gadget consumes the polluted property to change authorization, execution, navigation, or rendering. `JSON.parse` alone does not pollute `Object.prototype`, though it preserves an own `"__proto__"` property that becomes dangerous if later fed into an unsafe deep merge. Shallow copies and pollution without an active gadget are not vulnerabilities.
 
 ## Cross-origin messaging and network attack classes
 
@@ -66,7 +66,7 @@ The server reflects or weakly matches `Origin` while allowing credentials and re
 Evaluate whether the backend or client routing audits incoming request metadata:
 - Review handling of `Sec-Fetch-Site` (`same-origin`, `same-site`, `cross-site`, `none`).
 - Review handling of `Sec-Fetch-Mode` (`navigate`, `cors`, `no-cors`) and `Sec-Fetch-Dest`.
-- Discrepancies allowing cross-site state-changing actions without appropriate fetch destination verification represent isolation gaps.
+- Discrepancies allowing cross-site state-changing actions without appropriate fetch destination verification represent isolation gaps on cookie-authenticated browser routes (routes requiring non-ambient bearer tokens do not rely on `Sec-Fetch-*`).
 
 ## Service-worker and browser-storage attack classes
 

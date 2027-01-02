@@ -11,7 +11,7 @@ Ground data isolation and lifecycle audits in these authoritative specifications
 | Standard | Publishing body | Reference URL | Focus |
 |---|---|---|---|
 | OWASP API Security Top 10 2023 | OWASP Foundation | https://owasp.org/www-project-api-security/ | BOLA and object-level authorization vulnerabilities |
-| NIST SP 800-88 Rev. 1 | NIST | https://csrc.nist.gov/publications/detail/sp/800-88/rev-1/final | Media sanitization and cryptographic erasure guidelines |
+| NIST SP 800-88 Rev. 2 | NIST | https://csrc.nist.gov/pubs/sp/800/88/r2/final | Media sanitization and cryptographic erasure guidelines |
 | PostgreSQL Row Level Security | PostgreSQL Global Development Group | https://www.postgresql.org/docs/current/ddl-rowsecurity.html | Database-enforced multi-tenant isolation architectures |
 
 ## Core discipline

@@ -52,6 +52,7 @@ Inspect desktop Electron configurations against canonical security rules:
 - `sandbox: true` must be enabled.
 - `webSecurity: true` and `allowRunningInsecureContent: false` must be preserved.
 - Navigation interception: verify that `setWindowOpenHandler` and `will-navigate` listeners validate URLs against an exact allowlist rather than permitting arbitrary external navigation.
+- Electron Fuses: check `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`, and `EnableCookieEncryption` in packaged build configuration to harden runtime capabilities.
 
 ### Navigation-origin to bridge confusion
 
@@ -101,7 +102,7 @@ The app checks a file path then follows replacement, symlink, mount, or normaliz
 A keychain or keystore item, token file, backup, log, clipboard, notification preview, or local configuration is readable by another app, profile, or user with less authority. Plaintext readable only by the same intended OS account is not automatically a vulnerability; state the lower-trust reader and credential power.
 
 For mobile applications:
-- Prohibit plaintext token persistence via unencrypted stores like `AsyncStorage`. Mandate encrypted hardware-backed storage via `expo-secure-store` or `react-native-keychain`.
+- Avoid plaintext token persistence in unencrypted stores like `AsyncStorage` when backup, ADB, shared-device, or multi-profile readers can access app storage; use encrypted hardware-backed storage via `expo-secure-store` or `react-native-keychain`.
 - Prohibit embedding third-party API secret keys inside mobile client applications. Bytecode compilation does not protect secrets against binary extraction. Mandate backend proxy routing for all third-party services.
 
 ## Universal moves

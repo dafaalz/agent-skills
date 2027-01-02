@@ -10,7 +10,7 @@ Ground AI and agent security audits in these authoritative frameworks:
 
 | Standard | Publishing body | Reference URL | Focus |
 |---|---|---|---|
-| OWASP Top 10 for LLM | OWASP GenAI Project | https://genai.owasp.org/ | Top security risks in LLM and generative AI applications |
+| OWASP Top 10 for LLM Applications 2025 | OWASP GenAI Project | https://genai.owasp.org/ | Top security risks in LLM and generative AI applications |
 | NIST AI RMF 1.0 (AI 100-1) | NIST | https://doi.org/10.6028/NIST.AI.100-1 | AI risk management, governance, and trustworthy AI |
 | MITRE ATLAS | MITRE Corporation | https://atlas.mitre.org/ | Adversarial tactics, techniques, and case studies for AI |
 | Google SAIF | Google | https://saif.google/ | Secure AI framework for enterprise foundation deployments |
@@ -20,9 +20,12 @@ Ground AI and agent security audits in these authoritative frameworks:
 
 - Prompt injection (direct and indirect): OWASP LLM01, MITRE ATLAS AML.T0051 (LLM Prompt Injection).
 - Sensitive information disclosure: OWASP LLM02, MITRE ATLAS AML.T0024 (Exfiltration via ML Inference API).
+- Improper output handling: OWASP LLM05, CWE-79 / CWE-78 / CWE-89 depending on sink.
 - Excessive agency and confused deputy: OWASP LLM06, CWE-862 (Missing Authorization).
+- System prompt leakage: OWASP LLM07, CWE-200 (Exposure of Sensitive Information).
 - Vector and embedding weaknesses: OWASP LLM08, CWE-863 (Incorrect Authorization).
-- MCP tool poisoning and impersonation: MITRE ATLAS AML.T0043 (Craft Adversarial Data).
+- Unbounded consumption: OWASP LLM10, CWE-400 (Uncontrolled Resource Consumption).
+- MCP tool poisoning and indirect injection: MITRE ATLAS AML.T0051.001 (Indirect Prompt Injection).
 
 ## Core discipline
 

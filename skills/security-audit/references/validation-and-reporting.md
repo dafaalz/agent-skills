@@ -12,9 +12,9 @@ Ground validation, severity scoring, and reporting in these authoritative standa
 | NIST SP 800-218 (SSDF v1.1) | NIST | https://csrc.nist.gov/publications/detail/sp/800-218/final | Secure software development and vulnerability response |
 | CVSS v3.1 and v4.0 | FIRST | https://www.first.org/cvss/ | Vulnerability severity and impact calibration metrics |
 
-## Phase 3. Independent candidate validation
+## Phase 4. Independent candidate validation
 
-After the clean coverage-critic pass or an explicitly recorded early stop, consolidate Phase 2 candidates and carried same-source prior confirmations by stable fingerprint and root cause. Give every unique proposed `confirmed` and `needs_validation` candidate to a fresh `general` verifier that did not hunt it. A carried prior confirmation follows the same current verification path even though hunters exclude that unchanged root cause. A verifier may read hunter or prior artifacts but must re-read every cited current source location and independently run any decisive check it can reproduce safely.
+After the clean coverage-critic pass or an explicitly recorded early stop, consolidate Phase 3 candidates and carried same-source prior confirmations by stable fingerprint and root cause. Give every unique proposed `confirmed` and `needs_validation` candidate to a fresh `general` verifier that did not hunt it. A carried prior confirmation follows the same current verification path even though hunters exclude that unchanged root cause. A verifier may read hunter or prior artifacts but must re-read every cited current source location and independently run any decisive check it can reproduce safely.
 
 Assign each verifier a canonical lowercase unique ID and `<output-dir>/agents/<verifier-id>/scratch/` plus parent-owned `artifacts/`. The verifier writes only to `scratch/` and never writes retained artifacts. It receives only the candidate, its linked coverage-unit checks and artifact paths, architecture facts needed to interpret the path, exact relevant companion validation blocks, the promotion procedure block below, the source and local execution boundary, the `confirmed`, `needs_validation`, and `rejected` branches of `report-schema.json` copied verbatim, and prior records with the same fingerprint. It must not receive another verifier conclusion.
 
@@ -62,6 +62,7 @@ Copy this promotion procedure verbatim into every candidate-verifier prompt:
 ```text
 Artifact promotion procedure (trusted parent-side code only):
 Reference only for you: the parent performs these steps; you never perform them.
+Note: descriptor-based promotion requires a trusted external host harness; no bundled CLI script in scripts/ performs this step.
 
 Before execution, the parent opens and retains trusted, non-inheritable directory
 descriptors for the agent scratch/ and artifacts/ roots, and records an allowlist
@@ -104,9 +105,9 @@ When verifier evidence updates a ledger check, set that check `agent_id` to the 
 
 If a strict total-agent budget cannot cover every candidate, set the run status to incomplete and follow the deterministic budget rule in `SKILL.md`. An unvalidated candidate remains only in the ledger. It does not enter `findings.json` under any verdict.
 
-## Phase 4. Structured output compilation
+## Phase 5. Structured output compilation and record verification
 
-The parent writes all independently decided records to `<output-dir>/findings.json`, sorted by fingerprint. Include:
+The parent writes all independently decided records to `"$SEC_OUT_DIR/findings.json"`, sorted by fingerprint. Include:
 
 - `confirmed`: source-grounded vulnerabilities with complete local execution evidence, conditions, specific remediation, likelihood, impact, overall severity, and confidence.
 - `needs_validation`: source-grounded candidates with an exact unresolved blocker and at least one applicable local or owner-observed deployment plan.
@@ -114,26 +115,26 @@ The parent writes all independently decided records to `<output-dir>/findings.js
 
 Read `report-schema.json` immediately before writing. It uses `additionalProperties: false`. Do not carry hunter wrapper fields into a record. Keep these verdict contracts distinct:
 
-- A `confirmed` record uses `root_cause`, `intended_behavior`, `conditions`, `execution`, `remediation`, `severity`, and `confidence`. It must not use `claimed_root_cause`, `blockers`, `validation_plan`, or `reason`. `execution` is target-neutral and uses the native interface: API or HTTP input, CLI call, library call, message, file fixture, browser action, rendered policy, or local harness as applicable. `observed_result` is nonempty and factual.
-- A `needs_validation` record uses `claimed_root_cause`, `trace`, `evidence`, `blockers`, and at least one nonempty `validation_plan.local` or `validation_plan.deployment` field. Include both only when both contexts can resolve distinct facts. It must not use severity, execution, remediation, reason, or confirmed root cause.
-- A `rejected` record uses `claimed_root_cause`, `trace`, `evidence`, and `reason`. It must not use severity, execution, remediation, blockers, validation plan, or confirmed root cause.
+- `confirmed` records use `root_cause`, `intended_behavior`, `conditions`, `execution`, `remediation`, `severity`, and `confidence`. They must not use `claimed_root_cause`, `blockers`, `validation_plan`, or `reason`. `execution` is target-neutral and uses the native interface (API or HTTP input, CLI call, library call, message, file fixture, browser action, rendered policy, or local harness as applicable). `observed_result` is nonempty and factual.
+- `needs_validation` records use `claimed_root_cause`, `trace`, `evidence`, `blockers`, and at least one nonempty `validation_plan.local` or `validation_plan.deployment` field. Include both only when both contexts can resolve distinct facts. They must not use severity, execution, remediation, reason, or confirmed root cause.
+- `rejected` records use `claimed_root_cause`, `trace`, `evidence`, and `reason`. They must not use severity, execution, remediation, blockers, validation plan, or confirmed root cause.
 
-Every record has a stable fingerprint, title, description, and repository-relative source paths. A multi-step trace begins with `entrypoint`, ends with `sink`, and uses `propagation` only between them. One-entry traces use `entrypoint` or `sink`. Overall severity cannot exceed demonstrated impact.
+Every record has a stable fingerprint, title, description, and repository-relative source paths. Optional standard fields `cwe_ids` (`^CWE-[1-9][0-9]*$`), `cvss` (`3.1` or `4.0`), and `coverage_id` are accepted by `report-schema.json`. A multi-step trace begins with `entrypoint`, ends with `sink`, and uses `propagation` only between them. One-entry traces use `entrypoint` or `sink`. Overall severity cannot exceed demonstrated impact.
 
 Run validation commands:
 
-```sh
-node <skill-dir>/scripts/validate-findings.cjs <output-dir>/findings.json
-node <skill-dir>/scripts/validate-coverage-ledger.cjs <output-dir>/coverage-ledger.json
+```zsh
+node "$SEC_SKILL_DIR/scripts/validate-coverage-ledger.cjs" "$SEC_OUT_DIR/coverage-ledger.json" && \
+node "$SEC_SKILL_DIR/scripts/validate-findings.cjs" "$SEC_OUT_DIR/findings.json" --ledger "$SEC_OUT_DIR/coverage-ledger.json"
 ```
 
-Fix every structural and semantic error before continuing. The findings validator rejects input beyond 5 MiB, 1,000 top-level findings, or 64 nesting levels, and caps reported error output at 100 messages. Validator success proves format and ledger consistency only.
+Fix every structural and semantic error before continuing. The findings validator rejects input beyond 5 MiB, 1,000 items in any array (including nested `trace`, `evidence`, `payloads`, and `instructions`), 1,000 fields per object, 500,000 total values, or 64 nesting levels, and caps reported error output at 100 messages. Validator success proves format and ledger cross-reference consistency only.
 
-## Phase 5. Independent record verification
+### Independent record verification
 
 Launch one fresh `research` verifier per final `confirmed` and `needs_validation` record, in parallel. This verifier checks the structured record, not the hunter write-up, and remains inside source and local boundaries.
 
-In a `quick` run, Phase 3 and Phase 5 merge: the Phase 3 verifier also performs these record checks and returns the final schema-shaped record, so each candidate gets one fresh independent reviewer instead of two. Every other profile keeps the two passes separate. Never skip independent review of a `confirmed` record in any profile.
+In a `quick` run, Phase 4 and Phase 5 record verification merge. The Phase 4 verifier also performs these record checks and returns the final schema-shaped record, so each candidate gets one fresh independent reviewer instead of two. Every other profile keeps the two passes separate. Never skip independent review of a `confirmed` record in any profile.
 
 For `confirmed`, require it to check:
 
@@ -154,15 +155,17 @@ For `needs_validation`, require it to check:
 
 Each verifier returns exactly one JSON object: `{"decision":"verified","fingerprint":"..."}` or `{"decision":"replace","reason":"...","record":{...}}`, with no surrounding prose. A replacement record must match its `confirmed`, `needs_validation`, or `rejected` schema branch. Treat a malformed or prose-wrapped Phase 5 result the same way as in Phase 3: discard it without repairing it and re-run with a fresh verifier when the budget permits.
 
-Do not apply a Phase 5 replacement as final when it promotes a record to a stronger verdict, including any promotion to `confirmed`, or materially changes the root cause, trace, execution input or observed result, demonstrated impact, or severity. Give that complete replacement to a new independent verifier that did not hunt, perform Phase 3 validation, or propose the Phase 5 replacement. The new verifier rechecks current source and independently reproduces any decisive local result under the execution boundary, then returns `verified` or another replacement. Apply a material replacement only after this fresh verification. If another material replacement results, repeat with a fresh verifier. If budget or independence is unavailable, remove the disputed record from `findings.json`, keep its ledger unit as an unresolved candidate, and set `run_status: "incomplete"` with an exact `incomplete_reason`. Non-material wording or repository-line corrections may be applied directly when they do not change meaning or evidence.
+Do not apply a Phase 5 replacement as final when it promotes a record to a stronger verdict, including any promotion to `confirmed`, or materially changes the root cause, trace, execution input or observed result, demonstrated impact, or severity. Give that complete replacement to a new independent verifier that did not hunt, perform Phase 4 validation, or propose the Phase 5 replacement. The new verifier rechecks current source and independently reproduces any decisive local result under the execution boundary, then returns `verified` or another replacement. Apply a material replacement only after this fresh verification. Allow a maximum of 2 replacement rounds; if still disputed or if budget or independence is unavailable, remove the disputed record from `findings.json`, keep its ledger unit as an unresolved candidate, and set `run_status: "incomplete"` with an exact `incomplete_reason`. Non-material wording or repository-line corrections may be applied directly when they do not change meaning or evidence.
 
 After every applied replacement, rerun both validators and update linked ledger decisions. If a final verifier identifies a separate root cause, assign a new fingerprint and send it through independent candidate validation before inclusion. Set `run_status: "complete"` only when every ledger candidate has an independent final disposition and every retained record passes Phase 5.
 
 Do not verify only `confirmed` records. A misleading `needs_validation` handoff wastes owner time and can preserve a false premise.
 
-## Phase 6. Reporting and deliverables
+## Phase 6. Verification re-test and deliverables
 
-Only after Phase 5 passes for every record retained in `findings.json`, derive prose deliverables from final records, the ledger, and the hunter `hardening` notes retained in ledger bookkeeping. An incomplete run may report independently verified records, but it must identify each unresolved ledger candidate and must not present it as a finding. Prose files never change a verdict, severity, blocker, or demonstrated impact.
+Before generating final deliverables, compare current target `HEAD` against `run-metadata.json`. If `HEAD` moved since Phase 5, record the delta SHA in `$SEC_OUT_DIR/source-drift.json` and re-verify only findings whose primary source path changed (halt for user direction if more than 10 findings drift).
+
+Only after Phase 5 passes for every record retained in `findings.json`, derive prose deliverables from final records, the ledger, and `$SEC_OUT_DIR/hardening-notes.json`. An incomplete run may report independently verified records, but it must identify each unresolved ledger candidate and must not present it as a finding. Prose files never change a verdict, severity, blocker, or demonstrated impact.
 
 ### `REPORT.md`
 
@@ -170,11 +173,11 @@ Write:
 
 1. Run profile, scope, budget (if set) with agents spent versus planned, source ref, sandboxed source-and-local-only execution statement, prior-run use, and explicit deferred and out-of-scope coverage. Name carried same-source confirmations and changed-source revalidations. A `quick`, scoped, budget-limited, or incomplete run states plainly that it is a partial pass. If candidate validation exhausted a strict budget, state that the run is incomplete and list every unvalidated fingerprint and linked unit. Do not describe those candidates as findings. If the budget prevented a mandatory critic, state which critic did not run and make no clean-coverage claim.
 2. One short security posture summary.
-3. A confirmed-findings table: severity, title, affected boundary, and one-line observed result.
-4. Each confirmed finding: repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
+3. A confirmed-findings table listing severity, title, affected boundary, and one-line observed result.
+4. Each confirmed finding with repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
 5. A separate `NEEDS VALIDATION` table. Give each lead title, repository trace, exact blocker, bounded local next step, and safe owner-observed deployment check. Do not assign severity or call it a confirmed vulnerability.
 6. Separate hardening notes and positive source patterns.
-7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result.
+7. Coverage summary from the ledger listing covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result.
 
 Do not describe rejected records as findings. Mention their fingerprints only when they explain a prior disagreement or coverage decision.
 

@@ -10,7 +10,7 @@ The parent assigns `planned` ledger units to `general` subagents without combini
 | NIST SP 800-115 | NIST | https://csrc.nist.gov/publications/detail/sp-800-115/final | Technical security testing and vulnerability assessment |
 | OWASP WSTG v4.2 | OWASP Foundation | https://owasp.org/www-project-web-security-testing-guide/ | Systematic application security testing workflows |
 
-## Phase 2. Coverage-led hunting waves
+## Phase 3. Coverage-led hunting waves
 
 Rank units by priority (unauthenticated/lowest-trust surfaces first, high-value boundaries second, prior-run gaps/changed source third, historically productive classes fourth; break ties lexicographically by `coverage_id`). Before launch, mark assigned units `in_progress`, create unique `scratch/` and parent-owned `artifacts/` directories under `$SEC_OUT_DIR/agents/<agent-id>/`, and require one structured JSON result via the subagent interface without editing target source or ledger files.
 
@@ -54,19 +54,13 @@ USE THE NARROWEST LOCAL CHECK INSIDE THE OS-ENFORCED SANDBOX (no external networ
 ```text
 Artifact promotion procedure (trusted parent-side code only):
 Reference only for you: the parent performs these steps; you never perform them.
+Note: descriptor-based promotion requires a trusted external host harness; no bundled CLI script in scripts/ performs this step.
 
 Before execution, the parent retains non-inheritable directory descriptors for scratch/ and artifacts/ plus allowlist and per-file/cumulative byte limits (never passed to sandbox). After sandbox processes exit, parent promotes each allowlisted file separately:
-1. Validate declared relative path: reject absolute, empty, `.`, `..`, or symlink components.
-2. Walk each parent component from scratch-root descriptor with no-follow ops; never reopen by path.
-3. Open leaf no-follow and nonblocking.
-4. fstat regular file, link count == 1, within per-file and cumulative byte limits.
-5. Enforce limits again while reading from that descriptor.
-6. Copy exact verified size, repeat fstat, reject changed identity, type, link count, or size.
-7. Walk destination parent components from artifacts-root descriptor with no-follow ops; verify real directories or create exclusively before reopening no-follow.
-8. Create destination leaf exclusively without following links, fstat regular file with link count == 1, copy from verified descriptor without reopening paths.
-9. Use equivalent race-safe APIs on non-POSIX hosts.
-10. Never recursively copy or glob scratch, extract archives, or promote symlinks, FIFOs, sockets, devices, directories, hard links, changing files, or oversized files.
-11. If any check fails or is unavailable, discard the entry; retain needs_validation with exact promotion blocker if decisive.
+1. Reject absolute, empty, `.`, `..`, or symlink components; walk scratch parent dirs no-follow and open leaf no-follow/nonblocking.
+2. fstat regular file, link count == 1, within per-file and cumulative limits; re-check limits while reading and re-fstat after copying.
+3. Walk destination parent dirs from artifacts-root descriptor no-follow; create destination leaf exclusively without following links and copy from verified descriptor.
+4. Discard symlinks, FIFOs, sockets, devices, directories, hard links, changing files, or oversized files; retain needs_validation with exact promotion blocker if decisive.
 ```
 
 ### Core validation rules prompt block
@@ -132,12 +126,14 @@ Enforce these structural unit invariants:
 
 ## Parent consolidation and coverage-critic waves
 
-Parent validates each unit strictly, rejects unsafe agent IDs or unpromoted artifacts, preserves `hardening` for Phase 6, reverts malformed results to `planned`, validates the ledger with `validate-coverage-ledger.cjs` before reassigning, and deduplicates candidates by fingerprint and root cause.
+Map hunter fields explicitly into ledger and findings records: `disposition` maps to `status`, `checks` maps to `local_checks`, `candidate_fingerprints` maps to `result_fingerprints`, and `proposed_verdict` maps to `verdict`.
+
+Parent validates each unit strictly, rejects unsafe agent IDs or unpromoted artifacts, writes `hardening` notes to `$SEC_OUT_DIR/hardening-notes.json` (never inside `coverage-ledger.json`), reverts malformed results to `planned`, validates the ledger with `node "$SEC_SKILL_DIR/scripts/validate-coverage-ledger.cjs" "$SEC_OUT_DIR/coverage-ledger.json"` before reassigning, and deduplicates candidates by fingerprint and root cause.
 
 After each hunter wave, dispatch one fresh `research` post-wave critic with `architecture.md`, the full ledger, candidate summaries, and prior gap summary expecting JSON `{ "missing_units": [...], "reassign_ids": [...], "resolved_prior_leads": ["fingerprint"], "stop": false }`.
 
 Loop bounds and archival rules:
 * Reject out-of-scope proposals, derive canonical IDs, fail on ID collision, and archive replaced terminal states into `attempts` (preserving prior owner, checks, artifacts, fingerprints, unresolved facts, and critic `reassignment_reason`) before incrementing `wave` for a fresh owner with clean live fields.
-* In `standard`/`deep`, run one final-clean critic once no `planned` units or critic gaps remain; repeat if gaps appear, or mark untouched units `deferred` on early stop.
+* Never exceed 3 waves total (`MAX_WAVES = 3`). In `standard`/`deep`, run one final-clean critic once no `planned` units or critic gaps remain; if gaps appear and `wave < 3`, launch the next wave, otherwise mark remaining units `deferred` after Wave 3.
 * In `quick`, run one hunter wave plus one final critic; mark new gaps or reassigned units `deferred` (`quick_profile_final_critic`) without a second hunter wave, and mark out-of-scope items `out_of_scope`.
 * Reserve budget for remaining hunters, validation reserve, immediate critic, and final-clean critic before each wave; otherwise defer remaining planned units (`budget_cannot_reserve_critics_and_validation`) and follow the incomplete-run rule in `SKILL.md`.

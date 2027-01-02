@@ -62,7 +62,7 @@ A stream, subscription, batch, or bulk message is authorized once, then later it
 
 Audit incoming and outgoing webhook integrations:
 - Verify that webhook receivers enforce constant-time HMAC signature verification across payload bytes.
-- Enforce raw body handling for signature calculation. Parsing JSON bodies before signature evaluation destroys byte fidelity and invalidates signature checks. Webhook endpoints must consume raw bodies via `express.raw({ type: 'application/json' })` or `await request.text()`.
+- Enforce raw body handling for signature calculation. Parsing JSON bodies before signature evaluation destroys byte fidelity and invalidates signature checks. Webhook endpoints must consume bounded raw bodies via `express.raw({ type: 'application/json', limit: '1mb' })` or size-checked `await request.text()`.
 - Verify that incoming webhooks enforce timestamp validation and freshness replay windows to prevent message replaying.
 
 ### Payment workflow and transaction integrity

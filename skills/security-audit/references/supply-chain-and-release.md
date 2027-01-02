@@ -10,7 +10,7 @@ Ground software supply chain audits in these authoritative specifications:
 
 | Standard | Publishing body | Reference URL | Focus |
 |---|---|---|---|
-| SLSA Specification v1.0 | OpenSSF / Linux Foundation | https://slsa.dev/spec/v1.0/ | Supply chain integrity levels, build provenance, and verification |
+| SLSA Specification v1.0 / v1.1 | OpenSSF / Linux Foundation | https://slsa.dev/spec/v1.0/ | Supply chain integrity levels, build provenance, and verification |
 | NIST SP 800-218 (SSDF v1.1) | NIST | https://csrc.nist.gov/publications/detail/sp/800-218/final | Secure software development practices and supply chain controls |
 | CNCF Supply Chain Best Practices v2 | CNCF TAG Security | https://tag-security.cncf.io/supply-chain-security/ | End-to-end cloud native supply chain security patterns |
 
@@ -52,7 +52,7 @@ Secrets, local configuration, repository metadata, test fixtures, or developer a
 
 ### Untrusted code in a privileged workflow
 
-A pull request, issue comment, fork, dependency update, or external event runs contributor-controlled code with protected secrets, write tokens, deployment authority, or a trusted runner. Compare trigger type, checkout ref, approval gate, environment protection, and permission narrowing. Do not assume repository-host defaults that are not in source.
+A pull request, issue comment, fork, dependency update, or external event runs contributor-controlled code with protected secrets, write tokens, deployment authority, or a trusted runner. Flag `pull_request_target` workflows that check out untrusted PR head refs and unpinned third-party actions lacking full 40-hex commit SHA pinning. Compare trigger type, checkout ref, approval gate, environment protection, and permission narrowing. Do not assume repository-host defaults that are not in source.
 
 ### Workflow command and expression confusion
 

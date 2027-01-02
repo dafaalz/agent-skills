@@ -57,10 +57,10 @@ A tag, vtable, union discriminator, object kind, or foreign handle is checked di
 
 ### Rust unsafe invariants and borrow violations
 
-In Rust codebases utilizing `unsafe` blocks, verify compliance with core language safety contracts:
-- Strict Provenance rules: converting integers to pointers or casting raw pointers without valid provenance is an invariant violation.
-- Aliasing and UnsafeCell: creating multiple mutable references (`&mut`) to the same location, or casting shared references (`&T`) to mutable pointers without `UnsafeCell`, violates the Stacked Borrows and Tree Borrows memory models.
-- Undefined behavior on unwind: panic across `extern "C"` FFI boundaries without abort or catch unwind handlers.
+In Rust codebases using `unsafe` blocks, verify compliance with core language safety contracts:
+- **Strict Provenance rules.** Converting integers to pointers or casting raw pointers without valid provenance violates the provenance contract.
+- **Aliasing and `UnsafeCell`.** Creating multiple mutable references (`&mut`) to the same location, or casting shared references (`&T`) to mutable pointers without `UnsafeCell`, violates the Stacked Borrows and Tree Borrows memory models.
+- **Undefined behavior on unwind.** Unwinding a panic across `extern "C"` FFI boundaries without abort or catch-unwind handlers triggers undefined behavior.
 
 ### Concurrency races, shared-state, and TOCTOU
 
@@ -74,8 +74,9 @@ Verify whether build systems enforce baseline compiler exploit mitigations:
 - Stack Smashing Protection (`-fstack-protector-strong`).
 - Control Flow Integrity (`-fsanitize=cfi` or hardware shadow stacks).
 - Position Independent Executables (`-fPIE -pie`).
-- Full Relocation Read-Only (`-Wl,-z,relro,-z,now`).
-- Non-executable stacks (`-Wl,-z,noexecstack`).
+- Full Relocation Read-Only (`-Wl,-z,relro,-z,now`, Linux ELF).
+- Non-executable stacks (`-Wl,-z,noexecstack`, Linux ELF).
+- On macOS Darwin Mach-O targets, verify Hardened Runtime entitlements, non-executable heap and stack defaults, and pointer authentication (`arm64e`) where applicable instead of Linux ELF linker flags.
 
 ### Pointer-length and ownership contract mismatch
 

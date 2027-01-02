@@ -8,8 +8,8 @@ Ground HTTP protocol and identity audits in these authoritative specifications:
 
 | Standard | Publishing body | Reference URL | Primary focus |
 |---|---|---|---|
-| OWASP ASVS v4.0.3 | OWASP Foundation | https://owasp.org/www-project-application-security-verification-standard/ | Web authentication and session controls |
-| OAuth 2.1 Framework | IETF | https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/ | Consolidated OAuth authorization and token security |
+| OWASP ASVS v5.0 | OWASP Foundation | https://owasp.org/www-project-application-security-verification-standard/ | Web authentication and session controls |
+| OAuth 2.1 Framework (IETF Draft) | IETF | https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/ | Consolidated OAuth authorization and token security (draft specification) |
 | RFC 6749 (OAuth 2.0) | IETF | https://datatracker.ietf.org/doc/html/rfc6749 | Base OAuth authorization framework |
 | OpenID Connect Core 1.0 | OpenID Foundation | https://openid.net/specs/openid-connect-core-1_0.html | Federated identity and ID token verification |
 | NIST SP 800-63B | NIST | https://csrc.nist.gov/publications/detail/sp/800-63b/rev-4/final | Digital identity, authentication, and lifecycle management |
@@ -75,7 +75,7 @@ Check signature verification, server-pinned algorithm and key source, then `exp`
 
 Evaluate implementations against strict OAuth 2.1 requirements:
 - Proof Key for Code Exchange (PKCE) is mandatory for all authorization code grants, across both confidential and public clients.
-- The Implicit Grant and Resource Owner Password Credentials Grant (ROPC) are deprecated and represent confirmed security design anti-patterns.
+- The Implicit Grant and Resource Owner Password Credentials Grant (ROPC) are deprecated security design anti-patterns. Classify as `confirmed` only when token leakage or cross-principal impact is demonstrated.
 - Redirect URIs require exact string matching without wildcards, path traversal, or partial subdomain matching.
 - Enforce sender-constrained token models where available, including DPoP (RFC 9449) and mutual-TLS client certificate-bound access tokens (RFC 8705).
 - Validate exact `redirect_uri` ownership where the target is the authorization server; session-bound `state`; PKCE code challenge binding; ID token issuer, audience, signature, and nonce; and selected IdP binding in multi-provider flows.

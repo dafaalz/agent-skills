@@ -10,18 +10,18 @@ Ground all attack classes and findings in these industry standards:
 
 | Standard or taxonomy | Publishing body | Reference URL | Primary focus |
 |---|---|---|---|
-| OWASP Top 10:2021 | OWASP Foundation | https://owasp.org/www-project-top-ten/ | Common web application vulnerability categories |
+| OWASP Top 10:2025 | OWASP Foundation | https://owasp.org/www-project-top-ten/ | Common web application vulnerability categories |
 | 2025 CWE Top 25 | MITRE Corporation | https://cwe.mitre.org/top25/ | Most dangerous software weaknesses |
 | NIST SP 800-53 Rev. 5 | NIST | https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final | Security and privacy controls |
 | MITRE ATT&CK Matrix | MITRE Corporation | https://attack.mitre.org/ | Enterprise adversary tactics and techniques |
-| OWASP ASVS v4.0.3 | OWASP Foundation | https://owasp.org/www-project-application-security-verification-standard/ | Technical security verification standards |
-| OWASP API Security Top 10 | OWASP Foundation | https://owasp.org/www-project-api-security/ | API-specific vulnerability categories |
+| OWASP ASVS v5.0 | OWASP Foundation | https://owasp.org/www-project-application-security-verification-standard/ | Technical security verification standards |
+| OWASP API Security Top 10 2023 | OWASP Foundation | https://owasp.org/www-project-api-security/ | API-specific vulnerability categories |
 
 ### Taxonomy mapping by class
 
-- Injection: CWE-79 (Cross-Site Scripting), CWE-89 (SQL Injection), CWE-78 (OS Command Injection), CWE-94 (Code Injection), CWE-918 (Server-Side Request Forgery).
+- Injection: CWE-79 (Cross-Site Scripting), CWE-89 (SQL Injection), CWE-78 (OS Command Injection), CWE-94 (Code Injection).
 - Access control: CWE-862 (Missing Authorization), CWE-863 (Incorrect Authorization), CWE-639 (Authorization Bypass Through User-Controlled Key).
-- Resource and file handling: CWE-22 (Improper Limitation of a Pathname to a Restricted Directory), CWE-502 (Deserialization of Untrusted Data), CWE-367 (Time-of-check Time-of-use Race Condition).
+- Resource and file handling: CWE-22 (Improper Limitation of a Pathname to a Restricted Directory), CWE-502 (Deserialization of Untrusted Data), CWE-367 (Time-of-check Time-of-use Race Condition), CWE-918 (Server-Side Request Forgery).
 - Cryptography and secrets: CWE-798 (Use of Hardcoded Credentials), CWE-327 (Use of a Broken or Risky Cryptographic Algorithm), CWE-330 (Use of Insufficiently Random Values).
 - Business logic and race conditions: CWE-840 (Business Logic Errors), CWE-362 (Concurrent Execution using Shared Resource with Improper Synchronization).
 - Feature abuse and disclosure: CWE-200 (Exposure of Sensitive Information to an Unauthorized Actor), CWE-213 (Exposure of Sensitive Information Due to Incompatible Policies).
@@ -40,6 +40,8 @@ Direct specialized target architectures to their companion guides:
 - Resource exhaustion and availability targets (CPU, memory, disk, connections, worker pools, queues, quotas, paid APIs): use `resource-exhaustion-and-availability.md`.
 - Data isolation and lifecycle targets (multi-tenant stores, search indexes, caches, object links, analytics, export, backup, deletion, retention): use `data-isolation-and-lifecycle.md`.
 - Desktop, mobile, and local IPC targets (native apps, deep links, webview bridges, exported components, helpers, daemons, Unix sockets, XPC, Binder, D-Bus): use `desktop-mobile-and-local-ipc.md`.
+- BaaS and fullstack framework targets (Supabase RLS, Firebase rules, Convex, Next.js Server Actions, Prisma): use `baas-and-fullstack-frameworks.md`.
+- Credentials and secret handling targets (environment inspection, token hygiene, client bundle prefixes): use `credentials-hygiene.md`.
 
 ## Core attack classes
 
@@ -120,11 +122,10 @@ Inspect atypical or experimental code paths outside standard vulnerability class
 ### Baseline hygiene checks
 
 Verify basic exposure points systematically:
-- Hardcoded secrets, API tokens, passwords, and private keys in source and configuration manifests.
 - Debug mode enabled by default or toggleable through client-controlled parameters.
 - Default test credentials functioning in deployed or production-ready profiles.
 - Unprotected operational endpoints including `/admin`, `/metrics`, `/health`, or `/env`.
-- Sensitive configuration files tracked in version control.
+- Sensitive configuration files tracked in version control (see `credentials-hygiene.md` for zero-exposure inspection).
 - Insecure direct calls to dynamic execution primitives such as `eval()`, shell executors, or deserializers.
 - Permissive CORS policies reflecting untrusted origins alongside credentials.
 - Missing cookie flags (`HttpOnly`, `Secure`, `SameSite`) on session identifiers.

@@ -32,7 +32,7 @@ Include these rules in every agent prompt for this domain:
 
 Small accepted input drives catastrophic regular expression backtracking, nested parsing, recursive validation, symbolic evaluation, graph traversal, template expansion, or adversarial sort and hash behavior:
 - Identify polynomial or exponential backtracking in regexes evaluated on untrusted text. Remediate by migrating to linear-time engines (such as Google RE2 or Rust regex) or enforcing strict input length caps and match timeouts.
-- For GraphQL endpoints, verify enforcement of query depth limits, query complexity or cost calculators, and disabling of field suggestions in production.
+- For GraphQL endpoints, verify enforcement of query depth limits, query complexity or cost calculators, alias amplification and query batching caps, and disabling of field suggestions in production.
 
 ### Decompression and representation amplification
 
