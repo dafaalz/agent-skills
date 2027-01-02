@@ -245,12 +245,13 @@ function preflightJsonText(contents, limits) {
   if (rootState !== "end") fail("has no JSON value");
 }
 
-function readFileWithinLimit(file, maxBytes = SHARED_LIMITS.inputBytes) {
+function readFileWithinLimit(file, maxBytes = SHARED_LIMITS.inputBytes, options = {}) {
+  const { checkParentSymlinks = true } = options;
   const { O_NOFOLLOW: noFollow, O_NONBLOCK: nonBlock, O_RDONLY: readOnly } = fs.constants;
   if (!Number.isInteger(noFollow) || noFollow === 0 || !Number.isInteger(nonBlock) || nonBlock === 0) {
     throw new SafeInputError("OS no-follow and nonblocking input protection is unavailable");
   }
-  assertNoParentSymlink(file);
+  if (checkParentSymlinks) assertNoParentSymlink(file);
   let fd;
   try {
     fd = fs.openSync(file, readOnly | noFollow | nonBlock);

@@ -567,13 +567,8 @@ function collectUnitErrors(unit, index) {
   const unitWave = ownProp(unit, "wave");
   if (!Number.isInteger(unitWave) || unitWave < 1) {
     errors.push(`${base}.wave: expected a positive integer`);
-  } else {
-    if (unitWave > MAX_WAVES) {
-      errors.push(`${base}.wave: exceeds maximum wave limit ${MAX_WAVES}`);
-    }
-    if (Array.isArray(unit.attempts) && unit.attempts.length === 0 && unitWave !== 1) {
-      errors.push(`${base}.wave: unit without archived attempts must be in wave 1`);
-    }
+  } else if (unitWave > MAX_WAVES) {
+    errors.push(`${base}.wave: exceeds maximum wave limit ${MAX_WAVES}`);
   }
   const unitAgentId = ownProp(unit, "agent_id");
   if (unitAgentId !== null && !isSafeAgentId(unitAgentId)) errors.push(`${base}.agent_id: expected null or a safe agent ID`);

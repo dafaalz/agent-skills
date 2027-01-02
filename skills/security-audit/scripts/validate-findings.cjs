@@ -64,7 +64,7 @@ const LIMITS = Object.freeze({
 });
 const REGEX_CACHE = new Map();
 const createErrorList = () => createBoundedErrorList(LIMITS.validationErrors);
-const readFileWithinLimit = (file) => readBoundedFile(file, LIMITS.inputBytes);
+const readFileWithinLimit = (file, options) => readBoundedFile(file, LIMITS.inputBytes, options);
 
 function getCachedRegExp(pattern) {
   let compiled = REGEX_CACHE.get(pattern);
@@ -599,7 +599,7 @@ function validateDocument(findings, schema) {
 }
 
 function loadSchema(schemaPath) {
-  const schema = JSON.parse(readFileWithinLimit(schemaPath));
+  const schema = JSON.parse(readFileWithinLimit(schemaPath, { checkParentSymlinks: false }));
   const errors = collectSchemaErrors(schema);
   if (errors.length > 0) throw new Error(`unsupported or invalid report schema:\n${errors.join("\n")}`);
   return schema;
