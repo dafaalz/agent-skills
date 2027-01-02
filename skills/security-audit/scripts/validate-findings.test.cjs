@@ -653,9 +653,13 @@ test("supports optional cwe_ids, cvss, and coverage_id and rejects duplicate cod
   badCwe.cwe_ids = ["CWE-0"];
   assert(errorsFor([badCwe]).some((error) => error.includes("cwe_ids")));
 
-  const badCvss = confirmed();
-  badCvss.cvss = { version: "3.1", vector: "CVSS:3.1/AV:N", base_score: 11 };
-  assert(errorsFor([badCvss]).some((error) => error.includes("at most 10")));
+  const badCvssHigh = confirmed();
+  badCvssHigh.cvss = { version: "3.1", vector: "CVSS:3.1/AV:N", base_score: 10.5 };
+  assert(errorsFor([badCvssHigh]).some((error) => error.includes("at most 10")));
+
+  const badCvssLow = confirmed();
+  badCvssLow.cvss = { version: "3.1", vector: "CVSS:3.1/AV:N", base_score: -0.1 };
+  assert(errorsFor([badCvssLow]).some((error) => error.includes("at least 0")));
 
   const dupCodeChanges = confirmed();
   dupCodeChanges.remediation.code_changes = [
@@ -767,6 +771,25 @@ test("CLI --ledger cross-checks fingerprints and coverage_id", { skip: !HAS_SAFE
     const missingInLedger = runCli(JSON.stringify([orphan]), { extraArgs: ["--ledger", ledgerPath] });
     assert.equal(missingInLedger.status, 1, cliOutput(missingInLedger));
     assert.match(missingInLedger.stderr, /missing from coverage ledger/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("CLI loadSchema allows symlinked skill installation under --preserve-symlinks-main", { skip: process.platform === "win32" || !HAS_SAFE_INPUT_OPEN }, () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-symmain-"));
+  try {
+    const linkSkill = path.join(tmp, "security-audit-link");
+    fs.symlinkSync(path.resolve(__dirname, ".."), linkSkill);
+    const inputFile = path.join(tmp, "findings.json");
+    fs.writeFileSync(inputFile, "[]");
+    const scriptViaLink = path.join(linkSkill, "scripts", "validate-findings.cjs");
+    const result = spawnSync(process.execPath, ["--preserve-symlinks-main", scriptViaLink, inputFile], {
+      encoding: "utf8",
+      timeout: CLI_TIMEOUT_MS,
+    });
+    assert.equal(result.status, 0, cliOutput(result));
+    assert.match(result.stdout, /PASS: 0 findings valid/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

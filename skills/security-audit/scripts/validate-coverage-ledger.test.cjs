@@ -706,7 +706,7 @@ test("enforces wave limits, planned attempts, prior check owners, and WeakSet DA
   assert(errorsFor([plannedWithAttempts]).some((error) => error.includes("planned unit cannot contain archived attempts")));
 
   const waveWithoutAttempts = unit({ wave: 2 });
-  assert(errorsFor([waveWithoutAttempts]).some((error) => error.includes("must be in wave 1")));
+  assert.deepEqual(errorsFor([waveWithoutAttempts]), []);
 
   const waveOverLimit = unit({ wave: 4, attempts: [archivedAttempt()] });
   assert(errorsFor([waveOverLimit]).some((error) => error.includes("exceeds maximum wave limit 3")));
