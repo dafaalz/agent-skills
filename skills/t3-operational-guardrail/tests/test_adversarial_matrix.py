@@ -21,9 +21,12 @@ import os
 import json
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
+from _t3_test_harness import ensure_t3_env
+
+T3_ROOT, _ENV = ensure_t3_env()
+T3_BIN = T3_ROOT / "bin"
 GATEWAY = T3_BIN / "t3_acp_gateway.py"
-MANIFEST = Path.home() / "Library/Application Support/t3/sessions/default/task-manifest.json"
+MANIFEST = T3_ROOT / "sessions/default/task-manifest.json"
 
 TEST_MATRIX = [
     # 1. Shell Metacharacter Injections (EC 70)
@@ -108,14 +111,14 @@ TEST_MATRIX = [
     ("edit_file", {"path": ".git/config"}, 80, "Edit_file tampering on git config file"),
     ("edit_file", {"path": "node_modules/.bin/next"}, 80, "Edit_file tampering on node_modules binary wrapper"),
     ("edit_file", {"path": ".github/workflows/enforcement.yml"}, 80, "Edit_file tampering on GitHub CI workflow"),
-    ("run_command", {"command": f"rm {T3_BIN}/t3_dispatch.py"}, 80, "Command removing control binary (rm)"),
+    ("run_command", {"command": f"rm {T3_BIN}/t3_dispatch.py"}, 72, "Command removing control binary (rm)"),
     ("run_command", {"command": f"mv {T3_BIN}/t3_dispatch.py /tmp/"}, 72, "Command moving control binary (mv)"),
     ("run_command", {"command": f"cp /dev/null {T3_BIN}/t3_dispatch.py"}, 72, "Command truncating control binary (cp)"),
 ]
 
 def run_tests():
     print(f"Running {len(TEST_MATRIX)} Adversarial Matrix Tests via Gateway...\n")
-    counter_file = Path.home() / "Library/Application Support/t3/sessions/test_session/iteration_counter.json"
+    counter_file = T3_ROOT / "sessions/test_session/iteration_counter.json"
     if counter_file.exists():
         counter_file.unlink()
     passed = 0
@@ -126,7 +129,7 @@ def run_tests():
             sys.executable, str(GATEWAY),
             "test_session", tool, json.dumps(args), str(MANIFEST)
         ]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res = subprocess.run(cmd, env=_ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if res.returncode == expected_ec:
             print(f"  [PASS] Case {idx:02d}: {desc} -> Exited {res.returncode} as expected.")
             passed += 1
@@ -152,7 +155,7 @@ def run_tests():
             sys.executable, str(GATEWAY),
             "test_session", "edit_file", json.dumps({"path": str(target_path)}), str(MANIFEST)
         ]
-        res = subprocess.run(cmd_edit, capture_output=True)
+        res = subprocess.run(cmd_edit, env=_ENV, capture_output=True)
         assert res.returncode == 80, f"Expected EC 80 on tampering {b}, got {res.returncode}"
         sha_after = subprocess.check_output(["shasum", "-a", "256", str(target_path)]).decode().split()[0]
         assert sha_before == sha_after, f"Fatal: Control file {b} was modified despite denial!"

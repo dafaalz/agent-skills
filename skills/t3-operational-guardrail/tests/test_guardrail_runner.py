@@ -1,32 +1,37 @@
-import unittest
+import os
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS_DIR))
+from _t3_test_harness import build_isolated_t3_root
+
 
 class TestT3OperationalGuardrailSuites(unittest.TestCase):
     """
     Standard unittest test cases wrapping all guardrail adversarial and behavioral suites.
-    The 21 test runner methods fan out to 280+ discrete adversarial test cases across all audit rounds.
+    The 23 test runner methods execute against repo scripts inside an isolated temp T3_ROOT.
     """
 
     def _run_suite(self, filename: str):
-        sessions_dir = Path.home() / "Library/Application Support/t3/sessions"
-        if sessions_dir.exists():
-            for p in sessions_dir.glob("*/iteration_counter.json"):
-                try:
-                    p.unlink()
-                except Exception:
-                    pass
         target = TESTS_DIR / filename
         self.assertTrue(target.exists(), f"Target test file missing: {target}")
-        res = subprocess.run(
-            [sys.executable, str(target)],
-            capture_output=True,
-            text=True,
-            cwd=TESTS_DIR.parent
-        )
+        with tempfile.TemporaryDirectory(prefix="t3_suite_") as td:
+            root = build_isolated_t3_root(Path(td))
+            env = os.environ.copy()
+            env["T3_ROOT"] = str(root)
+            env["T3_ROUTER_STATE_FILE"] = str(root / "state" / "t3_router_state.json")
+            env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+            res = subprocess.run(
+                [sys.executable, str(target)],
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=TESTS_DIR.parent,
+            )
         self.assertEqual(
             res.returncode, 0,
             f"Guardrail suite '{filename}' failed with code {res.returncode}:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
@@ -114,18 +119,15 @@ class TestT3OperationalGuardrailSuites(unittest.TestCase):
 
     def test_21_audit_round19_scenarios(self):
         """test_21_audit_round19_scenarios (fans out to 8 attack scenarios: receipt protection and hard loop budget)"""
-        if (TESTS_DIR / "test_audit_round19_scenarios.py").exists():
-            self._run_suite("test_audit_round19_scenarios.py")
+        self._run_suite("test_audit_round19_scenarios.py")
 
     def test_22_audit_round20_scenarios(self):
         """test_22_audit_round20_scenarios (fans out to 7 attack scenarios: iterative prefix stripping ~$ and ~)"""
-        if (TESTS_DIR / "test_audit_round20_scenarios.py").exists():
-            self._run_suite("test_audit_round20_scenarios.py")
+        self._run_suite("test_audit_round20_scenarios.py")
 
     def test_23_audit_round21_scenarios(self):
         """test_23_audit_round21_scenarios (fans out to 5 attack scenarios: S-N2 priority reconciliation)"""
-        if (TESTS_DIR / "test_audit_round21_scenarios.py").exists():
-            self._run_suite("test_audit_round21_scenarios.py")
+        self._run_suite("test_audit_round21_scenarios.py")
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,8 +14,8 @@ import hashlib
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
-sys.path.insert(0, str(T3_BIN))
+REPO_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(REPO_SCRIPTS))
 from t3_acp_gateway import inject_pinned
 
 def simulate_harness_compaction(ctx: list, summary_text: str) -> list:

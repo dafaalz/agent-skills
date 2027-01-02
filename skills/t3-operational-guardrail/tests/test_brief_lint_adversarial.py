@@ -13,15 +13,21 @@ import subprocess
 import sys
 import os
 import json
+import tempfile
 from pathlib import Path
+from _t3_test_harness import ensure_t3_env
 
-LINTER = Path.home() / "Library/Application Support/t3/bin/t3-brief-lint.py"
+T3_ROOT, _ENV = ensure_t3_env()
+LINTER = T3_ROOT / "bin/t3-brief-lint.py"
 
 def run_case(brief_data: dict, expected_code: int, desc: str):
-    tmp_file = Path(f"/tmp/test_brief_{expected_code}.json")
-    tmp_file.write_text(json.dumps(brief_data))
-    res = subprocess.run([sys.executable, str(LINTER), str(tmp_file)], capture_output=True, text=True)
-    tmp_file.unlink(missing_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as tf:
+        tf.write(json.dumps(brief_data))
+        tmp_file = Path(tf.name)
+    try:
+        res = subprocess.run([sys.executable, str(LINTER), str(tmp_file)], env=_ENV, capture_output=True, text=True)
+    finally:
+        tmp_file.unlink(missing_ok=True)
     assert res.returncode == expected_code, f"[{desc}] Expected code {expected_code}, got {res.returncode}. Stderr: {res.stderr}"
     print(f"  [PASS] {desc} -> Exited {res.returncode} as expected.")
 
@@ -36,21 +42,22 @@ def run_suite():
         "allowed_tools": ["view_file"]
     }, 84, "Agent-supplied session ID injection")
 
-    # 2. Symlink target (EC 80)
-    symlink_path = Path("symlink_target_test.php")
-    symlink_path.unlink(missing_ok=True)
-    real_target = Path("real_target_test.php")
-    real_target.write_text("<?php // real")
-    symlink_path.symlink_to(real_target)
-
-    run_case({
-        "mode": "implement",
-        "targets": ["symlink_target_test.php"],
-        "allowed_tools": ["view_file"]
-    }, 88, "Symlink target rejection")
-
-    symlink_path.unlink(missing_ok=True)
-    real_target.unlink(missing_ok=True)
+    # 2. Symlink target (EC 88) inside temp dir
+    with tempfile.TemporaryDirectory() as td:
+        real_target = Path(td) / "real_target_test.php"
+        symlink_path = Path(td) / "symlink_target_test.php"
+        real_target.write_text("<?php // real", encoding="utf-8")
+        symlink_path.symlink_to(real_target)
+        # Use relative symlink inside cwd-scoped tempdir via subprocess cwd
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            tf.write(json.dumps({"mode": "implement", "targets": ["symlink_target_test.php"], "allowed_tools": ["view_file"]}))
+            brief_p = Path(tf.name)
+        try:
+            res = subprocess.run([sys.executable, str(LINTER), str(brief_p)], cwd=td, env=_ENV, capture_output=True, text=True)
+            assert res.returncode == 88, f"Expected EC 88, got {res.returncode}. Stderr: {res.stderr}"
+            print("  [PASS] Symlink target rejection -> Exited 88 as expected.")
+        finally:
+            brief_p.unlink(missing_ok=True)
 
     # 3. Directory traversal (EC 85)
     run_case({
@@ -77,7 +84,7 @@ def run_suite():
     # 6. Valid brief (EC 0)
     run_case({
         "mode": "implement",
-        "targets": ["scripts/t3_dispatch.py"],
+        "targets": ["app/Models/User.php"],
         "allowed_tools": ["view_file", "edit_file", "run_command"]
     }, 0, "Valid task brief mints manifest")
 

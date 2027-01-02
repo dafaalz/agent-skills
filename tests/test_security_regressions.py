@@ -939,6 +939,122 @@ if (!seenArgs || seenArgs[0] !== "boom-msg" || seenArgs[2] !== 1) throw new Erro
             self.assertIn("must be a JSON object", fin_bad.stderr)
             self.assertNotIn("AttributeError", fin_bad.stderr)
 
+    def test_batch6_t3_guardrail_hardening(self) -> None:
+        import os
+        import shutil
+        import time
+
+        scripts_dir = REPO_ROOT / "skills/t3-operational-guardrail/scripts"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for d in ("bin", "ledgers", "sessions/default", "tokens", "worktrees", "state"):
+                (root / d).mkdir(parents=True, exist_ok=True)
+            hashes = {}
+            for p in scripts_dir.glob("*.py"):
+                dst = root / "bin" / p.name
+                shutil.copy2(p, dst)
+                hashes[p.name] = hashlib.sha256(dst.read_bytes()).hexdigest()
+            (root / "ledgers/trusted_root_hashes.json").write_text(json.dumps({"bin_hashes": hashes}), encoding="utf-8")
+            env = dict(
+                os.environ,
+                T3_ROOT=str(root),
+                T3_ROUTER_STATE_FILE=str(root / "state/t3_router_state.json"),
+                GIT_CONFIG_GLOBAL="/dev/null",
+            )
+            disp = str(root / "bin/t3_dispatch.py")
+            for cmd, exp in [
+                ("python3.12 -c pass", 72),
+                ("rm -rf src", 72),
+                ("npx evil-pkg", 72),
+                ("php artisan config:show", 72),
+                ("git commit -qa -m x", 74),
+                ("git add -vA README.md", 74),
+                ("git branch -qD main", 74),
+            ]:
+                r = subprocess.run([sys.executable, disp, "--tool", "run_command", "--payload", cmd, "--session", "default"], env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, exp, f"{cmd}: {r.returncode} {r.stderr}")
+            # default session budget must actually increment (not skipped)
+            counter = json.loads((root / "sessions/default/iteration_counter.json").read_text(encoding="utf-8"))
+            self.assertEqual(counter["iteration_count"], 7)
+
+            # --hash traversal rejected
+            r_trav = subprocess.run([sys.executable, disp, "--tool", "run_command", "--payload", "git status", "--session", "../../x", "--hash", "0" * 64], env=env, capture_output=True, text=True)
+            self.assertEqual(r_trav.returncode, 80)
+
+            # Gateway enforces allowed_tools (EC 87) and audit mode (EC 80)
+            audit_man = root / "sessions/s_audit/task-manifest.json"
+            audit_man.parent.mkdir(parents=True)
+            audit_man.write_text(json.dumps({"mode": "audit", "targets": ["a.py"], "allowed_tools": ["view_file"]}), encoding="utf-8")
+            gw = str(root / "bin/t3_acp_gateway.py")
+            r_audit = subprocess.run([sys.executable, gw, "s_audit", "edit_file", json.dumps({"path": "a.py"}), str(audit_man)], env=env, capture_output=True, text=True)
+            self.assertEqual(r_audit.returncode, 80)
+            r_tool = subprocess.run([sys.executable, gw, "s_audit", "run_command", json.dumps({"command": "git status"}), str(audit_man)], env=env, capture_output=True, text=True)
+            self.assertEqual(r_tool.returncode, 87)
+
+            # Full-chain ledger tamper on entry 0 fails closed; crash recovery when pinned == prev_before_tail succeeds
+            sys.path.insert(0, str(root / "bin"))
+            import importlib
+            import t3_acp_gateway as gw_mod
+            importlib.reload(gw_mod)
+            led = root / "ledgers/enforcement-chain.jsonl"
+            pin = root / "ledgers/pinned-chain.sha256"
+            e0 = json.dumps({"prev_hash": "0" * 64, "n": 0}, sort_keys=True)
+            h0 = hashlib.sha256(e0.encode()).hexdigest()
+            e1 = json.dumps({"prev_hash": h0, "n": 1}, sort_keys=True)
+            h1 = hashlib.sha256(e1.encode()).hexdigest()
+            led.write_text(e0 + "\n" + e1 + "\n", encoding="utf-8")
+            pin.write_text(h0 + "\n", encoding="utf-8")
+            self.assertEqual(gw_mod.verify_and_get_tail_hash(led, pin), h1)
+            bad_e0 = json.dumps({"prev_hash": "0" * 64, "n": 99}, sort_keys=True)
+            led.write_text(bad_e0 + "\n" + e1 + "\n", encoding="utf-8")
+            pin.write_text(h1 + "\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                gw_mod.verify_and_get_tail_hash(led, pin)
+
+            # t3_router: fallback OPEN halts EC 78, unknown CLI exits 1
+            rtr = str(root / "bin/t3_router.py")
+            for m in ("gemini-3.8-flash-high", "deepseek-v4.1-flash-free"):
+                for _ in range(3):
+                    subprocess.run([sys.executable, rtr, "error", m, "503"], env=env, check=True, stdout=subprocess.DEVNULL)
+            r_fb_open = subprocess.run([sys.executable, rtr, "read_only"], env=env, capture_output=True, text=True)
+            self.assertEqual(r_fb_open.returncode, 78)
+            r_unk = subprocess.run([sys.executable, rtr, "status"], env=env, capture_output=True, text=True)
+            self.assertEqual(r_unk.returncode, 1)
+
+            # t3_worktree_queue: cross-worktree collision + TTL auto-reclaim
+            wq = str(root / "bin/t3_worktree_queue.py")
+            main_wt = root / "wt_main"
+            side_wt = root / "wt_side"
+            subprocess.run(["git", "init", str(main_wt)], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(main_wt), "config", "user.email", "t@example.com"], check=True, env=env)
+            subprocess.run(["git", "-C", str(main_wt), "config", "user.name", "Test"], check=True, env=env)
+            (main_wt / "shared.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(main_wt), "add", "shared.py"], check=True, env=env)
+            subprocess.run(["git", "-C", str(main_wt), "commit", "-m", "init"], capture_output=True, check=True, env=env)
+            subprocess.run(["git", "-C", str(main_wt), "worktree", "add", "-b", "side", str(side_wt)], capture_output=True, check=True, env=env)
+            subprocess.run([sys.executable, wq, "register", "sA", "uA", "shared.py"], cwd=main_wt, env=env, check=True, stdout=subprocess.DEVNULL)
+            r_col = subprocess.run([sys.executable, wq, "register", "sB", "uB", "shared.py"], cwd=side_wt, env=env, capture_output=True, text=True)
+            self.assertEqual(r_col.returncode, 81)
+            # Backdate acquired_at past TTL -> sB can acquire
+            lf = root / "worktrees/locked_units.json"
+            ldata = json.loads(lf.read_text(encoding="utf-8"))
+            ldata["uA"]["acquired_at"] = int(time.time()) - 2000
+            lf.write_text(json.dumps(ldata), encoding="utf-8")
+            r_reclaim = subprocess.run([sys.executable, wq, "register", "sB", "uB", "shared.py"], cwd=side_wt, env=env, capture_output=True, text=True)
+            self.assertEqual(r_reclaim.returncode, 0, r_reclaim.stderr)
+
+            # t3-brief-lint: rejects '.', '.env', and non-dict JSON
+            bl = str(root / "bin/t3-brief-lint.py")
+            for payload, exp_ec in [
+                ("[]", 85),
+                (json.dumps({"mode": "implement", "targets": ["."], "allowed_tools": ["view_file"]}), 85),
+                (json.dumps({"mode": "implement", "targets": [".env"], "allowed_tools": ["view_file"]}), 85),
+            ]:
+                bf = root / "brief.json"
+                bf.write_text(payload, encoding="utf-8")
+                rb = subprocess.run([sys.executable, bl, str(bf)], env=env, capture_output=True, text=True)
+                self.assertEqual(rb.returncode, exp_ec, (payload, rb.returncode, rb.stderr))
+
 
 if __name__ == "__main__":
     unittest.main()

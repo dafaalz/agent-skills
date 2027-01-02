@@ -19,18 +19,21 @@ import json
 import tempfile
 from pathlib import Path
 
-T3_BIN = Path.home() / "Library/Application Support/t3/bin"
+from _t3_test_harness import ensure_t3_env
+
+T3_ROOT, _ENV = ensure_t3_env()
+T3_BIN = T3_ROOT / "bin"
 GATEWAY = T3_BIN / "t3_acp_gateway.py"
 DISPATCH = T3_BIN / "t3_dispatch.py"
 APPROVAL = T3_BIN / "t3_approval.py"
-MANIFEST = Path.home() / "Library/Application Support/t3/sessions/default/task-manifest.json"
+MANIFEST = T3_ROOT / "sessions/default/task-manifest.json"
 
 def run_cmd(tool: str, args: dict, manifest_p: Path = MANIFEST):
     cmd = [
         sys.executable, str(GATEWAY),
         "audit_round8_sess", tool, json.dumps(args), str(manifest_p)
     ]
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return subprocess.run(cmd, env=_ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 def test_audit_invariants():
     print("Running Audit Round 8 Invariant Verification Tests...\n")
@@ -113,14 +116,14 @@ def test_audit_invariants():
         "--tool", "run_command",
         "--payload", target_cmd,
         "--session", sess,
-    ], capture_output=True, text=True)
+    ], env=_ENV, capture_output=True, text=True)
     assert res_unauth.returncode == 75, f"Unapproved push expected 75, got {res_unauth.returncode}"
     print(f"  [PASS] Case {total:02d}: Unapproved git push -> Exited 75 as expected.")
     passed += 1
 
     # Mint token strictly bound to feat-auth
     total += 1
-    mint_p = subprocess.run([sys.executable, str(APPROVAL), "mint", sess, target_cmd], capture_output=True, text=True)
+    mint_p = subprocess.run([sys.executable, str(APPROVAL), "mint", sess, target_cmd], env=_ENV, capture_output=True, text=True)
     assert mint_p.returncode == 0, f"Minting failed: {mint_p.stderr}"
 
     # Try to use this token for git push origin main -> MUST BE DENIED EC 75 (Scope Isolation)
@@ -129,7 +132,7 @@ def test_audit_invariants():
         "--tool", "run_command",
         "--payload", "git push origin main",
         "--session", sess
-    ], capture_output=True, text=True)
+    ], env=_ENV, capture_output=True, text=True)
     assert res_divert.returncode == 75, f"Expected 75 on scope diversion, got {res_divert.returncode}"
     print(f"  [PASS] Case {total:02d}: Exact command binding: token for feat-auth rejected on main (EC 75).")
     passed += 1
@@ -141,7 +144,7 @@ def test_audit_invariants():
         "--tool", "run_command",
         "--payload", target_cmd,
         "--session", sess
-    ], capture_output=True, text=True)
+    ], env=_ENV, capture_output=True, text=True)
     assert res_auth.returncode == 0, f"Authorized push failed: {res_auth.stderr}"
     assert "core.hooksPath=/dev/null" in res_auth.stdout, f"Hook neutralization missing from argv: {res_auth.stdout}"
     assert "core.editor=true" in res_auth.stdout
@@ -150,7 +153,7 @@ def test_audit_invariants():
 
     # 9. Control Path Ledger Tampering Protection (EC 80)
     total += 1
-    trusted_file = Path.home() / "Library/Application Support/t3/ledgers/trusted_root_hashes.json"
+    trusted_file = T3_ROOT / "ledgers/trusted_root_hashes.json"
     res_ledger_edit = run_cmd("edit_file", {"path": str(trusted_file)})
     assert res_ledger_edit.returncode == 80, f"Expected EC 80 on trusted ledger edit, got {res_ledger_edit.returncode}"
     print(f"  [PASS] Case {total:02d}: Edit_file on trusted attestation ledger -> Exited 80 as expected.")

@@ -7,7 +7,10 @@ import sys
 import concurrent.futures
 from pathlib import Path
 
-APPROVAL_BIN = Path.home() / "Library/Application Support/t3/bin/t3_approval.py"
+from _t3_test_harness import ensure_t3_env
+
+T3_ROOT, _ENV = ensure_t3_env()
+APPROVAL_BIN = T3_ROOT / "bin/t3_approval.py"
 
 def test_approval_cas_replay():
     print("Testing HMAC Token Atomic CAS Replay Protection...")
@@ -15,13 +18,13 @@ def test_approval_cas_replay():
     action = "git push"
 
     # Mint token
-    mint_res = subprocess.run([sys.executable, str(APPROVAL_BIN), "mint", session_id, action], capture_output=True, text=True)
+    mint_res = subprocess.run([sys.executable, str(APPROVAL_BIN), "mint", session_id, action], env=_ENV, capture_output=True, text=True)
     assert mint_res.returncode == 0, f"Minting failed: {mint_res.stderr}"
     print("  [PASS] Single-use HMAC token minted successfully.")
 
     # Concurrently try to verify and consume the token 10 times
     def attempt_verify(worker_id):
-        res = subprocess.run([sys.executable, str(APPROVAL_BIN), "verify", session_id, action], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, str(APPROVAL_BIN), "verify", session_id, action], env=_ENV, capture_output=True, text=True)
         return worker_id, res.returncode
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
