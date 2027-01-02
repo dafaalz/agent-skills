@@ -75,7 +75,6 @@ def _safe_session_path(prefix: str, session_id: str, suffix: str) -> Path:
 
 def verify_and_get_tail_hash(ledger_file: Path, pinned_file: Path | None = None) -> str:
     prev = "0" * 64
-    prev_before_tail = prev
     if ledger_file.exists() and ledger_file.stat().st_size > 0:
         with open(ledger_file, "r", encoding="utf-8") as f:
             for lineno, raw in enumerate(f, start=1):
@@ -88,7 +87,6 @@ def verify_and_get_tail_hash(ledger_file: Path, pinned_file: Path | None = None)
                     raise RuntimeError(f"Corrupt ledger JSON at {ledger_file}:{lineno}: {exc}") from exc
                 if not isinstance(obj, dict) or obj.get("prev_hash") != prev:
                     raise RuntimeError(f"Ledger hash chain broken at {ledger_file}:{lineno}")
-                prev_before_tail = prev
                 prev = hashlib.sha256(line.encode("utf-8")).hexdigest()
 
     if pinned_file is not None:
@@ -97,8 +95,6 @@ def verify_and_get_tail_hash(ledger_file: Path, pinned_file: Path | None = None)
             if not _HEX64_RE.fullmatch(pinned_hash):
                 raise RuntimeError(f"Corrupt pinned hash file: {pinned_file}")
             if pinned_hash != prev:
-                if pinned_hash == prev_before_tail and prev_before_tail != ("0" * 64):
-                    return prev
                 raise RuntimeError(f"Ledger hash mismatch: pinned={pinned_hash} tail={prev}")
             return pinned_hash
         if prev != ("0" * 64):
