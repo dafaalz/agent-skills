@@ -13,6 +13,7 @@ import sys
 import json
 import os
 import re
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -20,8 +21,19 @@ VALID_MODES = {"audit", "implement", "commit"}
 VALID_TOOLS = {
     "view_file", "create_file", "edit_file", "run_command",
     "read_file", "write_file", "list_dir", "grep_search", "find_by_name",
-    "search_web", "read_url_content", "delegate_task"
+    "search_web", "read_url_content", "delegate_task",
+    "fs/read_text_file", "fs/write_text_file", "terminal/create",
 }
+_SECRET_TARGET_RE = re.compile(
+    r"(^|/)(\.env(\.[^/]+)?|\.envrc|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.htpasswd|"
+    r"id_(?:rsa|ed25519|ecdsa|dsa)(?:_sk)?$|[^/]+\.(?:pem|key|p12|pfx|p8|jks))$",
+    re.IGNORECASE,
+)
+_CONTROL_TARGET_RE = re.compile(
+    r"(^|/)(\.git(/|$)|\.github(/|$)|package\.json$|composer\.json$|node_modules(/|$)|"
+    r"task-manifest\.json$|trusted_root_hashes\.json$)",
+    re.IGNORECASE,
+)
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
@@ -55,6 +67,9 @@ def lint_brief(brief_path: str, session_id: str = None) -> int:
     except Exception as e:
         sys.stderr.write(f"[FATAL 85] Malformed JSON in brief: {e}\n")
         return EC_LINT_TRAVERSAL
+    if not isinstance(brief, dict):
+        sys.stderr.write("[FATAL 85] Brief JSON root must be an object.\n")
+        return EC_LINT_TRAVERSAL
 
     # 1. Deny Agent-Supplied Session ID (EC 84)
     if "session_id" in brief:
@@ -79,8 +94,12 @@ def lint_brief(brief_path: str, session_id: str = None) -> int:
             return EC_LINT_TRAVERSAL
         p = Path(t)
         # Traversal check (EC 85)
-        if "\\" in t or p.is_absolute() or ".." in p.parts:
-            sys.stderr.write(f"[LINT DENIED 85] Traversal or absolute path prohibited: {t}\n")
+        norm_t = t.strip()
+        if "\\" in t or p.is_absolute() or ".." in p.parts or norm_t in {".", "./"}:
+            sys.stderr.write(f"[LINT DENIED 85] Traversal, root, or absolute path prohibited: {t}\n")
+            return EC_LINT_TRAVERSAL
+        if _SECRET_TARGET_RE.search(norm_t) or _CONTROL_TARGET_RE.search(norm_t):
+            sys.stderr.write(f"[LINT DENIED 85] Secret or control target path prohibited: {t}\n")
             return EC_LINT_TRAVERSAL
         # Symlink check across leaf and parent components (EC 88)
         if has_symlink_component(p):
@@ -93,15 +112,18 @@ def lint_brief(brief_path: str, session_id: str = None) -> int:
     # 4. Design Anchor Check (EC 86)
     anchor = brief.get("design_anchor")
     if anchor:
+        if not isinstance(anchor, str):
+            sys.stderr.write("[LINT DENIED 86] Design anchor must be a string.\n")
+            return EC_LINT_MISSING_ANCHOR
         ap = Path(anchor)
-        if not ap.exists() or has_symlink_component(ap):
-            sys.stderr.write(f"[LINT DENIED 86] Design anchor missing or symlink: {anchor}\n")
+        if "\\" in anchor or ap.is_absolute() or ".." in ap.parts or not ap.exists() or has_symlink_component(ap):
+            sys.stderr.write(f"[LINT DENIED 86] Design anchor missing, unsafe, or symlink: {anchor}\n")
             return EC_LINT_MISSING_ANCHOR
 
     # 5. Tool Allowlist Check (EC 87)
     tools = brief.get("allowed_tools", [])
-    if not tools or not isinstance(tools, list):
-        sys.stderr.write("[LINT DENIED 87] allowed_tools must be a non-empty list.\n")
+    if not tools or not isinstance(tools, list) or not all(isinstance(item, str) for item in tools):
+        sys.stderr.write("[LINT DENIED 87] allowed_tools must be a non-empty list of strings.\n")
         return EC_LINT_UNAUTHORIZED_TOOL
     unknown_tools = set(tools) - VALID_TOOLS
     if unknown_tools:
@@ -133,8 +155,16 @@ def lint_brief(brief_path: str, session_id: str = None) -> int:
         "commit_allowed": False
     }
 
-    with open(manifest_file, "w", encoding="utf-8") as mf:
-        json.dump(manifest_data, mf, indent=2)
+    fd, tmp_name = tempfile.mkstemp(prefix=".task-manifest.", suffix=".tmp", dir=sess_dir)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as mf:
+            json.dump(manifest_data, mf, indent=2)
+            mf.flush()
+            os.fsync(mf.fileno())
+        os.replace(tmp_name, manifest_file)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
 
     print(f"[LINT PASSED] Session '{minted_session}' manifest minted at {manifest_file}")
     return 0

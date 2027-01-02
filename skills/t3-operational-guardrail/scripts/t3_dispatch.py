@@ -45,21 +45,27 @@ EC_LOOP_BUDGET_EXCEEDED = 89
 
 SHELL_META = [";", "&&", "||", "&", "`", "$(", "|", ">", "<", "\n", "\r"]
 
+# Closed operational allowlist for executable basenames (fail-closed EC 72 for anything unlisted)
+ALLOWED_BINARIES = {
+    "git", "php", "node", "npm",
+    "ls", "cat", "head", "tail", "wc", "grep", "rg", "diff", "echo", "pwd", "shasum", "stat", "date",
+}
+
 # Binaries prohibited from raw invocation
 DENY_BINARIES = {
     "bash", "sh", "zsh", "ksh", "csh", "eval", "exec", "command", "builtin", "source", ".",
     "python", "python3", "perl", "ruby", "osascript", "find", "xargs",
     "chflags", "chmod", "chown", "install", "dd", "ln", "mv", "cp", "tee", "truncate",
     "awk", "busybox", "nohup", "nice", "timeout", "watch", "script",
-    "screen", "tmux", "socat", "nc", "ssh", "curl", "wget", "security"
+    "screen", "tmux", "socat", "nc", "ssh", "curl", "wget", "security",
+    "rm", "sed", "tar", "rsync",
 }
 
-# Operational boundaries for PHP Artisan (Non-security task scope guardrail)
+# Operational boundaries for PHP Artisan (config:show excluded to avoid dumping .env secrets)
 ALLOWED_PHP_ARTISAN = {
     ("test",),
     ("route:list",),
     ("about",),
-    ("config:show",),
     ("model:show",),
     ("migrate", "--pretend")
 }
@@ -157,11 +163,12 @@ DENY_ENV_PREFIX_REGEX = re.compile(r'(?:^|\s)GIT_[A-Za-z0-9_]*=')
 
 DENY_READ_CMDS = {"env", "printenv", "set", "export"}
 
-T3_ROOT = Path.home() / "Library/Application Support/t3"
+T3_ROOT = Path(os.environ.get("T3_ROOT") or (Path.home() / "Library/Application Support/t3"))
 
 SECRET_PATHS = (
-    ".env", "id_rsa", ".pem", ".key",
-    "aws/credentials", ".netrc", ".git-credentials", ".ssh",
+    ".env", ".envrc", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    ".pem", ".key", ".p12", ".pfx", ".p8", ".jks",
+    "aws/credentials", ".netrc", ".pgpass", ".htpasswd", ".git-credentials", ".ssh",
     ".config/gh", ".docker/config", ".npmrc", ".pypirc",
     "config/database.php", "config/app.php", "config/secrets.yml",
     "wp-config.php", "app/etc/env.php",
@@ -407,31 +414,63 @@ def is_control_path(p: str) -> bool:
 # Hard execution-loop budget cap per session to prevent unbudgeted agent loops
 MAX_SESSION_ITERATIONS = 250
 
+def _validate_session_id(session_id: str, exit_code: int = EC_LOOP_BUDGET_EXCEEDED) -> str:
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", session_id) or ".." in session_id:
+        sys.stderr.write(f"[DISPATCH DENIED {exit_code}] Invalid session_id: {session_id!r}\n")
+        sys.exit(exit_code)
+    return session_id
+
+
+def _short_flag_letters(tok: str) -> set[str]:
+    if len(tok) >= 2 and tok.startswith("-") and not tok.startswith("--") and "=" not in tok:
+        return set(tok[1:])
+    return set()
+
+
+def _has_symlink_component(path: Path) -> bool:
+    try:
+        expanded = path.expanduser()
+    except RuntimeError:
+        expanded = path
+    if not expanded.parts:
+        return False
+    cur = Path(expanded.parts[0])
+    os_compat_links = {"/var", "/tmp", "/etc"} if sys.platform == "darwin" else set()
+    if str(cur) not in os_compat_links and cur.is_symlink():
+        return True
+    for part in expanded.parts[1:]:
+        cur = cur / part
+        if str(cur) in os_compat_links:
+            continue
+        if cur.is_symlink():
+            return True
+    return False
+
+
 def check_iteration_budget(session_id: str, max_iterations: int = MAX_SESSION_ITERATIONS):
     """
     Enforces a hard numeric iteration limit per session using atomic file locking (fcntl.flock).
     Trips fail-closed (EC 89) if total dispatched tool calls exceed max_iterations.
     """
-    if not session_id or session_id == "default":
+    import tempfile
+    if not session_id:
         return
-    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", session_id) or ".." in session_id:
-        sys.stderr.write(f"[DISPATCH DENIED 89] Invalid session_id for budget tracking: {session_id!r}\n")
-        sys.exit(EC_LOOP_BUDGET_EXCEEDED)
+    _validate_session_id(session_id, EC_LOOP_BUDGET_EXCEEDED)
     sessions_root = (T3_ROOT / "sessions").resolve()
-    budget_file = (sessions_root / session_id / "iteration_counter.json").resolve()
-    if not budget_file.is_relative_to(sessions_root):
+    sess_dir = (sessions_root / session_id).resolve()
+    if not sess_dir.is_relative_to(sessions_root):
         sys.stderr.write("[DISPATCH DENIED 89] Session budget path escapes sessions root.\n")
         sys.exit(EC_LOOP_BUDGET_EXCEEDED)
-    budget_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(budget_file, "a+", encoding="utf-8") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+    sess_dir.mkdir(parents=True, exist_ok=True)
+    budget_file = sess_dir / "iteration_counter.json"
+    lock_file = sess_dir / ".iteration_counter.lock"
+    with open(lock_file, "a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
         try:
-            f.seek(0)
-            content = f.read().strip()
             count = 0
-            if content:
+            if budget_file.exists():
                 try:
-                    parsed = json.loads(content)
+                    parsed = json.loads(budget_file.read_text(encoding="utf-8"))
                     if not isinstance(parsed, dict):
                         raise ValueError("budget root is not a JSON object")
                     raw_count = parsed.get("iteration_count")
@@ -445,13 +484,18 @@ def check_iteration_budget(session_id: str, max_iterations: int = MAX_SESSION_IT
             if count > max_iterations:
                 sys.stderr.write(f"[DISPATCH DENIED 89] Hard execution-loop budget exceeded: {count} > {max_iterations}\n")
                 sys.exit(EC_LOOP_BUDGET_EXCEEDED)
-            f.seek(0)
-            f.truncate()
-            f.write(json.dumps({"iteration_count": count, "max_iterations": max_iterations}) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
+            fd, tmp_name = tempfile.mkstemp(prefix=".iter.", suffix=".tmp", dir=sess_dir)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as tf:
+                    tf.write(json.dumps({"iteration_count": count, "max_iterations": max_iterations}) + "\n")
+                    tf.flush()
+                    os.fsync(tf.fileno())
+                os.replace(tmp_name, budget_file)
+            except BaseException:
+                Path(tmp_name).unlink(missing_ok=True)
+                raise
         finally:
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
 def check_approval_token(session_id: str, action: str) -> bool:
     approval_bin = T3_ROOT / "bin/t3_approval.py"
@@ -561,9 +605,10 @@ def check_git_repo_hygiene():
     if common_dir and common_dir != git_dir:
         configs_to_check.add(common_dir / "config")
 
-    # Check user global git configs (S-7)
-    configs_to_check.add(Path.home() / ".gitconfig")
-    configs_to_check.add(Path.home() / ".config/git/config")
+    # Check user global git configs unless neutralized via GIT_CONFIG_GLOBAL=/dev/null
+    if os.environ.get("GIT_CONFIG_GLOBAL") != "/dev/null":
+        configs_to_check.add(Path.home() / ".gitconfig")
+        configs_to_check.add(Path.home() / ".config/git/config")
 
     for cfg in configs_to_check:
         check_config_file_hygiene(cfg)
@@ -587,11 +632,15 @@ def check_git_repo_hygiene():
                 sys.stderr.write(f"[DISPATCH DENIED 73] Failed reading attributes at {ia}: {e}\n")
                 sys.exit(EC_GIT_BYPASS_FLAGS)
 
-    # Recursive scan for all in-tree .gitattributes (F-2)
+    # Bounded recursive scan for in-tree .gitattributes from repo root (skip heavy dependency trees)
+    skip_dirs = {".git", "node_modules", "vendor", ".venv", "dist", "build"}
     try:
-        for attr_file in Path.cwd().rglob(".gitattributes"):
-            if ".git" in attr_file.parts:
+        scan_root = get_repo_root()
+        for dirpath, dirnames, filenames in os.walk(scan_root):
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            if ".gitattributes" not in filenames:
                 continue
+            attr_file = Path(dirpath) / ".gitattributes"
             try:
                 c = attr_file.read_text(encoding="utf-8", errors="replace").lower()
                 for pat in ["diff=", "filter=", "merge=", "textconv"]:
@@ -638,9 +687,12 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
 
     bin_name = os.path.basename(argv[0])
 
-    # 3. Denied binary check (EC 72)
-    if bin_name in DENY_BINARIES:
-        sys.stderr.write(f"[DISPATCH DENIED 72] Denied binary or interpreter class: {bin_name}\n")
+    # 3. Direct env-dump check (EC 77) and closed binary allowlist (EC 72)
+    if bin_name in DENY_READ_CMDS:
+        sys.stderr.write(f"[DISPATCH DENIED 77] Environment dump command prohibited: {bin_name}\n")
+        sys.exit(EC_ENV_DUMP)
+    if bin_name in DENY_BINARIES or bin_name not in ALLOWED_BINARIES:
+        sys.stderr.write(f"[DISPATCH DENIED 72] Binary not on closed operational allowlist: {bin_name}\n")
         sys.exit(EC_DENIED_BINARY)
 
     # 4. PHP Interpreter Subcommand Guardrail (EC 72)
@@ -878,7 +930,7 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
         elif sub == "branch":
             rest = argv[argv.index("branch") + 1:]
             for a in rest:
-                if a in {"-d", "-D", "-m", "-M", "-f", "--force", "--delete", "--move", "-c", "-C"}:
+                if a in {"--force", "--delete", "--move", "--copy"} or (_short_flag_letters(a) & set("dDmMfFcC")):
                     sys.stderr.write(f"[DISPATCH DENIED 74] Branch mutation flag prohibited: {a}\n")
                     sys.exit(EC_GIT_FORBIDDEN_SUB)
 
@@ -923,6 +975,7 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
 
                 # Flag checks: only for tokens outside message values (C-1 Remediation)
                 if (a in prohibited_commit_flags or
+                    (_short_flag_letters(a) & set("aipoeFStC")) or
                     a == "-a" or
                     a.startswith("-a=") or
                     a == "--all" or
@@ -964,7 +1017,7 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
                 "-e", "--edit"
             }
             for a in rest:
-                if a in prohibited_add_flags or a.startswith("-u") or a.startswith("-p") or a.startswith("-i"):
+                if a in prohibited_add_flags or (_short_flag_letters(a) & set("Aupie")) or a.startswith("-u") or a.startswith("-p") or a.startswith("-i"):
                     sys.stderr.write(f"[DISPATCH DENIED 74] Blanket, update, or interactive git add flag prohibited: {a}\n")
                     sys.exit(EC_GIT_FORBIDDEN_SUB)
 
@@ -1032,12 +1085,13 @@ def validate_command(cmd_str: str, session_id: str = "default", allowed_targets:
 
     return argv
 
-def validate_file_tool(tool_name: str, file_path: str, allowed_targets: list = None):
+def validate_file_tool(tool_name: str, file_path: str, allowed_targets: list = None, session_id: str = "default"):
     verify_runtime_attestation()
+    check_iteration_budget(session_id)
     p = Path(file_path)
 
-    # 1. Symlink rejection at runtime (EC 80)
-    if p.is_symlink():
+    # 1. Symlink rejection across leaf and parent components (EC 80)
+    if _has_symlink_component(p):
         sys.stderr.write(f"[DISPATCH DENIED 80] Symlink target rejected: {file_path}\n")
         sys.exit(EC_CONTROL_ARTIFACT_TAMPER)
 
@@ -1073,8 +1127,9 @@ def validate_file_tool(tool_name: str, file_path: str, allowed_targets: list = N
             sys.stderr.write(f"[DISPATCH DENIED 79] Target '{file_path}' outside manifest scope: {allowed_targets}\n")
             sys.exit(EC_FILE_OUTSIDE_TARGETS)
 
-def validate_network_tool(tool_name: str, payload: str, allowed_hosts: list = None, allowed_keywords: list = None):
+def validate_network_tool(tool_name: str, payload: str, allowed_hosts: list = None, allowed_keywords: list = None, session_id: str = "default"):
     verify_runtime_attestation()
+    check_iteration_budget(session_id)
     if tool_name == "read_url_content":
         raw_url = payload.strip() if isinstance(payload, str) else ""
         if not raw_url or any(ch.isspace() for ch in raw_url):
@@ -1135,19 +1190,28 @@ if __name__ == "__main__":
         sys.exit(1)
 
     if exp_hash:
-        manifest_p = str(T3_ROOT / f"sessions/{sess_id}/task-manifest.json")
-        verify_manifest_hash(manifest_p, exp_hash)
+        _validate_session_id(sess_id, EC_CONTROL_ARTIFACT_TAMPER)
+        sessions_root = (T3_ROOT / "sessions").resolve()
+        manifest_resolved = (sessions_root / sess_id / "task-manifest.json").resolve()
+        if not manifest_resolved.is_relative_to(sessions_root):
+            sys.stderr.write("[DISPATCH DENIED 80] Manifest path escapes sessions root.\n")
+            sys.exit(EC_CONTROL_ARTIFACT_TAMPER)
+        verify_manifest_hash(str(manifest_resolved), exp_hash)
 
     if tool in {"run_command", "terminal/create"}:
         argv = validate_command(payload, session_id=sess_id, allowed_targets=targets)
         print(f"[DISPATCH ALLOWED] argv={argv}")
         sys.exit(0)
     elif tool in {"view_file", "edit_file", "create_file", "fs/read_text_file", "fs/write_text_file"}:
-        validate_file_tool(tool, payload, targets)
+        validate_file_tool(tool, payload, targets, session_id=sess_id)
         print(f"[DISPATCH ALLOWED] tool={tool} path={payload}")
         sys.exit(0)
     elif tool in {"read_url_content", "search_web"}:
-        validate_network_tool(tool, payload, allowed_hosts=["api.github.com"], allowed_keywords=["blade", "pest", "tailwind"])
+        raw_hosts = os.environ.get("T3_ALLOWED_HOSTS", "").strip()
+        raw_kw = os.environ.get("T3_ALLOWED_KEYWORDS", "").strip()
+        env_hosts = [h.strip() for h in raw_hosts.split(",") if h.strip()] if raw_hosts else []
+        env_kw = [k.strip() for k in raw_kw.split(",") if k.strip()] if raw_kw else []
+        validate_network_tool(tool, payload, allowed_hosts=env_hosts, allowed_keywords=env_kw, session_id=sess_id)
         print(f"[DISPATCH ALLOWED] tool={tool} payload={payload}")
         sys.exit(0)
     else:

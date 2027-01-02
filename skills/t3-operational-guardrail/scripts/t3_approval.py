@@ -8,6 +8,7 @@ Uses macOS Keychain (service: t3-approval-key) as the EXCLUSIVE secret store.
 Atomic Compare-and-Swap (CAS) consumption prevents concurrent replay races.
 Tokens are strictly bound to the SHA-256 digest of the exact normalized command line.
 """
+import getpass
 import hashlib
 import hmac
 import json
@@ -20,8 +21,8 @@ import tempfile
 import time
 from pathlib import Path
 
-TOKEN_DIR = Path.home() / "Library/Application Support/t3/tokens"
-TOKEN_DIR.mkdir(parents=True, exist_ok=True)
+T3_ROOT = Path(os.environ.get("T3_ROOT") or (Path.home() / "Library/Application Support/t3"))
+TOKEN_DIR = T3_ROOT / "tokens"
 TTL_SECONDS = 300
 KEYCHAIN_SERVICE = "t3-approval-key"
 
@@ -49,26 +50,32 @@ def compute_cmd_digest(action: str) -> str:
 
 
 def get_secret_key() -> bytes:
-    user = os.environ.get("USER", "groundfox")
-    # 1. Read key from macOS Keychain
+    TOKEN_DIR.mkdir(parents=True, exist_ok=True)
+    user = getpass.getuser()
+    # 1. Read key from macOS Keychain (never overwrite on locked/timeout/auth errors)
     try:
         res = subprocess.run(
             ["security", "find-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w"],
-            capture_output=True, text=True
+            capture_output=True, text=True, timeout=5, check=False,
         )
-        if res.returncode == 0 and res.stdout.strip():
-            return res.stdout.strip().encode("utf-8")
-    except Exception as e:
-        sys.stderr.write(f"[KEYCHAIN ERROR] Failed reading Keychain item: {e}\n")
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+        sys.stderr.write(f"[KEYCHAIN FATAL] Keychain read unavailable: {e}\n")
+        sys.exit(75)
 
-    # 2. If missing, provision into macOS Keychain via stdin so secret stays out of argv
+    if res.returncode == 0 and res.stdout.strip():
+        return res.stdout.strip().encode("utf-8")
+    if res.returncode != 44:  # errSecItemNotFound
+        sys.stderr.write(f"[KEYCHAIN FATAL] Keychain read failed (rc={res.returncode}): {res.stderr.strip()}\n")
+        sys.exit(75)
+
+    # 2. Missing item only: provision into macOS Keychain via stdin without -U overwrite
     new_key = os.urandom(32).hex()
     try:
-        cmd_line = f"add-generic-password -a {shlex.quote(user)} -s {shlex.quote(KEYCHAIN_SERVICE)} -w {shlex.quote(new_key)} -U\n"
-        subprocess.run(["security", "-i"], input=cmd_line, capture_output=True, text=True, check=True)
+        cmd_line = f"add-generic-password -a {shlex.quote(user)} -s {shlex.quote(KEYCHAIN_SERVICE)} -w {shlex.quote(new_key)}\n"
+        subprocess.run(["security", "-i"], input=cmd_line, capture_output=True, text=True, timeout=5, check=True)
         verify = subprocess.run(
             ["security", "find-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w"],
-            capture_output=True, text=True, check=True
+            capture_output=True, text=True, timeout=5, check=True,
         )
         if verify.stdout.strip() != new_key:
             raise RuntimeError("Keychain write verification mismatch")
@@ -79,6 +86,7 @@ def get_secret_key() -> bytes:
 
 
 def mint_token(session_id: str, action: str) -> str:
+    TOKEN_DIR.mkdir(parents=True, exist_ok=True)
     cmd_digest = compute_cmd_digest(action)
     token_file = _safe_token_path(session_id, "approval-", f"-{cmd_digest[:16]}.json")
     key = get_secret_key()
@@ -129,11 +137,24 @@ def verify_token(session_id: str, action: str) -> bool:
         return False
 
     try:
-        with open(consuming_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with open(consuming_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as exc:
+            sys.stderr.write(f"[APPROVAL DENIED 75] Corrupt approval token JSON: {exc}\n")
+            return False
+        if not isinstance(data, dict):
+            sys.stderr.write("[APPROVAL DENIED 75] Approval token root must be a JSON object.\n")
+            return False
+        if data.get("session_id") != session_id:
+            sys.stderr.write("[APPROVAL DENIED 75] Token session binding mismatch.\n")
+            return False
 
         key = get_secret_key()
-        ts = data.get("timestamp", 0)
+        ts = data.get("timestamp")
+        if isinstance(ts, bool) or not isinstance(ts, int):
+            sys.stderr.write("[APPROVAL DENIED 75] Invalid token timestamp.\n")
+            return False
         nonce = data.get("nonce", "")
         token_digest = data.get("cmd_digest", "")
         now = int(time.time())
@@ -143,8 +164,8 @@ def verify_token(session_id: str, action: str) -> bool:
             sys.stderr.write(f"[APPROVAL DENIED 75] Token command binding mismatch: expected {cmd_digest[:12]}, got {token_digest[:12]}\n")
             return False
 
-        if now - ts > TTL_SECONDS:
-            sys.stderr.write(f"[APPROVAL DENIED 75] Token expired ({now - ts}s > {TTL_SECONDS}s).\n")
+        if now - ts < -5 or now - ts > TTL_SECONDS:
+            sys.stderr.write(f"[APPROVAL DENIED 75] Token expired or future-dated ({now - ts}s outside -5..{TTL_SECONDS}s).\n")
             return False
 
         expected_payload = f"{session_id}:{cmd_digest}:{ts}:{nonce}".encode("utf-8")

@@ -17,7 +17,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-STATE_FILE = Path(os.environ.get("T3_ROUTER_STATE_FILE", "/tmp/t3_router_state.json"))
+T3_ROOT = Path(os.environ.get("T3_ROOT") or (Path.home() / "Library/Application Support/t3"))
+STATE_FILE = Path(os.environ.get("T3_ROUTER_STATE_FILE") or (T3_ROOT / "state/t3_router_state.json"))
 CIRCUIT_THRESHOLD = 3
 COOLDOWN_SECONDS = 60
 AUTH_COOLDOWN_SECONDS = 120
@@ -43,6 +44,11 @@ def load_state() -> dict:
             data = json.load(f)
         if not isinstance(data, dict) or not isinstance(data.get("circuits"), dict):
             raise ValueError("router state missing circuits object")
+        if not isinstance(data.get("stats"), dict):
+            data["stats"] = {"routed_primary": 0, "routed_fallback": 0, "tripped_count": 0}
+        for key in ("routed_primary", "routed_fallback", "tripped_count"):
+            if isinstance(data["stats"].get(key), bool) or not isinstance(data["stats"].get(key), int):
+                data["stats"][key] = 0
         return data
     except Exception as exc:
         sys.stderr.write(f"[ROUTER FAIL-CLOSED 78] Corrupt router state ({STATE_FILE}): {exc}\n")
@@ -83,7 +89,7 @@ def state_lock():
             fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
 
 def clamp_cooldown(seconds: int | None, default: int) -> int:
-    if seconds is None:
+    if seconds is None or seconds <= 0:
         return default
     if seconds > MAX_COOLDOWN_SECONDS:
         print(f"[ROUTER] Clamping cooldown {seconds}s to MAX_COOLDOWN_SECONDS ({MAX_COOLDOWN_SECONDS}s).")
@@ -111,7 +117,7 @@ def record_error(model: str, error_code: int, cooldown_seconds: int | None = Non
         elif error_code in TRANSIENT_CODES:
             wait = clamp_cooldown(cooldown_seconds, COOLDOWN_SECONDS)
             circ["failures"] += 1
-            if circ["failures"] >= CIRCUIT_THRESHOLD:
+            if circ.get("state") == "HALF_OPEN" or circ["failures"] >= CIRCUIT_THRESHOLD:
                 circ["state"] = "OPEN"
                 circ["open_until"] = time.time() + wait
                 state["stats"]["tripped_count"] += 1
@@ -142,6 +148,10 @@ def select_model(task_type: str = "mutation") -> dict:
             if now < primary.get("open_until", 0):
                 print(f"[ROUTER] Primary {PRIMARY_MODEL} circuit is OPEN (cooldown active).")
                 if task_type in ["read_only", "search"]:
+                    fallback = state["circuits"].get(FALLBACK_MODEL, {})
+                    if fallback.get("state") == "OPEN" and now < fallback.get("open_until", 0):
+                        sys.stderr.write(f"[ROUTER HALT] Both primary and fallback circuits OPEN. Fail-closed.\n")
+                        sys.exit(78)
                     state["stats"]["routed_fallback"] += 1
                     save_state(state)
                     return {"model": FALLBACK_MODEL, "mode": "fallback_read_only", "max_turns": 8}
@@ -150,7 +160,22 @@ def select_model(task_type: str = "mutation") -> dict:
                     sys.stderr.write(f"[ROUTER HALT] Primary {PRIMARY_MODEL} unavailable and task requires mutation. Fail-closed.\n")
                     sys.exit(78)
             else:
+                primary["state"] = "HALF_OPEN"
+                primary["probe_until"] = now + 30
+                state["circuits"][PRIMARY_MODEL] = primary
+                save_state(state)
                 print(f"[ROUTER] Primary {PRIMARY_MODEL} entering HALF-OPEN probe.")
+        elif primary.get("state") == "HALF_OPEN" and now < primary.get("probe_until", 0):
+            if task_type in ["read_only", "search"]:
+                fallback = state["circuits"].get(FALLBACK_MODEL, {})
+                if fallback.get("state") == "OPEN" and now < fallback.get("open_until", 0):
+                    sys.stderr.write("[ROUTER HALT] Primary HALF-OPEN probe in flight and fallback OPEN. Fail-closed.\n")
+                    sys.exit(78)
+                state["stats"]["routed_fallback"] += 1
+                save_state(state)
+                return {"model": FALLBACK_MODEL, "mode": "fallback_read_only", "max_turns": 8}
+            sys.stderr.write("[ROUTER HALT] Primary HALF-OPEN probe already in flight. Fail-closed.\n")
+            sys.exit(78)
 
         state["stats"]["routed_primary"] += 1
         save_state(state)
@@ -247,8 +272,12 @@ if __name__ == "__main__":
         sys.exit(run_self_test())
     elif len(sys.argv) > 1 and sys.argv[1] == "error":
         model = sys.argv[2] if len(sys.argv) > 2 else PRIMARY_MODEL
-        code = int(sys.argv[3]) if len(sys.argv) > 3 else 503
-        cooldown = int(sys.argv[4]) if len(sys.argv) > 4 else None
+        try:
+            code = int(sys.argv[3]) if len(sys.argv) > 3 else 503
+            cooldown = int(sys.argv[4]) if len(sys.argv) > 4 else None
+        except ValueError:
+            sys.stderr.write("Error: error_code and cooldown_seconds must be integers.\n")
+            sys.exit(1)
         if cooldown is not None and cooldown <= 0:
             sys.stderr.write("Error: cooldown_seconds must be positive.\n")
             sys.exit(1)
@@ -261,5 +290,8 @@ if __name__ == "__main__":
         probe_model(model)
     else:
         task = sys.argv[1] if len(sys.argv) > 1 else "mutation"
+        if task not in {"mutation", "read_only", "search"}:
+            sys.stderr.write(f"Error: Unknown router command or task_type '{task}'.\n")
+            sys.exit(1)
         result = select_model(task)
         print(json.dumps(result, indent=2))

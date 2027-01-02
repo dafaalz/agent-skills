@@ -22,12 +22,16 @@ import tempfile
 import time
 from pathlib import Path
 
-T3_ROOT = Path.home() / "Library/Application Support/t3"
+T3_ROOT = Path(os.environ.get("T3_ROOT") or (Path.home() / "Library/Application Support/t3"))
 DISPATCH_BIN = T3_ROOT / "bin/t3_dispatch.py"
 LEDGER_DIR = T3_ROOT / "ledgers"
-LEDGER_DIR.mkdir(parents=True, exist_ok=True)
 
 FALLBACK_TURN_CAP = 8
+_ACP_CANONICAL_TOOL = {
+    "fs/write_text_file": "edit_file",
+    "fs/read_text_file": "view_file",
+    "terminal/create": "run_command",
+}
 
 def verify_runtime_attestation():
     trusted_file = LEDGER_DIR / "trusted_root_hashes.json"
@@ -69,28 +73,44 @@ def _safe_session_path(prefix: str, session_id: str, suffix: str) -> Path:
     return candidate
 
 
-def get_last_line_hash(ledger_file: Path, pinned_file: Path | None = None) -> str:
-    if not ledger_file.exists() or ledger_file.stat().st_size == 0:
-        ledger_tail = "0" * 64
-    else:
+def verify_and_get_tail_hash(ledger_file: Path, pinned_file: Path | None = None) -> str:
+    prev = "0" * 64
+    prev_before_tail = prev
+    if ledger_file.exists() and ledger_file.stat().st_size > 0:
         with open(ledger_file, "r", encoding="utf-8") as f:
-            lines = [ln.strip() for ln in f if ln.strip()]
-        ledger_tail = hashlib.sha256(lines[-1].encode("utf-8")).hexdigest() if lines else ("0" * 64)
+            for lineno, raw in enumerate(f, start=1):
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(f"Corrupt ledger JSON at {ledger_file}:{lineno}: {exc}") from exc
+                if not isinstance(obj, dict) or obj.get("prev_hash") != prev:
+                    raise RuntimeError(f"Ledger hash chain broken at {ledger_file}:{lineno}")
+                prev_before_tail = prev
+                prev = hashlib.sha256(line.encode("utf-8")).hexdigest()
 
     if pinned_file is not None:
         if pinned_file.exists():
             pinned_hash = pinned_file.read_text(encoding="utf-8").strip()
             if not _HEX64_RE.fullmatch(pinned_hash):
                 raise RuntimeError(f"Corrupt pinned hash file: {pinned_file}")
-            if pinned_hash != ledger_tail:
-                raise RuntimeError(f"Ledger hash mismatch: pinned={pinned_hash} tail={ledger_tail}")
+            if pinned_hash != prev:
+                if pinned_hash == prev_before_tail and prev_before_tail != ("0" * 64):
+                    return prev
+                raise RuntimeError(f"Ledger hash mismatch: pinned={pinned_hash} tail={prev}")
             return pinned_hash
-        if ledger_tail != ("0" * 64):
+        if prev != ("0" * 64):
             raise RuntimeError(f"Missing pinned hash for non-empty ledger: {ledger_file}")
-    return ledger_tail
+    return prev
+
+
+get_last_line_hash = verify_and_get_tail_hash
 
 
 def append_ledger(session_id: str, entry: dict) -> None:
+    LEDGER_DIR.mkdir(parents=True, exist_ok=True)
     ledger_file = _safe_session_path("enforcement-", session_id, ".jsonl")
     pinned_file = _safe_session_path("pinned-", session_id, ".sha256")
     lock_file = _safe_session_path("enforcement-", session_id, ".lock")
@@ -144,6 +164,10 @@ def handle_tool_call(session_id: str, tool_name: str, args: dict, manifest_path:
     if tool_name in {"run_command", "terminal/create"}:
         cmd = str(args.get("command", ""))
         extra_args = args.get("args", [])
+        if extra_args is None:
+            extra_args = []
+        if not isinstance(extra_args, list):
+            return {"status": "denied", "exit_code": 80, "error": "args must be a list"}
         payload = f"{cmd} {' '.join(shlex.quote(str(a)) for a in extra_args)}" if extra_args else cmd
     elif tool_name in {"edit_file", "create_file", "view_file", "fs/read_text_file", "fs/write_text_file"}:
         payload = str(args.get("path", ""))
@@ -157,10 +181,21 @@ def handle_tool_call(session_id: str, tool_name: str, args: dict, manifest_path:
         try:
             with open(manifest_path, "r", encoding="utf-8") as mf:
                 mdata = json.load(mf)
-            targets = mdata.get("targets", []) if isinstance(mdata, dict) else None
+            if not isinstance(mdata, dict):
+                raise ValueError("manifest root must be a JSON object")
+            targets = mdata.get("targets", [])
             if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
                 raise ValueError("manifest targets must be a list of strings")
             targets_str = ",".join(targets)
+            canon_tool = _ACP_CANONICAL_TOOL.get(tool_name, tool_name)
+            if mdata.get("mode") == "audit" and tool_name in {"edit_file", "create_file", "fs/write_text_file"}:
+                return {"status": "denied", "exit_code": 80, "error": f"Mutation tool '{tool_name}' prohibited in audit mode"}
+            allowed_tools = mdata.get("allowed_tools")
+            if allowed_tools is not None:
+                if not isinstance(allowed_tools, list) or not all(isinstance(t, str) for t in allowed_tools):
+                    raise ValueError("manifest allowed_tools must be a list of strings")
+                if tool_name not in allowed_tools and canon_tool not in allowed_tools:
+                    return {"status": "denied", "exit_code": 87, "error": f"Tool '{tool_name}' not in manifest allowed_tools"}
         except Exception as exc:
             sys.stderr.write(f"[GATEWAY DENIED 80] Manifest parse failure ({manifest_path}): {exc}\n")
             return {"status": "denied", "exit_code": 80, "error": f"Manifest parse failure: {exc}"}
@@ -177,17 +212,24 @@ def handle_tool_call(session_id: str, tool_name: str, args: dict, manifest_path:
     sub_env["GIT_EDITOR"] = "true"
     sub_env["GIT_PAGER"] = "cat"
 
-    res = subprocess.run(cmd, capture_output=True, text=True, env=sub_env)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, env=sub_env, timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"status": "denied", "exit_code": 80, "error": "Dispatcher invocation timed out"}
 
     log_entry = {
         "session_id": session_id,
         "tool": tool_name,
         "payload": payload,
         "returncode": res.returncode,
-        "stdout": res.stdout.strip(),
-        "stderr": res.stderr.strip()
+        "stdout": res.stdout.strip()[:2048],
+        "stderr": res.stderr.strip()[:2048],
     }
-    append_ledger(session_id, log_entry)
+    try:
+        append_ledger(session_id, log_entry)
+    except Exception as exc:
+        sys.stderr.write(f"[GATEWAY DENIED 80] Ledger integrity failure: {exc}\n")
+        return {"status": "denied", "exit_code": 80, "error": f"Ledger integrity failure: {exc}"}
 
     if res.returncode != 0:
         return {
@@ -211,10 +253,17 @@ def run_jsonrpc_loop():
             req = json.loads(line)
         except Exception:
             continue
+        if not isinstance(req, dict):
+            continue
 
         req_id = req.get("id")
         method = req.get("method")
         params = req.get("params", {})
+        if not isinstance(params, dict):
+            if req_id is not None:
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}) + "\n")
+                sys.stdout.flush()
+            continue
 
         # Handle MCP tools/call
         if method == "tools/call":
@@ -251,6 +300,9 @@ def run_jsonrpc_loop():
             res = handle_tool_call(session_id, tool_name, tool_args, manifest_path=manifest_p)
 
         else:
+            if req_id is not None:
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}) + "\n")
+                sys.stdout.flush()
             continue
 
         if res["status"] == "denied":
@@ -279,7 +331,14 @@ if __name__ == "__main__":
     elif len(sys.argv) >= 4:
         sess = sys.argv[1]
         tname = sys.argv[2]
-        targs = json.loads(sys.argv[3])
+        try:
+            targs = json.loads(sys.argv[3])
+        except json.JSONDecodeError as exc:
+            sys.stderr.write(f"[GATEWAY DENIED 80] Invalid tool args JSON: {exc}\n")
+            sys.exit(80)
+        if not isinstance(targs, dict):
+            sys.stderr.write("[GATEWAY DENIED 80] Tool args JSON must be an object.\n")
+            sys.exit(80)
         mpath = Path(sys.argv[4]) if len(sys.argv) > 4 else None
         ehash = sys.argv[5] if len(sys.argv) > 5 else None
         out = handle_tool_call(sess, tname, targs, mpath, ehash)
